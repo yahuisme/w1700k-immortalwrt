@@ -107,6 +107,10 @@ case "$op" in
   [ "$FAULT" != "write-$count" ] || return 1;;
 esac
 case "$FAULT:$op:$key" in
+ short-write:commit:network)
+  trap '' XFSZ
+  ulimit -f 1 || exit 90
+  exec /sbin/uci-real commit network;;
  show:show:wireless|read:get:wireless.radio5.band|ipaddr:add_list:network.lan.ipaddr=*|ssid:set:wireless.wifinet2g.ssid=*) return 1;;
  unsynced-commit:commit:system)
   /sbin/uci-real commit system || return $?
@@ -175,6 +179,9 @@ esac
                 'dhcp': "config dhcp 'lan'\n", 'luci': "config core 'main'\n",
                 'firewall': "config defaults\n option flow_offloading_hw '0'\n",
             }
+            if fault == 'short-write':
+                configs['network'] += (" option comment '" + 'x' * 1600 + "'\n"
+                                       "config interface 'wan6'\n option proto 'dhcpv6'\n")
             if anonymous:
                 configs['wireless'] += "config wifi-iface\n option ssid 'anonymous-a'\nconfig wifi-iface\n option ssid 'anonymous-b'\n"
             if extra_band:
@@ -277,7 +284,11 @@ esac
                 self.assertIn("option hostname 'W1700K'", after)
                 self.assertTrue((root / 'commit-durable').exists(), fault_events)
                 self.assertEqual(fault_events, [])
-            if fault in ('commit-network', 'unsynced-commit'):
+            if fault == 'short-write':
+                self.assertEqual((root / 'etc/config/network').read_text(), configs['network'])
+                self.assertFalse(list((root / 'etc/config').glob('.network.uci-*')))
+                self.assertIn('I/O error', result.stderr)
+            if fault in ('commit-network', 'unsynced-commit', 'short-write'):
                 self.assertTrue(retained, calls)
                 self.assertIn('commit network', calls)
                 self.assertIn('commit wireless', calls, 'later commits must still be attempted')
@@ -307,6 +318,8 @@ esac
                 self.assertEqual(again.returncode, 0, again.stderr)
                 if not edit_failed_package:
                     self.assertIn("list ipaddr '192.168.8.1/24'", (root / 'etc/config/network').read_text())
+                if fault == 'short-write':
+                    self.assertEqual(sh('/sbin/uci-real get network.wan6.proto').stdout.strip(), 'dhcpv6')
                 for name, data in saved.items():
                     self.assertEqual((root / 'etc/config' / name).read_bytes(), data)
                 retry = [] if edit_failed_package else ['-p /etc/.w1700k-defaults-retry/delta commit network']
@@ -396,6 +409,10 @@ esac
         for edited in (False, True):
             with self.subTest(edited=edited):
                 self.run_boot(fault='commit-network', edit_failed_package=edited)
+
+    @unittest.skipUnless(os.environ.get('DEFAULTS_UCI'), 'set DEFAULTS_UCI to UCI linked with the patched libuci')
+    def test_short_write_preserves_original_and_retries(self):
+        self.run_boot(fault='short-write')
 
     def test_partial_commit_persists_config_before_discarding_retry_marker(self):
         self.run_boot(fault='unsynced-commit')

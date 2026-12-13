@@ -17,6 +17,7 @@ e5b94ad3f5369acea1ed1b68d7543651c2dc8a4e9a35681698bb450b777d9b8b  w1700k-patches
 11d28960d9cfbf47f9057a1bb28404b5a601c6fccf1ee14fe0498ab4e2998845  w1700k-patches/tree/package/network/utils/iwinfo/patches/998-fix-multi-radio-scan.patch
 7fe2aef0269767a3ba95415a373d8c17d0a34aa952039d0ba837861a504de792  w1700k-patches/tree/package/network/utils/iwinfo/patches/999-fix-txpower-list.patch
 16a42226fff4471547b92ceb0e496166a6cdc436035c8a2e26b23d873188c1f6  w1700k-patches/tree/package/system/procd/patches/001-watchdog-reconcile-timeout.patch
+7d046057b073c008f28749e5680f279d24a0638c46f0269de45ce8a6cb97be43  w1700k-patches/tree/package/system/uci/patches/100-check-commit-writes.patch
 496613404368116ce59efe5d4d2071e3d8526bafbe1588456c9c5123a84945e4  w1700k-patches/tree/target/linux/airoha/patches-6.18/745-net-pcs-airoha-extend-manual-rx-calib-to-E2-silicon.patch
 bcffda9a782122c0c6270319bf8b7bff026a802c29aa5f04520c8ff258e41d59  w1700k-patches/tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch
 0c273105ac905fe3fe5ca5cd4078f83d9fc04cddadae552cea87f6b4033fd23a  w1700k-patches/tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch

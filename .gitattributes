@@ -28,3 +28,4 @@ user/w1700k-patches/tests/fixtures/mt76-txpower/backports-net-mac80211-iface.c.f
 user/w1700k-patches/tests/fixtures/mt76-txpower/backports-net-mac80211-main.c.fixture -whitespace
 user/w1700k-patches/tests/fixtures/mt76-txpower/mt76-mt7996-mcu.c.fixture -whitespace
 user/w1700k-patches/tree/package/system/procd/patches/001-*.patch whitespace=-blank-at-eol,-space-before-tab
+user/w1700k-patches/tree/package/system/uci/patches/100-check-commit-writes.patch whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof

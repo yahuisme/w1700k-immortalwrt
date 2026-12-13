@@ -23,11 +23,15 @@ class SourceRevisionTests(unittest.TestCase):
                 (profile / 'files').mkdir()
                 (source / 'feeds/luci/.git').mkdir(parents=True)
                 (profile / 'settings.ini').write_text('REPO_URL=https://github.com/immortalwrt/immortalwrt\nREPO_BRANCH=master\n')
-                (profile / 'feeds.conf').write_text('# fixture\n')
+                kept = 'src-git luci fixture\nsrc-git video-extra fixture\n# src-git video example\n'
+                defaults = kept + '  src-git-full\tvideo fixture\n'
+                (source / 'feeds.conf.default').write_text(defaults)
+                (base / 'expected').write_text(kept)
                 (profile / 'config.diff').write_text('CONFIG_TEST=y\n')
                 (profile / 'custom.sh').write_text('[ "$FAIL" != custom ] || exit 19\n')
                 feeds = source / 'scripts/feeds'
                 feeds.write_text('#!/bin/bash\nprintf "feeds %s\\n" "$*" >> "$LOG"\n'
+                                 'cmp feeds.conf ../expected || exit 18\n'
                                  '[ "$1" != "$FAIL" ] || exit 19\n'
                                  'if [ "$*" = "list -s" ]; then printf "luci src-git %s fixture-url\\n" "$FEED_SHA"; fi\n')
                 feeds.chmod(0o755)
@@ -71,6 +75,7 @@ class SourceRevisionTests(unittest.TestCase):
                 else:
                     self.assertIn(env['SOURCE_SHA'], result.stdout)
                     self.assertIn('Feed luci: ' + env['FEED_SHA'], result.stdout)
+                    self.assertEqual((source / 'feeds.conf.default').read_text(), defaults)
                     self.assertEqual((source / '.config').read_text(), 'CONFIG_TEST=y\nCONFIG_CCACHE_DIR="/ghcache"\n')
                     self.assertEqual((profile / 'config.diff').read_text(), 'CONFIG_TEST=y\n')
                     self.assertEqual((base / 'output').read_text(),

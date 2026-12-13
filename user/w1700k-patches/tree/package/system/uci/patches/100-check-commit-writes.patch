@@ -1,0 +1,30 @@
+Subject: [PATCH] uci: reject incomplete configuration writes
+
+An earlier fprintf error can survive a successful fflush. Check both,
+close the temporary stream on every path and let the existing commit
+cleanup propagate failure after restoring the outer exception handler.
+
+--- a/file.c
++++ b/file.c
+@@ -803,13 +803,14 @@
+ 	if (!f2)
+ 		UCI_THROW(ctx, UCI_ERR_IO);
+ 
+-	uci_export(ctx, f2, p, false);
+-
+-	fflush(f2);
+-	fsync(fileno(f2));
+-	uci_close_stream(f2);
+-
+-	do_rename = true;
++	do_rename = uci_export(ctx, f2, p, false) == UCI_OK &&
++		!fflush(f2) && !ferror(f2) && !fsync(fd);
++	if (fclose(f2))
++		do_rename = false;
++	if (!do_rename) {
++		unlink(filename);
++		ctx->err = UCI_ERR_IO;
++	}
+ 
+ 	UCI_TRAP_RESTORE(ctx);
+ 
