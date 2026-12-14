@@ -21,6 +21,12 @@ class ProfileConfigurationTests(unittest.TestCase):
                            line == f'# CONFIG_PACKAGE_{package} is not set']
                 self.assertEqual(entries, [f'CONFIG_PACKAGE_{package}=y'])
 
+    def test_optional_packages_are_left_to_upstream_selection(self):
+        symbols = set(re.findall(r'^(?:# )?CONFIG_PACKAGE_([^= ]+)', PROFILE.read_text(), re.M))
+        optional = {'jq', 'nano', 'libncurses', 'terminfo', 'luci-proto-relay', 'relayd',
+                    'libatomic', 'ucode-mod-math'}
+        self.assertEqual(symbols & optional, set())
+
     def test_no_obsolete_or_ineffective_profile_entries(self):
         symbols = set(re.findall(r'^(?:# )?CONFIG_([^= ]+)', PROFILE.read_text(), re.M))
         # NO_SMB has no definition or recipe reader; GDB's prompt is hidden
