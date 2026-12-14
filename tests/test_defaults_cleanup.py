@@ -8,7 +8,9 @@ Source /opt/test-tools/env.sh before running. No builds or device access.
 import itertools
 import os
 from pathlib import Path
+import resource
 import shutil
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -413,6 +415,31 @@ esac
     @unittest.skipUnless(os.environ.get('DEFAULTS_UCI'), 'set DEFAULTS_UCI to UCI linked with the patched libuci')
     def test_short_write_preserves_original_and_retries(self):
         self.run_boot(fault='short-write')
+
+    @unittest.skipUnless(os.environ.get('DEFAULTS_UCI'), 'set DEFAULTS_UCI to UCI linked with the patched libuci')
+    def test_private_delta_short_write_reports_failure(self):
+        uci = os.environ['DEFAULTS_UCI']
+
+        def limit_file_size():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (128, 128))
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'config'
+            stage = Path(directory) / 'delta'
+            config.mkdir()
+            stage.mkdir()
+            original = "config system 'main'\n option hostname 'original'\n"
+            (config / 'system').write_text(original)
+            command = [uci, '-c', str(config), '-P', str(stage), 'set', 'system.main.hostname=' + 'x' * 256]
+            control = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(control.returncode, 0, control.stderr)
+            self.assertGreater((stage / 'system').stat().st_size, 128)
+            (stage / 'system').unlink()
+            failed = subprocess.run(command, capture_output=True, text=True, preexec_fn=limit_file_size)
+            self.assertEqual((stage / 'system').stat().st_size, 128)
+            self.assertNotEqual(failed.returncode, 0, failed.stderr)
+            self.assertEqual((config / 'system').read_text(), original)
 
     def test_partial_commit_persists_config_before_discarding_retry_marker(self):
         self.run_boot(fault='unsynced-commit')

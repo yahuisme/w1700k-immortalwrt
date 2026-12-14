@@ -90,6 +90,29 @@ class InstallerFit(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'FIT.*compression'):
                         verify_fit(image, kind=role)
 
+    def test_selected_kernel_requires_load_and_entry_addresses(self):
+        from installer_payload import verify_fit
+        from installer_fit_fixture import make_fit
+        import libfdt
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / 'image.itb'
+            raw = make_fit(tmp, external=False, kind='installer')
+            image.write_bytes(raw)
+            verify_fit(image, kind='installer')
+            for name in ('load', 'entry'):
+                for invalid in (None, b'', b'\x80\x20\x00'):
+                    with self.subTest(name=name, invalid=invalid):
+                        tree = libfdt.Fdt(raw)
+                        tree.resize(len(raw) + 1024)
+                        kernel = tree.path_offset('/images/kernel-1')
+                        if invalid is None:
+                            tree.delprop(kernel, name)
+                        else:
+                            tree.setprop(kernel, name, invalid)
+                        image.write_bytes(tree.as_bytearray())
+                        with self.assertRaisesRegex(ValueError, 'FIT kernel ' + name + ' address'):
+                            verify_fit(image, kind='installer')
+
     def test_linux_fit_defaults_match_the_chainloader_requested_config(self):
         from installer_payload import verify_fit
         from installer_fit_fixture import make_fit

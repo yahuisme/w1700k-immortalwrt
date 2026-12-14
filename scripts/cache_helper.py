@@ -221,6 +221,9 @@ def cleanup(prefix, keep, before):
         owned = {e['id'] for e in entries if owner(e['key']) == prefix}
         old = [e['id'] for e in entries if e['id'] in before_ids and e['id'] in owned
                and e['ref'] == ref and e['key'] != keep]
+        if not old:
+            print('cache cleanup verified: removed 0 old generations; new/protected retained')
+            return True
         protected = owned.difference(old)
         for cache_id in old:
             subprocess.run(['gh', 'cache', 'delete', str(cache_id)], check=True)

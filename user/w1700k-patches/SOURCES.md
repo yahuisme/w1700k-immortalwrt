@@ -17,7 +17,7 @@
 | 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按实际频率列出功率；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |
 | LuCI | `998` | 单 PHY 多射频的信道分析；Gilly1970 |
 | watchdog | `001` | 协商超时后同步喂狗周期；本项目 |
-| UCI | `100` | 写入、同步或关闭临时文件失败时保留原配置并返回错误；本项目，基于 [UCI `74f6277`](https://github.com/openwrt/uci/blob/74f6277aabffc943d026f406df57c22595134c42/file.c#L806-L812) |
+| UCI | `100` | 提交失败时保留原配置，暂存写入失败时返回错误；本项目，基于 [UCI `74f6277`](https://github.com/openwrt/uci/tree/74f6277aabffc943d026f406df57c22595134c42) |
 | ttyd | `110` | 修复 libwebsockets 5.1 下启动退出；[ttyd #1589](https://github.com/tsl0922/ttyd/pull/1589) |
 | 防火墙 | [FullCone](../default/firewall4-fullcone.patch) | 适配原生 FullCone；探测失败或区域有地址限制时回退到普通 masquerade |
 

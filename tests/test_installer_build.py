@@ -220,6 +220,7 @@ class InstallerBuild(unittest.TestCase):
                     seed_sets.append(seeds)
                 elif stage == 1:
                     self.assertIn('target/install', command)
+                    self.assertIn('TARGET_FILESYSTEMS=', command)
                 else:
                     self.assertTrue(set(METADATA) <= set(command))
                 targets = [arg for arg in command[1:] if not arg.startswith('-j') and '=' not in arg]

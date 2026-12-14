@@ -68,6 +68,10 @@ def _verify_fit(path, kind, *, embedded=False):
                         boot_kernel = tree.subnode_offset(images, reference)
                         if boot_kernel != image_nodes[reference]:
                             raise ValueError('Ambiguous FIT boot kernel reference')
+                        for address in ('load', 'entry'):
+                            cells = tree.getprop(boot_kernel, address, quiet=(libfdt.NOTFOUND,))
+                            if cells == -libfdt.NOTFOUND or len(cells) not in (4, 8):
+                                raise ValueError(f'Invalid FIT kernel {address} address')
                         if embedded:
                             selected_kernel = boot_kernel
             if tree.getprop(config, 'ramdisk', quiet=(libfdt.NOTFOUND,)) != -libfdt.NOTFOUND:

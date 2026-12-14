@@ -367,6 +367,13 @@ class HelperTests(unittest.TestCase):
             self.assertEqual(inv.call_count, 2)
             delete.assert_not_called()
 
+    def test_confirmed_save_with_no_old_generation_needs_no_second_read(self):
+        self.reset([entry(1, TC + 'new'), entry(2, CC + 'peer'),
+                    entry(3, TC + 'peer', ref='refs/heads/other')], fail_reads=[2])
+        self.assertIn('cleanup verified: removed 0 old generations', self.cleanup())
+        self.assertEqual(self.snapshot()['reads'], 1)
+        self.assertFalse(self.deletes())
+
     def test_cleanup_success_pagination_and_peer_isolation(self):
         self.reset(self.caches())
         self.assertIn('cleanup verified', self.cleanup())

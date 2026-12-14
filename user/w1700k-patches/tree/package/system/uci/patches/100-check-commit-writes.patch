@@ -1,8 +1,27 @@
-Subject: [PATCH] uci: reject incomplete configuration writes
+Subject: [PATCH] uci: reject incomplete configuration and delta writes
 
 An earlier fprintf error can survive a successful fflush. Check both,
 close the temporary stream on every path and let the existing commit
 cleanup propagate failure after restoring the outer exception handler.
+Report buffered delta write failures too, so callers can discard an
+incomplete private staging directory before publishing it.
+
+--- a/delta.c
++++ b/delta.c
+@@ -508,7 +508,12 @@
+ 	}
+ 
+ done:
+-	uci_close_stream(f);
++	if (f) {
++		if (fflush(f) || ferror(f))
++			ctx->err = UCI_ERR_IO;
++		if (fclose(f))
++			ctx->err = UCI_ERR_IO;
++	}
+ 	free(filename);
+ 	if (ctx->err)
+ 		UCI_THROW(ctx, ctx->err);
 
 --- a/file.c
 +++ b/file.c

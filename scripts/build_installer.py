@@ -75,8 +75,9 @@ def rebuild(source, packages, phase):
     try:
         # Lean outputs use profiles.json and the frozen payload proof. The
         # native sha256sums belongs to the formal target restored after assembly.
+        # Initramfs has a separate native rule. Skip SquashFS in both lean passes.
         for targets in (['-j1', 'package/install'],
-                        ['-j' + str(os.cpu_count() or 1), 'target/install'],
+                        ['-j' + str(os.cpu_count() or 1), 'target/install', 'TARGET_FILESYSTEMS='],
                         ['-j1', 'json_overview_image_info']):
             subprocess.run(['make', *targets, *overrides], cwd=source,
                            env=environment, check=True)
