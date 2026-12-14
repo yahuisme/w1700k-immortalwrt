@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import sys
-from urllib.parse import urlsplit
 
 try:
     from .build_profile import load
@@ -42,15 +41,10 @@ def validate_external(record):
             raise ValueError('Invalid SHA-256: ' + label)
 
     for row in rows('repositories', REPOSITORIES):
-        url = row.get('url')
-        if not isinstance(url, str) or any(char.isspace() for char in url):
-            raise ValueError('Invalid HTTPS repository URL: ' + row['name'])
-        parsed = urlsplit(url)
-        if (parsed.scheme != 'https' or not parsed.hostname
-                or parsed.username is not None or parsed.password is not None):
-            raise ValueError('Invalid HTTPS repository URL: ' + row['name'])
-        for field in ('index_sha256', 'key_sha256'):
-            sha256(row.get(field), row['name'] + '/' + field)
+        repo = REPOSITORIES[row['name']]
+        if row.get('url') != repo['url'] or row.get('key_sha256') != repo['key_sha256']:
+            raise ValueError('Unexpected external repository identity: ' + row['name'])
+        sha256(row.get('index_sha256'), row['name'] + '/index_sha256')
 
     expected = {name: tag for tag, repo in REPOSITORIES.items() for name in repo['packages']}
     for row in rows('packages', expected):
@@ -150,14 +144,11 @@ def collect(source, destination):
             copy(source / name, name)
     custom = []
     try:
-        rows = [line.split('\t') for line in (source / '.custom-revisions.tsv').read_text().splitlines()]
-        names = {'yahuisme/packages'}
-        if (len(rows) != len(names) or any(len(row) != 3 for row in rows)
-                or {row[0] for row in rows if row} != names
-                or any(not row[1] or not re.fullmatch(r'[0-9a-f]{40}', row[2])
-                       for row in rows if len(row) == 3)):
-            raise ValueError('Incomplete custom package revisions')
-        custom = [dict(name='custom/' + name, url=url, sha=sha) for name, url, sha in rows]
+        match = re.fullmatch(r'yahuisme/packages\t(https://github\.com/yahuisme/packages\.git)\t([0-9a-f]{40})\n',
+                             (source / '.custom-revisions.tsv').read_text(encoding='ascii'))
+        if not match or int(match[2], 16) == 0:
+            raise ValueError('Expected exact packages source identity')
+        custom.append(dict(name='custom/yahuisme/packages', url=match[1], sha=match[2]))
     except (OSError, ValueError) as exc:
         errors.append('Custom revisions invalid: ' + str(exc))
     revisions.extend(custom)

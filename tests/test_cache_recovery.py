@@ -159,6 +159,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertIn('hit=true\n', result.stdout)
                 self.assertIn('poisoned=false\n', result.stdout)
                 self.assertTrue((self.root / 'staging_dir/toolchain-test/keep').exists())
+                self.assertEqual(list(self.archive.iterdir()), [])
                 result = self.cli(kind, restored='')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('hit=false\n', result.stdout)
@@ -399,6 +400,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(packed.startswith(bytes.fromhex('28b52ffd')))
         self.assertIn('hit=true', self.cli('ccache').stdout)
         self.assertEqual(entry.read_bytes(), original)
+        self.assertEqual(list(self.archive.iterdir()), [])
+        current.write_bytes(packed)
         legacy.write_bytes(old)
         for fault in ('mixed', 'truncated'):
             with self.subTest(fault=fault):
@@ -409,6 +412,18 @@ class RecoveryTests(unittest.TestCase):
                 self.assertIn('hit=false', result.stdout)
                 self.assertFalse(list(self.root.iterdir()))
                 self.assertFalse(list(self.archive.iterdir()))
+
+    def test_hits_leave_only_extracted_data_for_the_next_pack(self):
+        for kind in ('dl', 'ccache'):
+            with self.subTest(kind=kind):
+                (self.root / 'data').write_bytes(b'payload')
+                with tarfile.open(self.archive / (kind + '.tar.gz'), 'w:gz') as stream:
+                    stream.add(self.root / 'data', 'data')
+                (self.archive / 'leftover').write_bytes(b'not part of the next upload')
+                result = self.cli(kind)
+                self.assertIn('hit=true\n', result.stdout, result.stderr)
+                self.assertEqual((self.root / 'data').read_bytes(), b'payload')
+                self.assertEqual(list(self.archive.iterdir()), [])
 
     def test_rolling_partial_extraction_is_removed_and_reported_cold(self):
         for kind in ('ccache', 'dl'):

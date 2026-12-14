@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-from record_fixture import external_provenance
+from record_fixture import external_provenance, write_custom_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,9 +32,7 @@ class RecordContract(unittest.TestCase):
                             'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture', '--allow-empty'], check=True)
             subprocess.run(['git', '-C', str(path), 'remote', 'add', 'origin', 'https://example.invalid/local'], check=True)
         (base / '.config').write_text('CONFIG_FIXTURE=y\n')
-        (base / '.custom-revisions.tsv').write_text(''.join(
-            f'{name}\thttps://example.invalid/{name}\t' + 'a' * 40 + '\n'
-            for name in ('yahuisme/packages',)))
+        write_custom_fixture(base)
         external_provenance(base)
         target = base / 'bin/targets' / profile['target']
         target.mkdir(parents=True)
@@ -122,6 +120,8 @@ class RecordContract(unittest.TestCase):
             'repository-url': lambda r: r['repositories'][0].update(url='http://example.invalid'),
             'repository-credentials': lambda r: r['repositories'][0].update(url='https://user:pass@example.invalid'),
             'index-digest': lambda r: r['repositories'][0].update(index_sha256='x' * 64),
+            'other-url': lambda r: r['repositories'][0].update(url='https://example.invalid/other'),
+            'other-key': lambda r: r['repositories'][0].update(key_sha256='a' * 64),
             'key-digest': lambda r: r['repositories'][0].update(key_sha256=None),
             'package-missing': lambda r: r['packages'].pop(),
             'package-duplicate': lambda r: r['packages'].append(r['packages'][0]),
@@ -150,6 +150,18 @@ class RecordContract(unittest.TestCase):
                 self.assertTrue(record['images'])
                 errors = json.loads((base / 'record/diagnostics.json').read_text())['errors']
                 self.assertTrue(any(e.startswith('External package provenance invalid:') for e in errors), errors)
+
+    def test_custom_source_requires_the_packages_origin_and_real_revision(self):
+        for url, sha in (('https://example.invalid/packages.git', 'a' * 40),
+                         ('https://github.com/yahuisme/packages.git', '0' * 40)):
+            with self.subTest(url=url), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                self.fixture(base)
+                (base / '.custom-revisions.tsv').write_text(f'yahuisme/packages\t{url}\t{sha}\n')
+                result = self.run_record(base)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Custom revisions invalid', result.stderr)
+                self.assertEqual(json.loads((base / 'record/build.json').read_text())['custom_sources'], [])
 
     def test_obsolete_aurora_git_rows_rejected_without_losing_apk_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:

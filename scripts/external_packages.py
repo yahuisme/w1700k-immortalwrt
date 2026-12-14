@@ -89,8 +89,10 @@ def snapshot(root, apk, repositories=None):
     root, apk = Path(root).resolve(), str(Path(apk).resolve())
     repositories = repositories or REPOSITORIES
     config = (root / '.config').read_text()
-    if 'CONFIG_USE_APK=y' not in config or f'CONFIG_TARGET_ARCH_PACKAGES="{ARCH}"' not in config:
-        raise ValueError('Aurora APK feed requires APK and aarch64_cortex-a53')
+    for symbol, expected in (('USE_APK', 'y'), ('TARGET_ARCH_PACKAGES', f'"{ARCH}"')):
+        values = re.findall(rf'^(?:CONFIG_{symbol}=(.*)|# CONFIG_{symbol} is not set)$', config, re.M)
+        if values != [expected]:
+            raise ValueError('Aurora APK feed requires APK and ' + ARCH)
     destination = root / '.external-packages'
     destination.mkdir(exist_ok=True)
     # No valid provenance survives a failed refresh or a truncated download.

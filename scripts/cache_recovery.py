@@ -83,10 +83,11 @@ def restore(kind, root, archive, expected, restored, outcome):
         print(f'::warning::Cache restore rejected; cold {kind}: {exc}', file=sys.stderr)
     if not hit:
         clear_restored(kind, root)
-        archive.mkdir(parents=True, exist_ok=True)
-        # Cache folders are bind mounts; clear their contents, not the mount point.
-        for path in archive.iterdir():
-            clear(path)
+    # Only extracted data survives restore. Empty the upload bind mount before
+    # compilation so old archives neither consume disk nor join a later save.
+    archive.mkdir(parents=True, exist_ok=True)
+    for path in archive.iterdir():
+        clear(path)
     print('hit=' + str(hit).lower())
     print('matched-key=' + (restored if hit else ''))
     print('poisoned=' + str(exact and not hit and bool(restored or outcome != 'success')).lower())

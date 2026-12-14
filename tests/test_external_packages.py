@@ -87,6 +87,20 @@ class ExternalPackageTests(unittest.TestCase):
             helper().prepare(root)
             self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()})
 
+    def test_snapshot_rejects_ambiguous_config_before_refresh(self):
+        module = helper()
+        valid = f'CONFIG_USE_APK=y\nCONFIG_TARGET_ARCH_PACKAGES="{module.ARCH}"\n'
+        for config in (valid.replace('CONFIG_USE_APK=y', 'CONFIG_USE_APK=yes'),
+                       valid.replace('CONFIG_TARGET_', 'OTHER_CONFIG_TARGET_'),
+                       valid + '# CONFIG_USE_APK is not set\n', valid + valid):
+            with self.subTest(config=config), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / '.config').write_text(config)
+                module.download = lambda *_: self.fail('unexpected download')
+                with self.assertRaisesRegex(ValueError, 'requires APK'):
+                    module.snapshot(root, 'unused')
+                self.assertFalse((root / '.external-packages').exists())
+
     def test_official_snapshot_and_updatable_rootfs(self):
         fixture = os.environ.get('AURORA_APK_FIXTURE')
         self.assertTrue(fixture, 'set AURORA_APK_FIXTURE to the verified native APK fixture')

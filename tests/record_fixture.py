@@ -7,12 +7,18 @@ import subprocess
 from release_inventory_fixture import GRAPHQL_API, GRAPHQL_STUB
 
 
+def write_custom_fixture(base):
+    (base / '.custom-revisions.tsv').write_text(
+        'yahuisme/packages\thttps://github.com/yahuisme/packages.git\t' + 'a' * 40 + '\n')
+
+
 def external_provenance(base):
     """Schema-only metadata fixture; no network, APK or signature verification."""
     record = dict(version=1, architecture='aarch64_cortex-a53',
                   repositories=[dict(name='eamonxg',
                       url='https://openwrt.eamonxg.fun/snapshots/apk',
-                      index_sha256='1' * 64, key_sha256='2' * 64)],
+                      index_sha256='1' * 64,
+                      key_sha256='b1ca40fd0362f7975e67d328d20a06e5e33a83bfa397cd3dc66251c05bef9354')],
                   packages=[dict(name=name, version='1.0-r1', arch='noarch',
                       repository='eamonxg', filename=name + '-1.0-r1.apk', sha256='3' * 64)
                       for name in ('luci-theme-aurora', 'luci-app-aurora-config', 'luci-i18n-aurora-config-zh-cn')])
@@ -73,9 +79,7 @@ def prepare(base):
         subprocess.run(['git', '-C', str(path), '-c', 'user.name=fixture', '-c',
                         'user.email=fixture@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'fixture'], check=True)
         subprocess.run(['git', '-C', str(path), 'remote', 'add', 'origin', 'https://example.invalid/local'], check=True)
-    (base / '.custom-revisions.tsv').write_text(''.join(
-        f'{name}\thttps://example.invalid/{name}\t' + 'a' * 40 + '\n'
-        for name in ('yahuisme/packages',)))
+    write_custom_fixture(base)
     external_provenance(base)
     (base / 'bin').mkdir(exist_ok=True)
     (base / 'bin/targets').symlink_to(base / 'openwrt_bin/targets')
