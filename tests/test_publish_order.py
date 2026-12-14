@@ -301,7 +301,7 @@ docker_exec() {
     elif [ "$1" = python3 ] && [ "$2" = /cache-scripts/cache.py ]; then
         [ "$FAULT" != package ] || return 17
         mkdir -p "${5#/}"
-        suffix=tar.gz; [ "$3" != toolchain ] || suffix=tar.zst
+        suffix=tar.zst; [ "$3" != dl ] || suffix=tar.gz
         truncate -s 100 "${5#/}/$3.$suffix" || return
         if [ "$FAULT" = "pack-$3" ]; then
             if [ "$3" = toolchain ]; then touch tcarchive/key tcarchive/toolchain.tar.gz || return; fi

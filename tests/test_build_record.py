@@ -64,6 +64,12 @@ class BuildRecordTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 errors = json.loads((record / 'diagnostics.json').read_text())['errors']
                 self.assertTrue(any('Copy failed:' in error for error in errors))
+                config = json.loads((record / 'build.json').read_text())['config']
+                if collision == 'final.config':
+                    self.assertIsNone(config)
+                else:
+                    digest = hashlib.sha256((record / 'final.config').read_bytes()).hexdigest()
+                    self.assertEqual(config, dict(path='final.config', digest='sha256:' + digest))
                 self.assertEqual((record / 'custom-revisions.tsv').read_bytes(),
                                  (base / '.custom-revisions.tsv').read_bytes())
                 self.assertIn(hashlib.sha256((output / IMAGE).read_bytes()).hexdigest(),

@@ -221,6 +221,8 @@ class InstallerBuild(unittest.TestCase):
                 elif stage == 1:
                     self.assertIn('target/install', command)
                     self.assertIn('TARGET_FILESYSTEMS=', command)
+                    # Device/Build/artifact requires <device>-images from Device/Build/image.
+                    self.assertIn('ARTIFACTS=', command)
                 else:
                     self.assertTrue(set(METADATA) <= set(command))
                 targets = [arg for arg in command[1:] if not arg.startswith('-j') and '=' not in arg]

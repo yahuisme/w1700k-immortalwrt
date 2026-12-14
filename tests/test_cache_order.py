@@ -104,7 +104,7 @@ class CacheOrderTests(unittest.TestCase):
     entries = s['entries']""")
             (base / 'gh').write_text(gh)
             (base / 'gh').chmod(0o755)
-            paths = {'cc': 'ccarchive/ccache.tar.gz', 'tc': 'tcarchive/toolchain.tar.zst',
+            paths = {'cc': 'ccarchive/ccache.tar.zst', 'tc': 'tcarchive/toolchain.tar.zst',
                      'dl': 'dlarchive/dl.tar.gz', 'tb': 'tbarchive/bootstrap.tar.gz'}
             for kind, size in [('cc', cc), ('tc', tc), ('dl', dl), ('tb', tb)]:
                 p = base / paths[kind]

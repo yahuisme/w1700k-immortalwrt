@@ -44,7 +44,7 @@ sudo() {
 python3() {
     record admit || return 1
     [ "$#" = 5 ] && [ "$1" = scripts/cache_helper.py ] && [ "$2" = admit ] &&
-    [ "$3" = "$CC_PREFIX" ] && [ "$4" = ccarchive/ccache.tar.gz ] &&
+    [ "$3" = "$CC_PREFIX" ] && [ "$4" = ccarchive/ccache.tar.zst ] &&
     [ "$5" = "${CC_PREFIX}new" ] || return 1
     printf 'save=%s\n' "$ADMIT" >> "$GITHUB_OUTPUT"
 }
@@ -86,7 +86,7 @@ class WorkflowMergeTests(unittest.TestCase):
         for fail in ['', *expected, 'missing-config']:
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
-                for name in ('ccarchive/ccache.tar.gz', 'dlarchive/dl.tar.gz',
+                for name in ('ccarchive/ccache.tar.zst', 'dlarchive/dl.tar.gz',
                              'user/default/config.diff'):
                     p = base / name
                     p.parent.mkdir(parents=True, exist_ok=True)
@@ -94,7 +94,7 @@ class WorkflowMergeTests(unittest.TestCase):
                 if fail == 'missing-config':
                     (base / 'user/default/config.diff').unlink()
                 env = dict(os.environ, FAIL=fail, LOG=str(base/'calls'), RUNNER_TEMP=tmp,
-                           GITHUB_ENV=str(base/'env'), DK_USER='/bld/user', DK_BIN='/bld/bin')
+                           GITHUB_OUTPUT=str(base / 'output'), GITHUB_ENV=str(base/'env'), DK_USER='/bld/user', DK_BIN='/bld/bin')
                 env.pop('IMAGE_ID', None)
                 env.pop('BUILDER_FINGERPRINT', None)
                 result = subprocess.run(['bash', '-eo', 'pipefail', '-c',
@@ -123,7 +123,7 @@ class WorkflowMergeTests(unittest.TestCase):
                 if broken:
                     (cache / 'bad').symlink_to('missing')
                 env = dict(os.environ, FAIL='', LOG=str(base / 'calls'), RUNNER_TEMP=tmp,
-                           GITHUB_ENV=str(base / 'env'), DK_USER='/bld/user', DK_BIN='/bld/bin')
+                           GITHUB_OUTPUT=str(base / 'output'), GITHUB_ENV=str(base / 'env'), DK_USER='/bld/user', DK_BIN='/bld/bin')
                 block = ENV_STUB + '\nsudo() { "$@"; };\n' + step('Prepare build environment')['run']
                 result = subprocess.run(['bash', '-eo', 'pipefail', '-c', block], cwd=base,
                                         env=env, capture_output=True, text=True)
@@ -133,7 +133,7 @@ class WorkflowMergeTests(unittest.TestCase):
 
     def test_cache_stub_rejects_wrong_admission_arguments(self):
         arguments = ['scripts/cache_helper.py', 'admit', MATRIX['cc'],
-                     'ccarchive/ccache.tar.gz', MATRIX['cc'] + 'new']
+                     'ccarchive/ccache.tar.zst', MATRIX['cc'] + 'new']
         cases = [('valid', arguments, '')]
         for index in range(len(arguments)):
             wrong = arguments.copy()

@@ -106,7 +106,7 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(h.BUDGET, 10_000_000_000)
         self.assertEqual(h.HEADROOM, 64 * 1024 * 1024)
         packed = self.base / 'packed'
-        archive = packed / 'ccache.tar.gz'
+        archive = packed / 'ccache.tar.zst'
         # Stub compression only: test the real pack/admission size boundaries
         # with sparse compressed-output fixtures, never allocate multi-GB data.
         for size, accepted in ((3_000_000_000, True), (3_000_000_001, False)):

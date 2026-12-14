@@ -51,7 +51,8 @@ class ReleaseTests(unittest.TestCase):
                             'kmod-br-netfilter - 6.18.60-r1\n')
         (output / IMAGE).write_bytes(b'fixture-not-firmware')
         source, chain = installer_fixture(base, output, IMAGE)
-        data = {'target': 'airoha/an7581', 'version_code': 'r123-abcdef', 'git_commit': source, 'profiles': {
+        data = {'target': 'airoha/an7581', 'version_number': 'SNAPSHOT',
+                'version_code': 'r123-' + source[:10], 'git_commit': source, 'profiles': {
             'gemtek_w1700k-ubi': {'supported_devices': ['gemtek,w1700k-ubi'],
                 'titles': [{'vendor': 'Gemtek', 'model': 'W1700K', 'variant': 'UBI'}],
                 'images': [{'name': IMAGE, 'type': 'sysupgrade', 'filesystem': 'squashfs', 'size': 20,
@@ -92,11 +93,28 @@ class ReleaseTests(unittest.TestCase):
                                   (base / 'firmware/release-notes.md').read_text())
                     self.assertEqual((base / 'date-calls').read_text(), 'read\n')
 
+    def test_stage_rejects_wrong_snapshot_revision(self):
+        for fault in ('stable', 'wrong-sha', 'zero'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                output, data = self.fixture(base)
+                if fault == 'stable':
+                    data['version_number'] = '25.12.2'
+                elif fault == 'wrong-sha':
+                    data['version_code'] = 'r123-' + ('0' if data['git_commit'][0] != '0' else '1') + data['git_commit'][1:10]
+                else:
+                    data['version_code'] = 'r0-' + data['git_commit'][:10]
+                (output / 'profiles.json').write_text(json.dumps(data))
+                result = self.stage(base)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Snapshot revision', result.stderr)
+                self.assertFalse((base / 'firmware').exists())
+
     def test_stage_rejects_source_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             output, data = self.fixture(base)
-            data['git_commit'] = ('0' if data['git_commit'][0] != '0' else '1') + data['git_commit'][1:]
+            data['git_commit'] = data['git_commit'][:-1] + ('0' if data['git_commit'][-1] != '0' else '1')
             (output / 'profiles.json').write_text(json.dumps(data))
             result = self.stage(base)
             self.assertNotEqual(result.returncode, 0)

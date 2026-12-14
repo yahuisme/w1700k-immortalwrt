@@ -277,7 +277,8 @@ jobs:
           [ "$status" -eq 42 ] || return "$status"
           case "$kind" in
             toolchain) sudo rm -f -- "$dir/toolchain.tar.zst" "$dir/toolchain.tar.gz" "$dir/key" ;;
-            *) sudo rm -f -- "$dir/$kind.tar.gz" ;;
+            ccache) sudo rm -f -- "$dir/ccache.tar.zst" "$dir/ccache.tar.gz" ;;
+            dl) sudo rm -f -- "$dir/dl.tar.gz" ;;
           esac || return
           echo "::warning::${kind} cache archive unavailable; skipping its save."
         }
@@ -290,7 +291,7 @@ jobs:
         fi
         sudo chown -R "$(id -u):$(id -g)" tcarchive ccarchive dlarchive
         # Retire confirmed rolling compiler generations before admitting toolchain.
-        python3 scripts/cache_helper.py admit '${{ env.CC_PREFIX }}' ccarchive/ccache.tar.gz '${{ steps.gh.outputs.cache-primary-key }}'
+        python3 scripts/cache_helper.py admit '${{ env.CC_PREFIX }}' ccarchive/ccache.tar.zst '${{ steps.gh.outputs.cache-primary-key }}'
     - name: Save compiler cache
       uses: actions/cache/save@v6
       if: steps.cc_budget.outputs.save == 'true'

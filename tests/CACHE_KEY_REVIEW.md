@@ -207,7 +207,8 @@ and a size-only candidate; production zstd size and timing still need CI.
 
 ## Historical gzip compression choice
 
-Rolling CC/DL and the TB tier still use `pigz -1` when available, otherwise
+Rolling CC uses `zstd -1 -T2` and accepts prior gzip archives on restore.
+DL and the TB tier still use `pigz -1` when available, otherwise
 `gzip -1`. No installation is performed by the helper.
 The historical `ghcr.io/w1700k/fastbuild_base:base-builder` test image
 (`8563dec89b4c`, aarch64) had gzip but **no pigz**. It is no longer used by

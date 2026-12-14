@@ -381,6 +381,35 @@ class RecoveryTests(unittest.TestCase):
         path.write_bytes(gzip.compress(raw))
         return path
 
+    def test_ccache_migrates_from_gzip_and_rejects_mixed_or_damaged_archives(self):
+        legacy = self.archive / 'ccache.tar.gz'
+        current = self.archive / 'ccache.tar.zst'
+        entry = self.root / 'cached'
+        entry.write_bytes(os.urandom(65536))
+        with tarfile.open(legacy, 'w:gz') as stream:
+            stream.add(entry, 'cached')
+        original = entry.read_bytes()
+        old = legacy.read_bytes()
+        self.assertIn('hit=true', self.cli('ccache').stdout)
+        self.assertEqual(entry.read_bytes(), original)
+        subprocess.run([sys.executable, str(REPO / 'scripts/cache.py'), 'ccache',
+                        str(self.root), str(self.archive), 'unused'], check=True)
+        self.assertEqual(list(self.archive.iterdir()), [current])
+        packed = current.read_bytes()
+        self.assertTrue(packed.startswith(bytes.fromhex('28b52ffd')))
+        self.assertIn('hit=true', self.cli('ccache').stdout)
+        self.assertEqual(entry.read_bytes(), original)
+        legacy.write_bytes(old)
+        for fault in ('mixed', 'truncated'):
+            with self.subTest(fault=fault):
+                if fault == 'truncated':
+                    current.write_bytes(packed[:len(packed) // 2])
+                result = self.cli('ccache')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('hit=false', result.stdout)
+                self.assertFalse(list(self.root.iterdir()))
+                self.assertFalse(list(self.archive.iterdir()))
+
     def test_rolling_partial_extraction_is_removed_and_reported_cold(self):
         for kind in ('ccache', 'dl'):
             with self.subTest(kind=kind):

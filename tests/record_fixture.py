@@ -93,6 +93,7 @@ def prepare(base):
         profiles = target / 'profiles.json'
         native = json.loads(profiles.read_text())
         native['git_commit'] = record['source']
+        native['version_code'] = 'r123-' + record['source'][:10]
         profiles.write_text(json.dumps(native))
 
 

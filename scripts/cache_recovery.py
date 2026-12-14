@@ -49,6 +49,12 @@ def restore(kind, root, archive, expected, restored, outcome):
         if outcome == 'success' and restored and (not exact or restored == expected):
             if kind == 'toolchain':
                 candidate = toolchain.toolchain_archive.candidate(archive)
+            elif kind == 'ccache':
+                current = archive / 'ccache.tar.zst'
+                if current.exists() or current.is_symlink():
+                    if candidate.exists() or candidate.is_symlink():
+                        raise ValueError('ambiguous compiler cache archives')
+                    candidate = current
             if candidate is None or candidate.is_symlink() or not candidate.is_file():
                 raise ValueError('missing/linked cache archive')
             if exact:
@@ -69,7 +75,8 @@ def restore(kind, root, archive, expected, restored, outcome):
                 if kind == 'toolchain':
                     toolchain.validate_artifacts(root)
             else:
-                subprocess.run(['tar', '--gzip', '-xf', str(candidate), '-C', str(root)], check=True)
+                codec = '--zstd' if candidate.suffix == '.zst' else '--gzip'
+                subprocess.run(['tar', codec, '-xf', str(candidate), '-C', str(root)], check=True)
             hit = True
     except (ValueError, EOFError, tarfile.TarError, gzip.BadGzipFile, zlib.error,
             subprocess.CalledProcessError) as exc:

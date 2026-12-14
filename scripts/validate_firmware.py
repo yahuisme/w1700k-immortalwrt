@@ -88,9 +88,13 @@ def _native_profile(lines, targets, distro):
                 or 'sysupgrade' in entry.get('name', '')]
     if len(upgrades) != 1 or upgrades[0].get('name') != image_name or upgrades[0].get('type') != 'sysupgrade' or upgrades[0].get('filesystem') != 'squashfs':
         raise ValueError('wrong/duplicate sysupgrade metadata')
-    if not re.fullmatch(r'r[0-9]+-[0-9a-f]+', data['version_code']):
-        raise ValueError('invalid version_code')
-    return image, profile, upgrades[0], data.get('git_commit')
+    commit = data.get('git_commit')
+    if not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('missing/invalid native source commit in profiles.json')
+    revision = re.fullmatch(r'r[1-9][0-9]*-([0-9a-f]+)', data.get('version_code') or '')
+    if data.get('version_number') != 'SNAPSHOT' or not revision or not commit.startswith(revision[1]):
+        raise ValueError('invalid Snapshot revision in profiles.json')
+    return image, profile, upgrades[0], commit
 
 
 def _check_native_upgrade(measured, native):
@@ -153,8 +157,7 @@ def finalize(config, targets, distro):
     installer_commit = record.get('source')
     if not isinstance(installer_commit, str) or not re.fullmatch(r'[0-9a-f]{40}', installer_commit):
         raise ValueError('invalid installer source commit')
-    if not isinstance(native_commit, str) or not re.fullmatch(r'[0-9a-f]{40}', native_commit):
-        raise ValueError('missing/invalid native source commit in profiles.json')
+
     if installer_commit != native_commit:
         raise ValueError('installer source commit differs from native profiles.json')
     recovery = record.get('recovery')
