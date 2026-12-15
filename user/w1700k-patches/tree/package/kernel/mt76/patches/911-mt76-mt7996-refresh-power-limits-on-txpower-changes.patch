@@ -19,17 +19,19 @@ one equal to the desired PHY cache after an earlier MCU failure. Keep that
 cache as the requested value, not a firmware success marker. This does not
 roll back firmware state or arrange retries; mac80211 may suppress a new
 notification when the effective power and power type are unchanged.
+On SKU failure skip only the channel update: the same notification may
+also carry BSS_CHANGED_TX_BLOCKED and must still update quiet links.
 
 Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
 ---
- mt7996/main.c | 63 +++++++++++++++++++++++++++++++++++++++++++++++++---
- 1 file changed, 60 insertions(+), 3 deletions(-)
+ mt7996/main.c | 62 +++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 59 insertions(+), 3 deletions(-)
 
 diff --git a/mt7996/main.c b/mt7996/main.c
-index 560fe30df..c32e7819f 100644
+index 63ce19654..00f339145 100644
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -1111,5 +1111,48 @@
+@@ -1205,5 +1205,48 @@
  static int mt7996_config(struct ieee80211_hw *hw, int radio_idx, u32 changed)
  {
 -	return 0;
@@ -79,9 +81,7 @@ index 560fe30df..c32e7819f 100644
 +	return ret;
  }
  
-@@ -1025,9 +1068,23 @@ mt7996_link_info_changed(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
- 		mt7996_update_mu_group(hw, link, info);
- 
+@@ -1562,5 +1605,18 @@ mt7996_link_info_changed(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
  	if (changed & BSS_CHANGED_TXPOWER &&
 -	    info->txpower != phy->txpower) {
 +	    info->txpower != INT_MIN) {
@@ -94,14 +94,11 @@ index 560fe30df..c32e7819f 100644
 +			dev_err_ratelimited(dev->mt76.dev,
 +					    "failed to update txpower SKU: %d\n",
 +					    ret);
-+			goto out;
++		} else {
++			ret = mt7996_mcu_set_chan_info(phy, UNI_CHANNEL_SWITCH);
++			if (ret)
++				dev_err_ratelimited(dev->mt76.dev,
++						    "failed to update txpower channel info: %d\n",
++						    ret);
 +		}
-+
-+		ret = mt7996_mcu_set_chan_info(phy, UNI_CHANNEL_SWITCH);
-+		if (ret)
-+			dev_err_ratelimited(dev->mt76.dev,
-+					    "failed to update txpower channel info: %d\n",
-+					    ret);
  	}
- 
- out:

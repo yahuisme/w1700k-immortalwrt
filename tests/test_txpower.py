@@ -75,6 +75,7 @@ function set_default(o,k,v){o[k]??=v;}
 let netifd={set_data:()=>{},set_vif:()=>{},set_up:()=>{},set_retry:()=>{}};
 let fs={access:(p,m)=>p=='/usr/sbin/hostapd'};
 let iface={prepare:()=>{}}; let supplicant={};
+let txq={setup:()=>{}};
 let hostapd={setup:(data)=>{passed=data.config;}};
 let nl80211={}; global.ubus={call:()=>{}};
 ''' + body + '\nARGV[3]=' + json.dumps(json.dumps(data)) + ''';
@@ -293,7 +294,7 @@ exit(selected);
 
     def test_config_power_change_bypasses_csa_and_early_reload(self):
         code = '''let restarted=0;let csa=0;let removed=0;
-let hostapd={data:{config:{},pending_config:{},link_reload:{}},
+let hostapd={data:{config:{},pending_config:{},link_reload:{},apsta_freq:{}},
  interfaces:{'phy0.0':{state:()=>"ENABLED"}},
  printf:(message)=>{if(index(message,'Error reloading config:')==0) die(message);}};
 function phy_open(p,r){return {name:'phy0.0'};}
@@ -308,15 +309,18 @@ function iface_channel_switch(){csa++;return true;}
 // CSA on an already running interface, independently of hardware state.
 function iface_runs_channel(){return false;}
 function iface_start_failed(){return false;}
-''' + '\n'.join(function(self.host, name) for name in
-                    ('iface_reload_links', 'iface_link_reload_start')
+''' + (self.host[self.host.index('const radio_vht_width_capab ='):self.host.index('function radio_line_base(')]
+       if 'const radio_vht_width_capab =' in self.host else '') + '\n'.join(function(self.host, name) for name in
+                    ('radio_lines', 'radio_vht_capab_160', 'iface_follows_station',
+                     'iface_reload_links', 'iface_link_reload_start')
                     if 'function ' + name + '(' in self.host) + '\n' + \
             function(self.host, 'iface_reload_config') + function(self.host, 'iface_set_config') + '''
-let old={phy:'phy0',radio_idx:0,txpower:'fixed 2300',bss:[{ifname:'ap0'}]};
+let radio={data:['vht_capab=[VHT160]']};
+let old={phy:'phy0',radio_idx:0,radio,txpower:'fixed 2300',bss:[{ifname:'ap0'}]};
 hostapd.data.config['phy0.0']=old;
-iface_set_config('phy0.0',{phy:'phy0',radio_idx:0,txpower:'fixed 2500',bss:[{ifname:'ap0'}]});
+iface_set_config('phy0.0',{phy:'phy0',radio_idx:0,radio,txpower:'fixed 2500',bss:[{ifname:'ap0'}]});
 let power_change={restarted,csa};
-iface_set_config('phy0.0',{phy:'phy0',radio_idx:0,txpower:'fixed 2500',bss:[{ifname:'ap0'}]});
+iface_set_config('phy0.0',{phy:'phy0',radio_idx:0,radio,txpower:'fixed 2500',bss:[{ifname:'ap0'}]});
 printf('%J',{power_change,restarted,csa});
 '''
         result = self.run_ucode(code)

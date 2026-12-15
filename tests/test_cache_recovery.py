@@ -425,6 +425,26 @@ class RecoveryTests(unittest.TestCase):
                 self.assertEqual((self.root / 'data').read_bytes(), b'payload')
                 self.assertEqual(list(self.archive.iterdir()), [])
 
+    def test_rolling_decoder_must_finish_after_tar_end_marker(self):
+        payload = io.BytesIO()
+        with tarfile.open(fileobj=payload, mode='w') as tf:
+            tf.addfile(tarfile.TarInfo('sentinel'))
+        # More zero padding than tar and the pipe can read ahead.
+        raw = payload.getvalue() + bytes(2**21)
+        for kind, codec, suffix in (('dl', 'gzip', 'gz'), ('ccache', 'zstd', 'zst')):
+            with self.subTest(codec=codec):
+                path = self.archive / f'{kind}.tar.{suffix}'
+                packed = subprocess.check_output([codec, '-c'], input=raw)
+                path.write_bytes(packed)
+                self.assertIn('hit=true\n', self.cli(kind).stdout)
+                self.assertTrue((self.root / 'sentinel').is_file())
+                path.write_bytes(packed[:-2])
+                result = self.cli(kind)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('hit=false\nmatched-key=\n', result.stdout)
+                self.assertFalse(list(self.root.iterdir()))
+                self.assertFalse(list(self.archive.iterdir()))
+
     def test_rolling_partial_extraction_is_removed_and_reported_cold(self):
         for kind in ('ccache', 'dl'):
             with self.subTest(kind=kind):

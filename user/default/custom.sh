@@ -56,7 +56,6 @@ for file in \
     patches/921-wifi-fractional-txpower.patch \
     patches/610-w1700k-power-30.patch \
     patches/998-single-wiphy.patch \
-    patches/110-run-libuv-loop.patch \
     tree/target/linux/airoha/patches-6.18/745-net-pcs-airoha-extend-manual-rx-calib-to-E2-silicon.patch \
     tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch \
     tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch \
@@ -78,8 +77,8 @@ if [ -e "$MT76_RECIPE/patches/series" ] || [ -L "$MT76_RECIPE/patches/series" ];
     echo 'ERROR: unreviewed mt76 patch series; review backport order' >&2
     exit 1
 fi
-if [ "$(grep -E '^PKG_(SOURCE_VERSION|MIRROR_HASH):=' "$MT76_RECIPE/Makefile")" != 'PKG_SOURCE_VERSION:=e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97
-PKG_MIRROR_HASH:=3d5fc3419776b31be6b85db83ad4114d7607d49806617e709b6ad55464e2b60a' ]; then
+if [ "$(grep -E '^PKG_(SOURCE_VERSION|MIRROR_HASH):=' "$MT76_RECIPE/Makefile")" != 'PKG_SOURCE_VERSION:=d51a5f8f10cf69823c7a7711f8b856d868edade4
+PKG_MIRROR_HASH:=5cced3f78fa963a9c3278a0eba8ddf5ec0332209abd507fdee2fc987c0af936f' ]; then
     echo 'ERROR: unreviewed mt76 source; review backport absorption' >&2
     exit 1
 fi
@@ -150,30 +149,6 @@ FIT_PATCH="$PATCH_DIR/patches/006-w1700k-native-fit-check.patch"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$FIT_PATCH"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$FIT_PATCH"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$CBC_PATCH"
-# Backport the reviewed ttyd event loop fix.
-TTYD_RECIPE=feeds/packages/utils/ttyd
-TTYD_PATCH=110-run-libuv-loop.patch
-TTYD_TARGET="$TTYD_RECIPE/patches/$TTYD_PATCH"
-if ! grep -Fxq 'PKG_VERSION:=1.7.7' "$TTYD_RECIPE/Makefile" ||
-   ! grep -Fxq 'PKG_HASH:=039dd995229377caee919898b7bd54484accec3bba49c118e2d5cd6ec51e3650' "$TTYD_RECIPE/Makefile"; then
-    echo 'ERROR: unreviewed ttyd source; check libwebsockets compatibility' >&2
-    exit 1
-fi
-if [ -L "$TTYD_TARGET" ] || { [ -e "$TTYD_TARGET" ] && ! cmp -s "$PATCH_DIR/patches/$TTYD_PATCH" "$TTYD_TARGET"; }; then
-    echo 'ERROR: conflicting ttyd compatibility patch in package feed' >&2
-    exit 1
-fi
-# APK requires integer revisions. Do not stack on a changed upstream release.
-case "$(grep -E '^[[:space:]]*PKG_RELEASE[[:space:]]*[:+?]?=' "$TTYD_RECIPE/Makefile" || true)" in
-    PKG_RELEASE:=1)
-        [ -e "$TTYD_TARGET" ] || install -D -m 644 "$PATCH_DIR/patches/$TTYD_PATCH" "$TTYD_TARGET"
-        sed -i 's/^PKG_RELEASE:=1$/PKG_RELEASE:=2/' "$TTYD_RECIPE/Makefile"
-        ;;
-    PKG_RELEASE:=2)
-        [ -f "$TTYD_TARGET" ] || { echo 'ERROR: unreviewed ttyd package release' >&2; exit 1; }
-        ;;
-    *) echo 'ERROR: unreviewed ttyd package release' >&2; exit 1 ;;
-esac
 # Preserve buildroot ownership when copying the patch overlay.
 cp -a --no-preserve=ownership "$PATCH_DIR/tree/." .
 patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/002-w1700k-cpufreq-resources.patch"
@@ -261,10 +236,9 @@ rm -rf "$PO_WORK"
 
 echo "Airoha LuCI configuration completed."
 
-# Refresh the feeds-install index so make defconfig discovers the
-# newly imported applications and themes.
-rm -rf tmp/info 2>/dev/null || true
-rm -f tmp/.packageinfo 2>/dev/null || true
+# Reindex imported packages at defconfig; never proceed with stale metadata.
+rm -rf tmp/info
+rm -f tmp/.packageinfo
 
 
 # -------------------------------------------------

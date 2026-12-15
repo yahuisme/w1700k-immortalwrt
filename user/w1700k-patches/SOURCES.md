@@ -18,7 +18,6 @@
 | LuCI | `998` | 单 PHY 多射频的信道分析；Gilly1970 |
 | watchdog | `001` | 协商超时后同步喂狗周期；本项目 |
 | UCI | `100` | 提交失败时保留原配置，暂存写入失败时返回错误；本项目，基于 [UCI `74f6277`](https://github.com/openwrt/uci/tree/74f6277aabffc943d026f406df57c22595134c42) |
-| ttyd | `110` | 修复 libwebsockets 5.1 下启动退出；[ttyd #1589](https://github.com/tsl0922/ttyd/pull/1589) |
 | 防火墙 | [FullCone](../default/firewall4-fullcone.patch) | 适配原生 FullCone；探测失败或区域有地址限制时回退到普通 masquerade |
 
 - `920` 仅适用于共享 PHY 上的活动射频均为非 MLO AP，不支持 MLO 按链路调功率。`0 dBm` 是固定值，未设置才用自动功率。

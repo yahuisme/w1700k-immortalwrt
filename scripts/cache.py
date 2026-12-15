@@ -210,17 +210,17 @@ def pack(root, cache, kind, expected):
             if exc.returncode != 1:
                 raise
             raise PackRejected('tar input changed while packing') from exc
-        if exact:
-            try:
-                toolchain_archive.validate_archive(archive, root)
-            except (ValueError, EOFError, tarfile.TarError) as exc:
-                raise PackRejected(str(exc)) from exc
         size = archive.stat().st_size
         print(f'{kind}: measured compressed bytes={size}, cap={LIMITS[kind]}')
         if size > LIMITS[kind]:
             archive.unlink()
             print('cache upload declined: over per-entry budget')
-        elif exact:
+            return
+        if exact:
+            try:
+                toolchain_archive.validate_archive(archive, root)
+            except (ValueError, EOFError, tarfile.TarError) as exc:
+                raise PackRejected(str(exc)) from exc
             keyfile.write_text(expected + '\n')
     except Exception:
         archive.unlink(missing_ok=True)

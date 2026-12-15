@@ -1,17 +1,16 @@
 # W1700K published ImmortalWrt recipe d4dd1e90884edf1dd697e0325381d30614377501.
 # FullCone moved to default/ without changing bytes.
-# 911/913 updated for native mt76 e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97; 915–919 absorbed.
+# 911 preserves TX_BLOCKED on mt76 d51a5f8f10cf69823c7a7711f8b856d868edade4; 915–919 remain native.
 b06198f3eca5e1d6a832dee94788b29600342c407c9448e1262d760dfb44ab75  default/firewall4-fullcone.patch
 b31ba35134e96da038a60bfd73531da7ef72779e94bdde80527c19f8fd324814  w1700k-patches/patches/002-w1700k-cpufreq-resources.patch
 d0cb8690dc4c2db2b21876b8deebc3390c89e7e8d054c87dd2e1f76b34931a0c  w1700k-patches/patches/003-airoha-fan-init.patch
 88297af9abcb9dff1356ca3016992c8d786544e99c094f9e33ee9f6a84c99f71  w1700k-patches/patches/005-eip93-cbc-dependency.patch
 5c4f980a46eecda06907fead0667bd369536a5c76a33c4dd47aec53f35ad153e  w1700k-patches/patches/006-w1700k-native-fit-check.patch
-5ae06c7a471ba12264569232e4cf7fc216796efd5c2286f539fa94d61fcd2485  w1700k-patches/patches/110-run-libuv-loop.patch
 d5be1acd56980d3e2c13b77a45fc05ece07fd721390a29e60143ec8850ac0db8  w1700k-patches/patches/610-w1700k-power-30.patch
 1f2226403a444e57c21c268ac5186c7be3525be32da3ba9baa5e57c36f12e945  w1700k-patches/patches/920-wifi-non-mlo-ap-txpower.patch
 4c86b1ee361860ef872ba5a67368afb86f5d95ef77418a78d6f0e2a2990908b0  w1700k-patches/patches/921-wifi-fractional-txpower.patch
 e5b94ad3f5369acea1ed1b68d7543651c2dc8a4e9a35681698bb450b777d9b8b  w1700k-patches/patches/998-single-wiphy.patch
-4dd21e139e913dd42b8e91b170cf0d83c4b2fb7f0b8a417685ce893332555d61  w1700k-patches/tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch
+3cce12978a4ddb4dc5f2bbe0fef8352ef647449eb40bafe026475e45b24df617  w1700k-patches/tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch
 76d7c5072d9f2c8615b8d5926075f0c7feefab097773d609ef05c8166abbd762  w1700k-patches/tree/package/kernel/mt76/patches/913-mt76-mt7996-clean-up-truncated-txfree.patch
 39c3c9a03e013e2bdea0f67312e40f622840b16d8dc6d57154e86b9d0148622b  w1700k-patches/tree/package/kernel/mt76/patches/914-mt76-mt7996-free-rro-drop-buffers.patch
 11d28960d9cfbf47f9057a1bb28404b5a601c6fccf1ee14fe0498ab4e2998845  w1700k-patches/tree/package/network/utils/iwinfo/patches/998-fix-multi-radio-scan.patch

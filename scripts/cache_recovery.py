@@ -40,6 +40,18 @@ def clear_restored(kind, root):
         root.mkdir(parents=True, exist_ok=True)
 
 
+def extract_rolling(candidate, root):
+    # tar can stop at its end marker before the decoder checks the trailer.
+    # Drain the same pipe, without extracting a second tar or decoding twice.
+    codec = 'zstd' if candidate.suffix == '.zst' else 'gzip'
+    with subprocess.Popen([codec, '-dc', '--', str(candidate)], stdout=subprocess.PIPE) as decoder:
+        subprocess.run(['tar', '-xf', '-', '-C', str(root)], stdin=decoder.stdout, check=True)
+        while decoder.stdout.read(1024 * 1024):
+            pass
+        if decoder.wait():
+            raise ValueError(f'{codec} decoding failed')
+
+
 def restore(kind, root, archive, expected, restored, outcome):
     exact = kind in ('toolchain', 'bootstrap')
     candidate = archive / (kind + '.tar.gz')
@@ -75,8 +87,7 @@ def restore(kind, root, archive, expected, restored, outcome):
                 if kind == 'toolchain':
                     toolchain.validate_artifacts(root)
             else:
-                codec = '--zstd' if candidate.suffix == '.zst' else '--gzip'
-                subprocess.run(['tar', codec, '-xf', str(candidate), '-C', str(root)], check=True)
+                extract_rolling(candidate, root)
             hit = True
     except (ValueError, EOFError, tarfile.TarError, gzip.BadGzipFile, zlib.error,
             subprocess.CalledProcessError) as exc:

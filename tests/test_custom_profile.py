@@ -40,6 +40,20 @@ class CustomProfile(unittest.TestCase):
         for package in ('luci', 'luci-light', 'luci-app-package-manager', 'luci-theme-bootstrap'):
             self.assertIn(f'CONFIG_PACKAGE_{package}=y', config.splitlines())
 
+    def test_stale_package_index_cannot_survive_success(self):
+        start = CUSTOM.index('rm -rf tmp/info')
+        commands = CUSTOM[start:].split('\n\n', 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            index = Path(tmp) / 'tmp/.packageinfo'
+            index.mkdir(parents=True)  # rm -f fails even when running as root.
+            result = subprocess.run(['bash', '-ec', commands], cwd=tmp, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b'.packageinfo', result.stderr)
+            index.rmdir()
+            index.touch()
+            subprocess.run(['bash', '-ec', commands], cwd=tmp, check=True)
+            self.assertFalse(index.exists())
+
     def test_package_temp_cleanup_and_provenance(self):
         # Omit unrelated overlay/patch application; run real temporary clone/copy lifecycle.
         start = CUSTOM.index('if ! git clone --depth=1 https://github.com/yahuisme/packages.git')

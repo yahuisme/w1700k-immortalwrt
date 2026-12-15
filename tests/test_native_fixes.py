@@ -114,6 +114,18 @@ class NativeFixes(unittest.TestCase):
         self.assertEqual(names, list(MT76_CHAIN))
         self.assertEqual((work / MT76 / 'patches' / names[0]).read_bytes(),
                          self.files[f'immortalwrt/{MT76}/patches/{names[0]}'])
+        # A failed SKU update must not skip a simultaneous link TX stop/resume.
+        native = self.files['mt76/mt7996/main.c'].decode()
+        current = (mt / 'mt7996/main.c').read_text()
+        power = '\tif (changed & BSS_CHANGED_TXPOWER &&'
+        blocked = '\tif (changed & BSS_CHANGED_TX_BLOCKED) {'
+        self.assertEqual(current.count(power), 1)
+        self.assertEqual(current.count(blocked), 1)
+        update = current[current.index(power):current.index(blocked)]
+        self.assertIn('mt7996_mcu_set_txpower_sku(phy);', update)
+        self.assertNotIn('goto ', update)
+        self.assertNotIn('return', update)
+        self.assertEqual(current[current.index(blocked):], native[native.index(blocked):])
         # The former 915–919 backports must come from native mt76 now.
         for name in ('npu.c', 'mt76.h', 'mac80211.c'):
             self.assertEqual((mt / name).read_bytes(), self.files['mt76/' + name])

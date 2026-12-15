@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts import toolchain_archive
+from scripts import cache, toolchain_archive
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / 'scripts/cache_recovery.py'
@@ -68,6 +68,14 @@ class ToolchainArchiveTests(unittest.TestCase):
                 self.assertEqual(restored.stdout, 'hit=true\nmatched-key=matched\npoisoned=false\n', restored.stderr)
                 self.assertTrue((self.root / 'build_dir' / name).is_dir())
                 self.assertTrue((self.root / 'staging_dir' / name).is_dir())
+
+    def test_oversized_pack_skips_archive_scan_and_discards_key(self):
+        self.archive_entries()
+        self.assertIn('hit=true\n', self.cli().stdout)
+        with patch.dict(cache.LIMITS, toolchain=1), patch.object(toolchain_archive, 'validate_archive') as scan:
+            cache.pack(self.root, self.archive, 'toolchain', 'matched')
+            scan.assert_not_called()
+        self.assertFalse(list(self.archive.iterdir()))
 
     def test_restore_reports_distinct_archive_phases(self):
         self.archive_entries()

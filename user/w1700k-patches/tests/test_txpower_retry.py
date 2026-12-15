@@ -64,7 +64,10 @@ def bss_refresh(info, cached, sku_results, chan_results, *, changed=True,
     assert gate in ('info->txpower != INT_MIN',
                     'info->txpower != INT_MIN && info->txpower != phy->txpower')
     body = block[block.index('\t\tphy->txpower = info->txpower;'):]
-    assert body == BSS_UPDATE_BODY
+    if 'phy->txpower' in gate:
+        assert body == LEGACY_BSS_UPDATE_BODY
+    else:
+        assert body == BSS_UPDATE_BODY
     if not changed or info == INT_MIN or ('phy->txpower' in gate and info == cached):
         return cached, [], None
     cached = info
@@ -77,7 +80,7 @@ def bss_refresh(info, cached, sku_results, chan_results, *, changed=True,
     return cached, calls, chan
 
 
-BSS_UPDATE_BODY = '''\t\tphy->txpower = info->txpower;
+LEGACY_BSS_UPDATE_BODY = '''\t\tphy->txpower = info->txpower;
 \t\tret = mt7996_mcu_set_txpower_sku(phy);
 \t\tif (ret) {
 \t\t\tdev_err_ratelimited(dev->mt76.dev,
@@ -91,6 +94,26 @@ BSS_UPDATE_BODY = '''\t\tphy->txpower = info->txpower;
 \t\t\tdev_err_ratelimited(dev->mt76.dev,
 \t\t\t\t\t    "failed to update txpower channel info: %d\\n",
 \t\t\t\t\t    ret);
+\t}
+
+out:
+\tmutex_unlock(&dev->mt76.mutex);
+}'''
+
+# A failed SKU skips only the channel command, not subsequent link changes.
+BSS_UPDATE_BODY = '''\t\tphy->txpower = info->txpower;
+\t\tret = mt7996_mcu_set_txpower_sku(phy);
+\t\tif (ret) {
+\t\t\tdev_err_ratelimited(dev->mt76.dev,
+\t\t\t\t\t    "failed to update txpower SKU: %d\\n",
+\t\t\t\t\t    ret);
+\t\t} else {
+\t\t\tret = mt7996_mcu_set_chan_info(phy, UNI_CHANNEL_SWITCH);
+\t\t\tif (ret)
+\t\t\t\tdev_err_ratelimited(dev->mt76.dev,
+\t\t\t\t\t\t    "failed to update txpower channel info: %d\\n",
+\t\t\t\t\t\t    ret);
+\t\t}
 \t}
 
 out:
@@ -154,13 +177,15 @@ class TxPowerSourceContracts(unittest.TestCase):
                     self.assertEqual(calls, repeat_calls)
                     self.assertEqual(status, None if source == old else 0)
 
-    def test_entire_patched_source_diff_is_only_removal_of_bss_cache_gate(self):
+    def test_only_bss_cache_gate_and_failure_fallthrough_differ_on_old_source(self):
         original = patched_main(FIXTURES / '911-before.patch.fixture')
         current = patched_main()
         old = '\t    info->txpower != INT_MIN &&\n\t    info->txpower != phy->txpower) {'
         new = '\t    info->txpower != INT_MIN) {'
         self.assertEqual(current.count(new), 1)
-        self.assertEqual(current.replace(new, old, 1), original)
+        self.assertEqual(current.count(BSS_UPDATE_BODY), 1)
+        self.assertEqual(current.replace(new, old, 1).replace(
+            BSS_UPDATE_BODY, LEGACY_BSS_UPDATE_BODY, 1), original)
 
     def test_missing_txpower_change_flag_does_not_emit_updates(self):
         self.assertEqual(bss_refresh(0, 30, iter([]), iter([]), changed=False),
@@ -175,7 +200,7 @@ class TxPowerSourceContracts(unittest.TestCase):
         for token in ('ret = mt7996_mcu_set_txpower_sku(phy);',
                       'ret = mt7996_mcu_set_chan_info(phy, UNI_CHANNEL_SWITCH);',
                       '"failed to update txpower SKU: %d\\n",',
-                      '\t\t\tgoto out;'):
+                      '\t\t} else {'):
             body_at = source.index('\tif (changed & BSS_CHANGED_TXPOWER &&')
             prefix, body = source[:body_at], source[body_at:]
             self.assertEqual(body.count(token), 1)

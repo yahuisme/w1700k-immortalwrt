@@ -1,5 +1,5 @@
 {
-  "mt76": "e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97",
+  "mt76": "d51a5f8f10cf69823c7a7711f8b856d868edade4",
   "fixed_functions": {
     "mt76_npu_queue_cleanup(": {
       "file": "npu.c",
@@ -118,12 +118,12 @@
       "origin": "73bc086a62f951d96e5d7404f04c4d73e141cad2"
     },
     "immortalwrt/package/kernel/mt76/Makefile": {
-      "sha256": "d6736f6f7a77f5361ede16cf621065fa8ddf24083bd0897ea404eccfed387a5c",
-      "origin": "package/kernel/mt76/Makefile@3fa0682adfb7909da58c5e5431b56f884b7575a0"
+      "sha256": "d19e32e1963aabe217346bb63e5da30bba9dff9ad60b1013c3a93daeb950b105",
+      "origin": "package/kernel/mt76/Makefile@db4c1779828a03e810994027f1e5e784155757d4"
     },
     "immortalwrt/package/kernel/mt76/patches/100-wifi-mt76-mt7996-Use-tx_power-from-default-fw-if-EEP.patch": {
       "sha256": "c8aba1f8bd5f76c1e3a7f06d0eb60bab28592cc76fda7c516df64de6111fe4b2",
-      "origin": "package/kernel/mt76/patches/100-wifi-mt76-mt7996-Use-tx_power-from-default-fw-if-EEP.patch@3fa0682adfb7909da58c5e5431b56f884b7575a0"
+      "origin": "package/kernel/mt76/patches/100-wifi-mt76-mt7996-Use-tx_power-from-default-fw-if-EEP.patch@db4c1779828a03e810994027f1e5e784155757d4"
     },
     "legacy-clock/600-12-v6.19-clk-en7523-Add-reset-controller-support-for-EN7523-S.patch": {
       "sha256": "671fd4fe2db9422461f2347e2fb8fccae197056755ede2e1587e0e59ffec5dec",
@@ -138,28 +138,28 @@
       "source": "linux v6.18.66:drivers/clk/clk-en7523.c"
     },
     "mt76/mac80211.c": {
-      "sha256": "3c13b479d50ebf6c77022f9d68c97804690c955687ee35e008755892b3aea90c",
-      "origin": "openwrt/mt76@e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97"
+      "sha256": "e3e23809b0df22e899b664a3828a9e776cd2ad7b9f9e724dc058f9135097358d",
+      "origin": "openwrt/mt76@d51a5f8f10cf69823c7a7711f8b856d868edade4"
     },
     "mt76/mt76.h": {
-      "sha256": "648e024a8d8d6a9fb1d7e42bfed956886571d33fe22d3221951319b47f50268e",
-      "origin": "openwrt/mt76@e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97"
+      "sha256": "2e08d501fb585e8a53f9b08d550cc93e24df487758301148d3f2719cc15df438",
+      "origin": "openwrt/mt76@d51a5f8f10cf69823c7a7711f8b856d868edade4"
     },
     "mt76/mt7996/eeprom.c": {
       "sha256": "ac6f66ce4eb7dc7357f76b9240e4c92a737fcc14030f9593994e17505d3d3180",
-      "origin": "openwrt/mt76@e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97"
+      "origin": "openwrt/mt76@d51a5f8f10cf69823c7a7711f8b856d868edade4"
     },
     "mt76/mt7996/mac.c": {
-      "sha256": "3c21cbe840e000fb34652ec156e70cca228d2dc0d8d9957f14ed4a97fd47a027",
-      "origin": "openwrt/mt76@e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97"
+      "sha256": "abb299d43056a751e0bd9c6c8274120ee8817f2423d45b17d46a1ce69efe5ae0",
+      "origin": "openwrt/mt76@d51a5f8f10cf69823c7a7711f8b856d868edade4"
     },
     "mt76/mt7996/main.c": {
-      "sha256": "ff970182da1f5cb4906f26e695447ad9e8057720a786f79fd1e2a8fd3314225d",
-      "origin": "openwrt/mt76@e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97"
+      "sha256": "b6582d8f0c0842bb664aeed833de66997c5ed39b6ce34d733ead521451aa66d5",
+      "origin": "openwrt/mt76@d51a5f8f10cf69823c7a7711f8b856d868edade4"
     },
     "mt76/npu.c": {
       "sha256": "4e05dc94af38b47273e4ff9e2533ffd898983bef80bc731b232a4afdccef9c53",
-      "origin": "openwrt/mt76@e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97"
+      "origin": "openwrt/mt76@d51a5f8f10cf69823c7a7711f8b856d868edade4"
     },
     "official/1a519350810083fce4ae1ab00ff58f02b716f6e0.patch": {
       "sha256": "464a03796351a5c5c4c813d95a68a5248082072b3e5a25decd97c5f70cc743fa",
@@ -174,7 +174,7 @@
       "origin": "https://github.com/openwrt/mt76/commit/a801adb009f70cde062de22976d4d6c7dc13daa8"
     }
   },
-  "archive_sha256": "73f0fa79bc4a2fc23f8835d6c97e1a090896cd298d2efa39ff88f773f081481a",
-  "mt76_recipe_core": "3fa0682adfb7909da58c5e5431b56f884b7575a0",
-  "mt76_source_archive_sha256": "3d5fc3419776b31be6b85db83ad4114d7607d49806617e709b6ad55464e2b60a"
+  "archive_sha256": "13020cefdaeeccf89b6ea187f776bed52e882a2693da4f5aa80c5393f7c7fa0a",
+  "mt76_recipe_core": "db4c1779828a03e810994027f1e5e784155757d4",
+  "mt76_source_archive_sha256": "5cced3f78fa963a9c3278a0eba8ddf5ec0332209abd507fdee2fc987c0af936f"
 }
