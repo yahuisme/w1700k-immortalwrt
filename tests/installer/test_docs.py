@@ -60,46 +60,45 @@ class InstallerDocsTest(unittest.TestCase):
             self.assertIn(f'`…-{name}` | `{name}`', downloads)
             self.assertIn(f'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-{name}', originals)
         flash, installer = text.split('### 写入 Chainloader', 1)[1].split('### 启动 Installer', 1)
-        intro, download, transfer, prepare, checks = re.split(r'```text\n(.*?)\n```', flash, flags=re.S)
-        self.assertIn('不能在替换版 U-Boot 中执行', intro)
-        self.assertIn('`ECNT>`', intro)
-        # The stock TFTP window is short. Nothing may queue behind the transfer.
-        self.assertEqual(download.splitlines(), [
+        # One GitHub copy button per command, with no queued input at any prompt.
+        parts = re.split(r'```text\n(.*?)\n```', flash, flags=re.S)
+        self.assertEqual(parts[1::2], [
             'setenv serverip 192.168.1.10',
             'setenv ipaddr 192.168.1.1',
             'tftpboot 0x89000000 chainload-uboot.itb',
-        ])
-        for value in ('`chainload-uboot.itb`', '`0x89000000`', '`0x100000`', '字节数', '下载失败时不要擦写'):
-            self.assertIn(value, transfer)
-        self.assertIn('可尝试整段粘贴下面五行', transfer)
-        self.assertEqual(prepare.splitlines(), [
             r'setenv one flash read 0x600000 0x100000 \$loadaddr',
             'setenv two "; bootm"',
             'setenv bootcmd "$one$two"',
             'printenv bootcmd',
             'cmp.b 0x89000000 0x89000000 1',
-        ])
-        self.assertNotRegex(flash, r'备份|bootcmd_orig|保存到电脑|&&|if flash')
-        before_write, write = checks.split('\n1. ', 1)
-        self.assertIn('改为逐行输入', before_write)
-        for value in ('`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`',
-                      '`Total of 1 byte(s) were the same`', '不要擦写', '逐条执行', '不要整段粘贴',
-                      '`initramfs-installer.itb`', '不要断电', '不要重启'):
-            self.assertIn(value, before_write)
-        self.assertNotIn('setenv installfile', flash)
-        # Require separate operator checkpoints, including a full-length comparison before save.
-        self.assertEqual(re.findall(r'`([^`\n]+)`', write), [
             'flash erase 0x600000 0x100000',
             'flash write 0x600000 0x100000 0x89000000',
             'flash read 0x600000 0x100000 0x81800000',
             'cmp.b 0x89000000 0x81800000 0x100000',
-            'Total of 1048576 byte(s) were the same',
             'saveenv',
             'reset',
         ])
-        self.assertIn('不要保存、不要重启', write.split('`saveenv`')[0])
-        self.assertIn('确认保存成功', write.split('`saveenv`')[1].split('`reset`')[0])
+        intro, _, _, transfer, *rest = parts[::2]
+        for value in ('不能在替换版 U-Boot 中执行', '`ECNT>`', '逐条执行', '不要整段粘贴',
+                      '回显', '回车', '提示符', '通电', '第一条'):
+            self.assertIn(value, intro)
+        self.assertNotRegex(text, r'复制下面三行|尝试整段粘贴|改为逐行输入|立即粘贴下面')
+        self.assertNotRegex(flash, r'备份|bootcmd_orig|保存到电脑|&&|if flash|setenv installfile')
+        for value in ('`chainload-uboot.itb`', '`0x89000000`', '`0x100000`', '字节数', '下载失败时不要擦写'):
+            self.assertIn(value, transfer)
+        before_write = ''.join(rest[:5])
+        for value in ('`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`',
+                      '`Total of 1 byte(s) were the same`', '不要擦写',
+                      '`initramfs-installer.itb`', '不要断电', '不要重启'):
+            self.assertIn(value, before_write)
+        self.assertIn('`Total of 1048576 byte(s) were the same`', rest[-3])
+        self.assertIn('不要保存、不要重启', rest[-3])
+        self.assertIn('确认保存成功', rest[-2])
         self.assertIn('尚未擦写', text.split('**TFTP 失败**', 1)[1])
+        self.assertIn('离线', preparation)
+        self.assertIn('tftpboot89000000', text)
+        self.assertIn('Resource busy', text)
+        self.assertNotRegex(text, r'fitblk /dev/|ubiformat |/installer/install.sh')
         installer = installer.split('## 4.', 1)[0]
         before, after = installer.split('`Boot installer via TFTP.`', 1)
         self.assertIn('不要中断原厂倒计时', before)

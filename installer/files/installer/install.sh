@@ -319,11 +319,45 @@ build_factory_volume() {
   log "Factory volume built at $FACTORY_BLOB."
 }
 
-install_prepare_ubi() {
-  mtddev="$1"
+# The RAM installer can still have a kernel FIT mapping of the old system.
+# Only release a mapping backed by the verified ubi0, never a mounted disk.
+release_installer_fit() {
+  local lower=/sys/devices/platform/fitblk/lower_dev disk id remaining=5
+  [ -d /sys/class/block/fit0 ] || return 0
+  disk="$(readlink -f "$lower")" || die "Unexpected FIT backing device"
+  local name="${disk##*/}"
+  if ! printf '%s\n' "$name" | grep -Eq '^ubiblock0_[0-9]+$' ||
+     [ ! -d "$disk" ] || [ "$(readlink -f "/sys/class/block/$name")" != "$disk" ]; then
+    die "Unexpected FIT backing device: $disk"
+  fi
+  id="$(cat /sys/class/block/fit0/dev)" || die "Missing FIT device number"
+  awk -v id="$id" '
+    $5 == "/" && $(NF-2) == "tmpfs" { ram=1 }
+    $3 == id { mounted=1 }
+    END { exit !(ram && !mounted && id ~ /^[0-9]+:[0-9]+$/) }
+  ' /proc/self/mountinfo || die "Unsafe FIT mount state"
 
+  log "Releasing previous FIT mapping on $disk..."
+  fitblk /dev/fit0 || die "Cannot release /dev/fit0"
+  # FITBLK_RELEASE queues work. The backing reference outlives the disk.
+  while [ -d /sys/class/block/fit0 ] || [ -L "$lower" ]; do
+    [ "$remaining" -gt 0 ] || die "Timed out releasing FIT mapping"
+    sleep 1
+    remaining=$((remaining - 1))
+  done
+  # The driver removes lower_dev just before fput(), which can itself defer close.
+  sleep 1
+}
+
+install_prepare_ubi() {
+  local mtddev="$1"
+
+  if [ -d /sys/class/ubi/ubi0 ]; then
+    release_installer_fit
+    log "Detaching existing UBI from $mtddev..."
+    ubidetach -p "$mtddev"
+  fi
   log "Formatting NAND and creating UBI volumes on $mtddev..."
-  [ -e /sys/class/ubi/ubi0 ] && ubidetach -p "$mtddev"
 
   # The installer already obtained explicit consent, including damaged UBI.
   ubiformat "$mtddev" -y

@@ -43,7 +43,7 @@ class InstallerTest(unittest.TestCase):
             for token in libs.split():
                 if token.startswith("/") and Path(token).is_file():
                     self.put(token, Path(token).read_bytes(), 0o755)
-        for cmd in "sh ash head cat basename mkdir mktemp hexdump dd strings grep cut tr sed wc cp printf cmp rm awk sha256sum".split():
+        for cmd in "sh ash head cat readlink basename mkdir mktemp hexdump dd strings grep cut tr sed wc cp printf cmp rm awk sha256sum".split():
             (self.root / "bin" / cmd).symlink_to("busybox")
         # Ubuntu ash has a sleep builtin which bypasses PATH stubs. Override
         # it only in the private scripts, never in the shipped installer.
@@ -132,6 +132,101 @@ echo "$name" > "/sys/class/ubi/ubi0_$id/name"
         self.stub("ubiupdatevol", '''echo "ubiupdatevol $*" >> /calls
 if [ "$2" = -s ]; then cat > "$1"; else cp "$2" "$1"; fi
 ''')
+
+    def mapped_fit(self):
+        self.real_upgrade_helpers()
+        self.put('proc/self/mountinfo', '1 0 0:1 / / rw - tmpfs tmpfs rw\n')
+        self.put('sys/class/block/fit0/dev', '254:0\n')
+        self.put('sys/class/block/ubiblock0_4/dev', '253:0\n')
+        self.put('dev/fit0', b'')
+        lower = self.root / 'sys/devices/platform/fitblk/lower_dev'
+        lower.parent.mkdir(parents=True)
+        lower.symlink_to('../../../class/block/ubiblock0_4')
+        self.stub('fitblk', '''echo "fitblk $*" >> /calls
+[ "$1" = /dev/fit0 ] && [ -s /tmp/factory-build/factory.bin ] || exit 2
+: > /releasing
+''')
+        # Removal of the disk and closure of its backing device are asynchronous.
+        self.stub('sleep', '''echo "sleep $*" >> /calls
+if [ -f /releasing ]; then
+  if [ -d /sys/class/block/fit0 ]; then
+    rm -rf /sys/class/block/fit0
+  else
+    rm -f /sys/devices/platform/fitblk/lower_dev /releasing
+  fi
+fi
+''')
+        self.stub('ubidetach', '''echo "ubidetach $*" >> /calls
+if [ -L /sys/devices/platform/fitblk/lower_dev ]; then
+  echo 'error 16 (Resource busy)'
+  exit 255
+fi
+rm -rf /sys/class/ubi/ubi0*
+''')
+        return lower
+
+    def test_existing_fit_released_once_before_detach(self):
+        self.mapped_fit()
+        p = self.run_installer()
+        self.assertIn('Sync complete', p.stdout)
+        self.assertEqual(self.calls.splitlines()[:6], [
+            'fitblk /dev/fit0', 'sleep 1', 'sleep 1', 'sleep 1',
+            'ubidetach -p /dev/mtd2', 'ubiformat /dev/mtd2 -y'])
+        self.assertEqual(self.calls.count('fitblk '), 1)
+        self.assertEqual(self.calls.count('reboot'), 1)
+
+    def test_fit_close_can_lag_sysfs_removal(self):
+        self.mapped_fit()
+        self.stub('fitblk', 'rm -rf /sys/class/block/fit0 /sys/devices/platform/fitblk/lower_dev\n: > /releasing\n')
+        self.stub('ubidetach', '[ ! -e /releasing ] || exit 255\nrm -rf /sys/class/ubi/ubi0*\n')
+        self.assertIn('Sync complete', self.run_installer().stdout)
+
+    def test_mapped_fit_requires_consent_and_valid_factory(self):
+        self.mapped_fit()
+        self.assertIn('User aborted', self.run_installer('no\n').stdout)
+        self.assertEqual(self.calls, '')
+        self.put(VENDOR_ECC, 'bad\n')
+        self.assertIn('stage=read factory data', self.run_installer().stdout)
+        self.assertEqual(self.calls, '')
+
+    def test_mounted_or_foreign_fit_is_not_released(self):
+        lower = self.mapped_fit()
+        ram = (self.root / 'proc/self/mountinfo').read_text()
+        for mounts in ('', '1 0 0:2 / / rw - overlay overlay rw\n',
+                       ram + '2 1 254:0 / /rom ro - squashfs /dev/root ro\n'):
+            with self.subTest(mounts=mounts):
+                self.put('proc/self/mountinfo', mounts)
+                self.assertIn('Unsafe FIT mount state', self.run_installer().stdout)
+                self.assertEqual(self.calls, '')
+        self.put('proc/self/mountinfo', ram)
+        (lower.parent / 'other/ubiblock0_4').mkdir(parents=True)
+        self.put('sys/class/block/ubiblock1_4/dev', '253:1\n')
+        for path in ('../../../class/block/ubiblock1_4', 'other/ubiblock0_4'):
+            lower.unlink()
+            lower.symlink_to(path)
+            self.assertIn('Unexpected FIT backing device', self.run_installer().stdout)
+            self.assertEqual(self.calls, '')
+
+    def test_fit_release_failure_or_timeout_never_detaches(self):
+        self.mapped_fit()
+        for status, message in ((8, 'Cannot release'), (0, 'Timed out')):
+            with self.subTest(status=status):
+                self.put('calls', '')
+                self.stub('fitblk', f'echo "fitblk $*" >> /calls\nexit {status}\n')
+                p = self.run_installer()
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn(message, p.stdout)
+                self.assertNotIn('Formatting NAND', p.stdout)
+                self.assertEqual(self.calls.splitlines(), ['fitblk /dev/fit0'] + ['sleep 1'] * (0 if status else 5))
+
+    def test_detach_failure_stops_before_format(self):
+        self.mapped_fit()
+        self.stub('ubidetach', 'echo ubidetach >> /calls\nexit 255\n')
+        p = self.run_installer()
+        self.assertIn('stage=prepare UBI exit=255', p.stdout)
+        self.assertNotIn('Formatting NAND', p.stdout)
+        self.assertNotIn('ubiformat', self.calls)
+        self.assertNotIn('reboot', self.calls)
 
     def test_real_helpers_first_migration_and_ttl_recovery_without_fit_sh(self):
         self.real_upgrade_helpers()

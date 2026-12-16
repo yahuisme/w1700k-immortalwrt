@@ -22,6 +22,8 @@
 - [PuTTY 中文版](https://github.com/larryli/putty)：查看串口输出、输入命令。
 - [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)：在电脑上提供刷机文件。
 
+**先在电脑上保存本页，方便离线查看**，或把第 3 步的命令存到记事本。设置固定 IP 后电脑可能无法上网，串口和本地 TFTP 不需要互联网。
+
 ### 下载引导和安装包
 
 从[固件发布页](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)下载**同一次发布**的引导和安装包。新建 `C:\tftp`，只放这两个文件，按下表重命名：
@@ -110,11 +112,21 @@ DNS：      留空
 > [!WARNING]
 > 以下命令不能在替换版 U-Boot 中执行。已进入 Chainloader 菜单或无法确认环境时，请停止。
 
-**① 先下载引导。** 原厂 TFTP 只有几秒的启动窗口。先复制下面三行，再通电。看到 `Hit any key to stop autoboot` 时按回车，确认进入原厂 U-Boot（通常显示 `ECNT>`）后立即粘贴。若最后一行完整但尚未执行，再按回车。
+**所有命令都要逐条执行，不要整段粘贴。** 原厂串口连续接收多行时可能丢字。每次只复制一条，不带换行；核对回显后再按回车。等命令成功、重新出现提示符后再输入下一条。
+
+**① 下载引导**
+
+原厂 TFTP 启动窗口很短。先把下面三条命令放在手边，**只复制第一条**，再给路由器通电。看到 `Hit any key to stop autoboot` 时按回车，确认进入原厂 U-Boot（通常显示 `ECNT>`），随即逐条执行：
 
 ```text
 setenv serverip 192.168.1.10
+```
+
+```text
 setenv ipaddr 192.168.1.1
+```
+
+```text
 tftpboot 0x89000000 chainload-uboot.itb
 ```
 
@@ -123,36 +135,80 @@ tftpboot 0x89000000 chainload-uboot.itb
 - Tftpd64 收到的请求是 `chainload-uboot.itb`，串口显示加载地址为 `0x89000000`。
 - `Bytes transferred` 的字节数与本地文件大小一致，且不超过 `0x100000`（1 MiB）。
 
-**丢字、漏行、核对不符或下载失败时不要擦写。** [排查 TFTP](#遇到问题)
+**丢字、核对不符或下载失败时不要擦写。** [排查串口和 TFTP](#遇到问题)
 
-**② 设置启动命令，检查比对功能。** 回到原厂提示符后，可尝试整段粘贴下面五行。保留反斜杠和英文双引号。若最后一行完整但尚未执行，按回车。
+**② 设置启动命令，检查比对功能**
+
+保留反斜杠和英文双引号：
 
 ```text
 setenv one flash read 0x600000 0x100000 \$loadaddr
+```
+
+```text
 setenv two "; bootm"
+```
+
+```text
 setenv bootcmd "$one$two"
+```
+
+```text
 printenv bootcmd
+```
+
+必须显示 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`，其中 `$loadaddr` 必须原样保留。再执行：
+
+```text
 cmp.b 0x89000000 0x89000000 1
 ```
 
-若丢字或漏行，等回到原厂提示符后改为逐行输入这五行。核对以下两项，**报错或输出不符时不要擦写**：
+必须显示 `Total of 1 byte(s) were the same`。这只确认命令可用，不是固件校验。**以上任一项报错或不符，都不要擦写。**
 
-- `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`，其中 `$loadaddr` 必须原样显示。
-- `cmp.b` 显示 `Total of 1 byte(s) were the same`。这只确认命令可用，不是固件校验。
+**③ 写入并读回核对**
 
-**③ 写入并读回核对。** 保持 Tftpd64 运行，确认 `initramfs-installer.itb` 仍在目录中。
+保持 Tftpd64 运行，确认 `initramfs-installer.itb` 仍在目录中。
 
 > [!WARNING]
-> **逐条执行，不要整段粘贴。** 每次只复制一条命令，核对回显的地址和长度后再按回车。确认成功并返回提示符后才继续。
-> 擦写期间不要断电。报错、丢字或无法确认成功时，立即停止并保留串口日志，不要重启或重复执行。
+> 每条命令都要核对地址和长度后再按回车，确认成功才继续。擦写期间不要断电。报错、丢字或无法确认成功时，立即停止并保留串口日志，不要重启或重复执行。
 
-1. 擦除：`flash erase 0x600000 0x100000`
-2. 写入：`flash write 0x600000 0x100000 0x89000000`
-3. 读回：`flash read 0x600000 0x100000 0x81800000`
-4. 比对：`cmp.b 0x89000000 0x81800000 0x100000`
-   **必须显示 `Total of 1048576 byte(s) were the same`**，即整个 1 MiB 区域一致。字节数不符或有差异都不要保存、不要重启。
-5. 保存启动设置：`saveenv`
-6. 确认保存成功后才重启：`reset`
+擦除：
+
+```text
+flash erase 0x600000 0x100000
+```
+
+写入：
+
+```text
+flash write 0x600000 0x100000 0x89000000
+```
+
+读回：
+
+```text
+flash read 0x600000 0x100000 0x81800000
+```
+
+比对：
+
+```text
+cmp.b 0x89000000 0x81800000 0x100000
+```
+
+**必须显示 `Total of 1048576 byte(s) were the same`**，即整个 1 MiB 区域一致。字节数不符或有差异都不要保存、不要重启。
+
+比对通过后保存启动设置：
+
+```text
+saveenv
+```
+
+确认保存成功后才重启：
+
+```text
+reset
+```
 
 ### 启动 Installer
 
@@ -233,9 +289,11 @@ cmp.b 0x89000000 0x89000000 1
 </details>
 
 <details>
-<summary>TFTP 失败或一直显示 T T T</summary>
+<summary>串口丢字、TFTP 失败或一直显示 T T T</summary>
 
-**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若尚未擦写且未保存环境，可断电重启，再次中断原厂启动，立即输入前三行下载命令。串口丢字或漏行时改为逐行输入。
+**串口丢字**：若显示 `tftpboot89000000` 或 `tftpbootx89000000`，说明命令缺字，下载没有开始。若本次开机已成功设置两个 IP，回到 `ECNT>` 后仅重新输入下载命令，注意 `tftpboot` 后有空格，地址以 `0x` 开头。
+
+**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。连续出现 `T` 可能是错过启动窗口；仅显示 `#` 进度不代表下载完成。只有在尚未擦写且未保存环境时，才能断电重来；重新通电后从第一条命令开始，两个 IP 都要重新设置。
 
 **错过菜单**：重启后再选安装项，无需重刷 Chainloader。
 
@@ -245,6 +303,13 @@ cmp.b 0x89000000 0x89000000 1
 <summary>旧版 Chainloader 请求完整文件名</summary>
 
 若请求名与本次下载的 Installer 原文件名完全一致，把 `C:\tftp` 中的 `initramfs-installer.itb` 改回该原名，再选 `Boot installer via TFTP.`。确认文件名和传输字节数都与本次下载一致后再安装，不要混用旧文件。
+
+</details>
+
+<details>
+<summary>输入 yes 后提示 Resource busy</summary>
+
+若在 `Stage: prepare UBI` 看到 `ubidetach` 报 `Resource busy`，说明旧分区仍被占用，并非安装成功。保持通电，保留从报错到提示符的串口日志和安装包版本。不要手动格式化、反复输入 `yes` 或重刷引导。
 
 </details>
 
