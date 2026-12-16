@@ -117,40 +117,43 @@ DNS：      留空
 > [!WARNING]
 > 以下命令不能在替换版 U-Boot 中执行。已进入 Chainloader 菜单或无法确认环境时，请停止。
 
-先复制下面整段，再通电。看到 `Hit any key to stop autoboot` 按回车，确认进入原厂 U-Boot（通常显示 `ECNT>`）后立即粘贴。最后一行未执行就按回车。
+**① 先下载引导。** 原厂 TFTP 只有几秒的启动窗口。先复制下面三行，再通电。看到 `Hit any key to stop autoboot` 时按回车，确认进入原厂 U-Boot（通常显示 `ECNT>`）后立即粘贴。若最后一行完整但尚未执行，再按回车。
 
 ```text
 setenv serverip 192.168.1.10
 setenv ipaddr 192.168.1.1
-setenv one flash read 0x600000 0x100000 \$loadaddr
-setenv two "; bootm"
-setenv bootcmd "$one$two"
-if false && echo STOP; then
-    echo STOP
-else
-    echo READY && printenv bootcmd
-fi
 tftpboot 0x89000000 chainload-uboot.itb
 ```
 
-**下载完成后，核对串口输出：**
+确认 Tftpd64 收到 `chainload-uboot.itb` 请求，串口显示加载地址为 `0x89000000`，`Bytes transferred` 的字节数与本地文件大小一致且不超过 `0x100000`（1 MiB）。**丢字、漏行、核对不符或下载失败时不要擦写。** [排查 TFTP](#遇到问题)
 
-- 串口单独显示 `READY`，下一行是 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`。
-- `chainload-uboot.itb` 已传到 `0x89000000`，字节数与本地文件一致且不超过 `0x100000`（1 MiB）。
-
-**单独输出 `STOP`、丢字、漏行、报错、核对不符或下载失败时不要擦写。** [排查 TFTP](#遇到问题)
-
-保持 Tftpd64 运行，确认 `initramfs-installer.itb` 仍在目录中。**一次粘贴下面整段**，写入并读回比对成功后自动保存、重启。不要断电；报错或停在提示符时，不要重启或重复粘贴。
+**② 设置启动命令，检查比对功能。** 等串口回到原厂提示符，再逐行输入。保留反斜杠和英文双引号。
 
 ```text
-if flash erase 0x600000 0x100000; then
-    if flash write 0x600000 0x100000 0x89000000; then
-        if flash read 0x600000 0x100000 0x81800000; then
-            cmp.b 0x89000000 0x81800000 0x100000 && saveenv && reset
-        fi
-    fi
-fi
+setenv one flash read 0x600000 0x100000 \$loadaddr
+setenv two "; bootm"
+setenv bootcmd "$one$two"
+printenv bootcmd
+cmp.b 0x89000000 0x89000000 1
 ```
+
+核对两项输出，**丢字、漏行、报错或不符时不要擦写**：
+
+- `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`，其中 `$loadaddr` 必须原样显示。
+- `cmp.b` 显示 `Total of 1 byte(s) were the same`。这里只用同一地址试一次命令，不代表固件已校验。
+
+**③ 写入并读回核对。** 保持 Tftpd64 运行，确认 `initramfs-installer.itb` 仍在目录中。
+
+> [!WARNING]
+> **逐条执行，不要整段粘贴。** 每次只复制一条命令，核对串口回显的地址和长度后再按回车。等上一条成功并返回提示符才继续。擦写期间不要断电；报错、丢字或无法确认成功时，立即停止，保留串口日志，不要重启或重复执行。
+
+1. 擦除：`flash erase 0x600000 0x100000`
+2. 写入：`flash write 0x600000 0x100000 0x89000000`
+3. 读回：`flash read 0x600000 0x100000 0x81800000`
+4. 比对：`cmp.b 0x89000000 0x81800000 0x100000`
+   **必须显示 `Total of 1048576 byte(s) were the same`**，即整个 1 MiB 区域一致。字节数不符或有差异都不要保存、不要重启。
+5. 保存启动设置：`saveenv`
+6. 确认保存成功后才重启：`reset`
 
 ### 启动 Installer
 
@@ -233,7 +236,7 @@ fi
 <details>
 <summary>TFTP 失败或一直显示 T T T</summary>
 
-**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若尚未擦写且未保存环境，可断电重启，再次中断原厂启动，重新输入第一段命令。串口丢字或漏行时改为逐行输入。
+**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若尚未擦写且未保存环境，可断电重启，再次中断原厂启动，立即输入前三行下载命令。串口丢字或漏行时改为逐行输入。
 
 **错过菜单**：重启后再选安装项，无需重刷 Chainloader。
 
