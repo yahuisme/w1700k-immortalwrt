@@ -35,17 +35,22 @@ def archive_reserve(size):
 
 
 class InventoryChanged(ValueError):
-    """A paginated cache snapshot is not yet internally consistent."""
+    """A cache snapshot is inconsistent or still shows a deleted ID."""
 
 
-def readback():
-    # Retry reads only: never replay deletion when the API list lags it.
+def readback(check):
+    # Share one retry budget for pagination drift and stale IDs. Never re-delete.
+    def snapshot():
+        entries = inv()
+        check(entries)
+        return entries
+
     for delay in (2, 4):
         try:
-            return inv()
+            return snapshot()
         except InventoryChanged:
             time.sleep(delay)
-    return inv()
+    return snapshot()
 
 
 def inv():
@@ -142,13 +147,18 @@ def replace_download(entries, prefix, key, ref, reserve):
     protected = {e['id'] for e in entries} - removed
     for entry in selected:
         subprocess.run(['gh', 'cache', 'delete', str(entry['id'])], check=True)
-    after = readback()
-    remaining = {e['id'] for e in after}
-    if removed & remaining or not protected <= remaining:
-        raise ValueError('download replacement deletion/protected readback failed')
+
+    def check_replacement(after):
+        remaining = {e['id'] for e in after}
+        if not protected <= remaining:
+            raise ValueError('download replacement deletion/protected readback failed')
+        require_unused_key(after, key, ref)
+        if removed & remaining:
+            raise InventoryChanged('download replacement deletion/protected readback failed')
+
+    after = readback(check_replacement)
     if sum(e['size_in_bytes'] for e in after) + reserve > BUDGET:
         raise ValueError('download replacement budget changed after deletion')
-    require_unused_key(after, key, ref)
     print(f'download replacement verified: removed {len(removed)} old seeds before upload')
     return after
 
@@ -228,12 +238,15 @@ def cleanup(prefix, keep, before):
         for cache_id in old:
             subprocess.run(['gh', 'cache', 'delete', str(cache_id)], check=True)
             deleted.append(cache_id)
-        after = readback()
-        remaining = {e['id'] for e in after}
-        if not confirmed & saved_ids(after, keep, ref) or not protected <= remaining:
-            raise ValueError('new/protected cache retention readback failed')
-        if not remaining.isdisjoint(old):
-            raise ValueError('old generation deletion not confirmed')
+
+        def check_cleanup(after):
+            remaining = {e['id'] for e in after}
+            if not confirmed & saved_ids(after, keep, ref) or not protected <= remaining:
+                raise ValueError('new/protected cache retention readback failed')
+            if not remaining.isdisjoint(deleted):
+                raise InventoryChanged('old generation deletion not confirmed')
+
+        readback(check_cleanup)
         print(f'cache cleanup verified: removed {len(deleted)} old generations; new/protected retained')
         return True
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:

@@ -61,11 +61,19 @@ class ReadbackTests(unittest.TestCase):
     def test_api_error_is_not_hidden(self):
         self.replay([OSError('API unavailable')], False, [])
 
+    def test_complete_but_stale_inventory_retries_without_redeleting(self):
+        after = [entry(1, TC + 'new'), entry(3, 'unrelated')]
+        stale = pages(after + [entry(2, TC + 'old')])
+        self.replay([stale, pages(after)], True, [2])
+        self.replay([pages(after, total=3), stale, pages(after)], True, [2, 4])
+        self.assertIn('old generation deletion not confirmed',
+                      self.replay([stale] * 3, False, [2, 4]))
+
     def test_retry_does_not_weaken_saved_key_or_deletion_checks(self):
         for after in ([], [entry(1, TC + 'new', size=0)],
                       [entry(1, TC + 'new', ref='refs/heads/other')],
                       [entry(1, TC + 'changed'), entry(6, TC + 'new')],
-                      [entry(1, TC + 'new'), entry(2, TC + 'old')]):
+                      [entry(2, TC + 'old')]):
             with self.subTest(after=after):
                 self.replay([pages([], total=1), pages(after)], False, [2])
 
@@ -99,17 +107,18 @@ class ReadbackTests(unittest.TestCase):
         before = [entry(1, TC + 'seed', 3_000_000_000),
                   entry(2, DL + 'old', 4_000_000_000)]
         after = before[:1]
-        for persistent in (False, True):
-            replies = [pages(after, total=2)] * (3 if persistent else 2)
-            if not persistent:
-                replies.append(pages(after))
-            with self.subTest(persistent=persistent), \
+        incomplete, stale = pages(after, total=2), pages(before)
+        for replies, error in (([incomplete, incomplete, pages(after)], None),
+                               ([incomplete] * 3, 'incomplete cache inventory'),
+                               ([stale, incomplete, pages(after)], None),
+                               ([stale] * 3, 'download replacement deletion/protected readback failed')):
+            with self.subTest(replies=replies), \
                     patch.object(h.subprocess, 'check_output', side_effect=replies) as api, \
                     patch.object(h.subprocess, 'run') as delete, \
                     patch.object(h.time, 'sleep') as sleep, \
                     contextlib.redirect_stdout(io.StringIO()):
-                if persistent:
-                    with self.assertRaisesRegex(ValueError, 'incomplete cache inventory'):
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
                         h.replace_download(before, DL, DL + 'new', REF, 4_100_000_000)
                 else:
                     self.assertEqual(h.replace_download(
@@ -125,7 +134,7 @@ class ReadbackTests(unittest.TestCase):
         protected = before[:1]
         cases = {
             'protected_missing': pages([]),
-            'old_remains': pages(before),
+            'old_remains_without_protected': pages(before[1:]),
             'budget_growth': pages(protected + [entry(3, 'unknown', 4_000_000_000)]),
             'malformed': pages([dict(before[0], size_in_bytes='100')]),
             'duplicate': pages(protected * 2),
