@@ -93,6 +93,9 @@ class InstallerBuild(unittest.TestCase):
             roots = source / 'build_dir/target-test/root-airoha'
             formal_packages = BASE | DRIVERS | APPS | WEB | WEB_DEPS | {dns, 'kernel', 'base-files'}
             write_installed(roots, formal_packages)
+            flash = 'www/luci-static/resources/view/system/flash.js'
+            native_flash = ('if((!is_valid||is_too_big||res[2].code!=0)&&is_forceable){'
+                            'showForce();cntbtn.disabled=true;};next();')
             profile = json.loads((ROOT / 'user/default/build.json').read_text())
             prefix = profile['system'] + '-airoha-an7581-gemtek_w1700k-ubi-'
             names = [prefix + suffix + '.itb' for suffix in
@@ -234,9 +237,13 @@ class InstallerBuild(unittest.TestCase):
                 self.assertEqual(targets, [['package/install'], ['target/install'], list(METADATA)][stage])
                 self.assertEqual((source / 'files/lib/upgrade/zz-recovery.sh').exists(), not round_number)
                 if round_number == 0:
+                    if stage == 1:
+                        self.assertEqual((roots / flash).read_text(),
+                                         'cntbtn.disabled=!is_valid||is_too_big||res[2].code!=0;next();')
                     self.assertFalse((source / 'files/installer').exists())
                     self.assertFalse((source / 'files/lib/preinit/00_installer').exists())
                 else:
+                    self.assertFalse((source / 'files' / flash).exists())
                     for relative in entrypoints:
                         path = source / 'files' / relative
                         self.assertEqual(path.read_bytes(), (installer / 'files' / relative).read_bytes())
@@ -262,10 +269,11 @@ class InstallerBuild(unittest.TestCase):
                     installed = set(seed_sets[-1])
                     if not round_number:
                         installed.update(WEB_DEPS)
-                        for name in ('www/cgi-bin/luci', 'www/luci-static/resources/view/system/flash.js'):
-                            page = roots / name
-                            page.parent.mkdir(parents=True, exist_ok=True)
-                            page.write_bytes(b'native LuCI')
+                        page = roots / 'www/cgi-bin/luci'
+                        page.parent.mkdir(parents=True, exist_ok=True)
+                        page.write_bytes(b'native LuCI')
+                        (roots / flash).parent.mkdir(parents=True)
+                        (roots / flash).write_text('changed' if fail == 'flash-drift' else native_flash)
                         if fail == 'missing-flash':
                             installed.remove('luci-mod-system')
                     elif fail == 'outer-web':
@@ -336,6 +344,7 @@ class InstallerBuild(unittest.TestCase):
                     'driver-missing': (ValueError, None),
                     'inner-app-leaked': (ValueError, None),
                     'inner-entrypoint': (ValueError, None),
+                    'flash-drift': (ValueError, 'flash.js'),
                     'missing-flash': (ValueError, 'Missing native'),
                     'outer-web': (ValueError, 'Unexpected application'),
                 }
@@ -399,7 +408,7 @@ class InstallerBuild(unittest.TestCase):
                     self.assertEqual(frozen['installer/' + recovery], digest(LEAN_RECOVERY))
                 reached = {'inner-build-failure': 2, 'outer-build-failure': 5,
                            'inner-app-leaked': 3, 'inner-entrypoint': 3, 'stale-inner-image': 3,
-                           'missing-flash': 3,
+                           'missing-flash': 3, 'flash-drift': 1,
                            'fit-corrupt': 0, 'metadata-corrupt': 0,
                            'rename-before': 0, 'rename-error': 0, 'rename-interrupt': 0}
                 self.assertEqual(len(calls), reached.get(fail or '', 6),
@@ -408,7 +417,9 @@ class InstallerBuild(unittest.TestCase):
                           if call.args and str(call.args[0]).startswith('Build timing:')]
                 if calls:
                     self.assertTrue(timing, 'native rebuild timing must remain visible')
-                    if fail in ('inner-build-failure', 'outer-build-failure'):
+                    if fail == 'flash-drift':
+                        self.assertTrue(any('status=not-started' in str(line) for line in timing))
+                    elif fail in ('inner-build-failure', 'outer-build-failure'):
                         self.assertTrue(any(str(line).endswith('status=9') for line in timing))
                     else:
                         self.assertTrue(all(str(line).endswith('status=0') for line in timing))
@@ -479,7 +490,7 @@ class InstallerBuild(unittest.TestCase):
 
     def test_rejects_stale_or_nonlean_native_root(self):
         for fail in ('stale-inner-image', 'stale-rootfs', 'app-leaked', 'driver-missing',
-                     'inner-app-leaked', 'inner-entrypoint', 'missing-flash', 'outer-web'):
+                     'inner-app-leaked', 'inner-entrypoint', 'missing-flash', 'flash-drift', 'outer-web'):
             with self.subTest(fail=fail):
                 self.exercise(fail)
 

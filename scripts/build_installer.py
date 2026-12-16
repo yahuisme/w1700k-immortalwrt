@@ -78,7 +78,22 @@ def validate_lean(root, seeds):
         raise ValueError('Unexpected application in lean recovery')
 
 
-def rebuild(source, packages, phase):
+FLASH_PAGE = 'www/luci-static/resources/view/system/flash.js'
+
+
+def recovery_page(page):
+    # Native LuCI disables Continue only when it also offers Force upgrade.
+    failed = '!is_valid||is_too_big||res[2].code!=0'
+    start = f'if(({failed})&&is_forceable){{'
+    end = 'cntbtn.disabled=true;};'
+    before, _, rest = page.partition(start)
+    _, found, after = rest.partition(end)
+    if not found or page.count(start) != 1 or page.count(end) != 1:
+        raise ValueError('Review changed LuCI flash.js upgrade checks')
+    return before + f'cntbtn.disabled={failed};' + after
+
+
+def rebuild(source, packages, phase, runtime):
     """Use native package resolution/image generation, never another world."""
     environment = dict(os.environ, FORCE_UNSAFE_CONFIGURE='1', CCACHE_MAXSIZE='3G',
                        CCACHE_NOHASHDIR='true', CCACHE_COMPILERCHECK='content')
@@ -95,6 +110,11 @@ def rebuild(source, packages, phase):
                         ['-j1', 'json_overview_image_info']):
             subprocess.run(['make', *targets, *overrides], cwd=source,
                            env=environment, check=True)
+            if phase == 'recovery' and 'package/install' in targets:
+                page = runtime / FLASH_PAGE
+                if page.is_symlink() or not page.is_file():
+                    raise ValueError('Missing native LuCI flash.js')
+                page.write_text(recovery_page(page.read_text()))
         status = 0
     except subprocess.CalledProcessError as error:
         status = error.returncode
@@ -180,7 +200,7 @@ def build(source, installer, profile):
             rootfs_make.write_text(original_rootfs.replace(check_root, '\t@:\n'))
             # First create a clean, lean recovery without the auto-install hook.
             rebuild_started = True
-            rebuild(source, packages, 'recovery')
+            rebuild(source, packages, 'recovery', runtime)
             if (source / '.config').read_bytes() != original_config:
                 raise ValueError('Installer configuration changed during native rebuild')
             validate_lean(runtime, rescue)
@@ -189,7 +209,7 @@ def build(source, installer, profile):
             inner = native(directory, recovery, native_images(directory))
             if inner['digest'] == formal_recovery['digest']:
                 raise ValueError('Lean recovery was not regenerated')
-            for name in ('www/cgi-bin/luci', 'www/luci-static/resources/view/system/flash.js'):
+            for name in ('www/cgi-bin/luci', FLASH_PAGE):
                 expected[name] = entry(runtime / name)['digest']
             verify_embedded(directory / recovery, expected, recovery=True)
             # The outer Installer must never inherit web services or rescue defaults.
@@ -209,7 +229,7 @@ def build(source, installer, profile):
                 'installer/' + upgrade, 'installer/' + recovery)}
             if frozen['installer/' + upgrade] != payload['digest'] or frozen['installer/' + recovery] != inner['digest']:
                 raise ValueError('Installer payload differs from frozen input')
-            rebuild(source, packages, 'installer')
+            rebuild(source, packages, 'installer', runtime)
             if (source / '.config').read_bytes() != original_config:
                 raise ValueError('Installer configuration changed during native rebuild')
             validate_lean(runtime, seeds)

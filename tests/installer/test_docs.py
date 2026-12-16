@@ -55,28 +55,32 @@ class InstallerDocsTest(unittest.TestCase):
         flash, _ = text.split('### 写入 Chainloader', 1)[1].split('### 启动 Installer', 1)
         self.assertIn('不能在替换版 U-Boot 中执行', flash.split('```', 1)[0])
         self.assertIn('已有 `bootcmd_orig` 就保留原值', flash)
-        self.assertIn('确认 Chainloader 写入成功后才执行 `saveenv`', flash)
-        self.assertIn('确认 `saveenv` 成功、Tftpd64 正在运行且目录中有 Installer，再重启', flash)
         blocks = re.findall(r'```text\n(.*?)\n```', flash, re.S)
-        self.assertEqual(len(blocks), 3)
+        self.assertEqual(len(blocks), 7)
         self.assertEqual(blocks[0].splitlines(), ['setenv serverip 192.168.1.10', 'setenv ipaddr 192.168.1.1'])
         self.assertEqual(blocks[1], 'tftpboot 0x89000000 tclinux.bin')
-        self.assertIn('本次发布的 Chainloader 改名为 `tclinux.bin`', flash)
-        self.assertIn('此时不要执行 `saveenv`，后续保存启动命令时可能会一并保存这两个地址', flash)
-        self.assertIn('bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm', flash)
-        self.assertIn('有截断、缺项或多余引号时不要擦写', flash)
+        self.assertIn('本次发布的 Chainloader（`chainload-uboot.itb` 结尾）改名为 `tclinux.bin`', flash)
+        self.assertIn('此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址', flash)
         self.assertEqual(blocks[2].splitlines(), [
             r'setenv one flash read 0x600000 0x100000 \$loadaddr',
             'setenv two "; bootm"', 'setenv bootcmd "$one$two"',
             'printenv bootcmd',
-            'flash erase 0x600000 0x100000', 'flash write 0x600000 0x100000 0x89000000', 'saveenv', 'reset',
         ])
-        self.assertIn('无论以前是否刷过，均逐行执行', flash)
+        self.assertEqual(blocks[3:], ['flash erase 0x600000 0x100000',
+                                      'flash write 0x600000 0x100000 0x89000000', 'saveenv', 'reset'])
+        # Never put a destructive command in the same copy block as its precondition.
+        gaps = re.split(r'```text\n.*?\n```', flash, flags=re.S)
+        self.assertIn('逐行执行', gaps[2])
+        self.assertIn('任何一处不同都不要擦写', gaps[3])
+        self.assertIn('bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm', gaps[3])
+        self.assertIn('擦除成功后写入', gaps[4])
+        self.assertIn('写入成功后才保存', gaps[5])
+        self.assertIn('`saveenv` 成功后，移除 `C:\\tftp` 里的 `tclinux.bin`，保留 Installer，保持 Tftpd64 运行', gaps[6])
+        self.assertIn('重启后只有约 3 秒，准备选 `Boot installer via TFTP.`', gaps[6])
         self.assertIn('每步确认成功后再继续；如有报错，停在原厂 U-Boot，不要重启', flash.split(blocks[2], 1)[0])
         self.assertIn('断电重启，再次中断原厂启动，重设两个临时 IP', text.split('**TFTP 失败**', 1)[1])
         installer = text.split('### 启动 Installer', 1)[1].split('## 4.', 1)[0]
-        self.assertIn('执行 `reset` 前，从 TFTP 目录移除临时的 `tclinux.bin`', flash.split(blocks[2], 1)[0])
-        self.assertIn('默认只有约 3 秒；立即用方向键', installer)
+        self.assertIn('立即用方向键', installer)
         self.assertIn('重启进入 Chainloader 菜单即可，无需重刷', installer)
         self.assertIn('只放这次下载的两个文件', text)
         filename = 'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb'
@@ -110,7 +114,8 @@ class InstallerDocsTest(unittest.TestCase):
         routing, _, _ = guide.partition('## 1. 准备\n')
         upgrade = guide.split('## 升级与迁移\n', 1)[1].split('\n## ', 1)[0]
         self.assertIn('旧分区布局或布局不明', routing)
-        self.assertIn('](#升级与迁移)', routing)
+        for anchor in ('1-准备', '升级与迁移', '按键救援'):
+            self.assertIn(f'](#{anchor})', routing)
         self.assertIn(f']({GUIDE}#升级与迁移)', readme)
         for value in ('修正版 Chainloader', '`gemtek,w1700k-ubi`', 'UBI2 兼容版本为 2.0',
                       '旧布局或布局不明', '从 OpenWrt 迁移时不保留配置，也不要整包恢复旧配置',

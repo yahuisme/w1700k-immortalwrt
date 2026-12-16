@@ -235,6 +235,30 @@ read -r answer
                 self.assertEqual(p.returncode, 0, p.stdout)
                 self.assertNotIn("ubiformat", self.calls)
 
+    def test_recovery_accepts_only_clean_validated_fit(self):
+        self.real_upgrade_helpers()
+        (self.root / 'bin/ls').symlink_to('busybox')
+        self.put('lib/upgrade/platform.sh', 'platform_check_image() { fit_check_image "$1"; }')
+        self.put('lib/upgrade/zz-recovery.sh', (ROOT / 'installer/recovery/lib/upgrade/zz-recovery.sh').read_bytes())
+        self.put('tmp/firmware.bin', b'\xd0\x0d\xfe\xedfixture')
+        self.stub('fit_check_sign', 'test "$2" = /tmp/firmware.bin && test ! -e /tmp/bad')
+        script = """. /lib/functions.sh; include /lib/upgrade
+            ALLOW_BACKUP=1
+            notify_firmware_no_backup() { ALLOW_BACKUP=0; }
+            platform_check_image /tmp/firmware.bin
+            echo $? $ALLOW_BACKUP"""
+        for valid, board, bad, status in [(1, 'gemtek,w1700k-ubi', False, 0),
+                                          (0, 'gemtek,w1700k-ubi', False, 74),
+                                          (1, 'other', False, 74),
+                                          (1, 'gemtek,w1700k-ubi', True, 74)]:
+            with self.subTest(valid=valid, board=board, bad=bad):
+                self.put('tmp/sysinfo/board_name', board)
+                if bad:
+                    self.put('tmp/bad', '')
+                result = self.run_ash(f'VALID={valid}; ' + script)
+                self.assertEqual(result.stdout.strip(), f'{status} 0')
+                self.assertEqual(self.calls, '')
+
     def test_recovery_upgrade_never_formats_unattached_ubi(self):
         self.real_upgrade_helpers()
         self.stub('ubiattach', 'echo attach >> /calls; exit 1')
