@@ -1,14 +1,50 @@
-Subject: [PATCH] airoha: boot installed W1700K recovery on Reset or failed production
+Subject: [PATCH] airoha: require Reset or manual selection for W1700K recovery
 
 Adapted from Stepan Mazurov <smazurov@gmail.com>, smazurov/w1700k-boot
 069ef6f9, patch 0002. Keep ImmortalWrt's UBI2 installer and both manual
 TFTP entries. Make only U-Boot's UBI partition read-only: even attaching
-blank media can otherwise initialize its layout volume.
+blank media can otherwise initialize its layout volume. A failed production
+boot offers another Reset window; a GPIO error is not a button press.
 
 A zero-byte UBI or TFTP read can succeed without changing filesize.
 Require a fresh header (hex 1000 for the external production FIT) and
-check inline initramfs totalsize before trusting the image in RAM.
+check inline initramfs totalsize before trusting the image in RAM. Disable
+TFTP autostart so it cannot boot before these checks.
 
+--- a/cmd/button.c
++++ b/cmd/button.c
+@@ -75,4 +75,2 @@ int do_button(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+-	ret = show_button_state(dev);
+-
+-	return !ret;
++	return show_button_state(dev) != BUTTON_ON;
+ }
+
+--- a/cmd/bootmenu.c
++++ b/cmd/bootmenu.c
+@@ -531,3 +531,3 @@
+-static enum bootmenu_ret bootmenu_show(int uefi, int delay)
++static enum bootmenu_ret bootmenu_show_once(int uefi, int delay)
+ {
+-	int cmd_ret;
++	int cmd_ret = CMD_RET_FAILURE;
+@@ -652,3 +652,15 @@
+ }
+-
++
++/* Return from the entry before redisplaying the menu, including manual bootmenu. */
++static enum bootmenu_ret bootmenu_show(int uefi, int delay)
++{
++	enum bootmenu_ret ret;
++
++	do {
++		ret = bootmenu_show_once(uefi, delay);
++		delay = -1;
++	} while (ret == BOOTMENU_RET_SUCCESS && env_get_yesno("bootmenu_repeat") == 1);
++	return ret;
++}
++
+ #ifdef CONFIG_AUTOBOOT_MENU_SHOW
 --- a/configs/an7581_w1700k_defconfig
 +++ b/configs/an7581_w1700k_defconfig
 @@ -17,6 +17,7 @@
@@ -23,7 +59,7 @@ check inline initramfs totalsize before trusting the image in RAM.
  CONFIG_HUSH_PARSER=y
  CONFIG_SYS_PROMPT="U-Boot> "
  CONFIG_SYS_MAXARGS=8
-+CONFIG_CMD_ASKENV=y
++CONFIG_CMD_PAUSE=y
  CONFIG_CMD_BOOTZ=y
  CONFIG_CMD_BOOTMENU=y
  # CONFIG_CMD_ELF is not set
@@ -60,28 +96,31 @@ check inline initramfs totalsize before trusting the image in RAM.
 -boot_tftp=tftpboot $initaddr $bootfile && bootm $initaddr#$bootconf
 -boot_installer=tftpboot $initaddr $installfile && bootm $initaddr#$bootconf
 +boot_recovery=led $bootled_rec on ; run ubi_read_recovery && run boot_initramfs ; led $bootled_rec off
-+boot_tftp=setenv filesize 0 && tftpboot $initaddr $bootfile && run boot_initramfs
-+boot_installer=setenv filesize 0 && tftpboot $initaddr $installfile && run boot_initramfs
++boot_tftp=setenv autostart no && setenv filesize 0 && tftpboot $initaddr $bootfile && run boot_initramfs
++boot_installer=setenv autostart no && setenv filesize 0 && tftpboot $initaddr $installfile && run boot_initramfs
 +boot_initramfs=itest $filesize -ge 28 && fdt addr $initaddr && fdt header get fitsize totalsize && itest $filesize -ge $fitsize && iminfo $initaddr && bootm $initaddr#$bootconf
  bootconf=config-1
 -bootcmd=boot_ubi
 +bootcmd=run boot_ubi
  bootdelay=3
 -bootmenu_confirm_return=askenv - Press ENTER to return to menu ; bootmenu 60
-+bootmenu_confirm_return=askenv - Press ENTER to return to menu ; bootmenu -1
++bootmenu_repeat=yes
  bootmenu_default=0
  bootmenu_delay=3
  bootmenu_title=      34m( ( ( mOpenWrt34m ) ) )
 -bootmenu_0=Run default boot command.=run boot_production
-+bootmenu_0=Run default boot command.=run bootcmd ; run bootmenu_confirm_return
- bootmenu_1=Boot system via TFTP.=run boot_tftp ; run bootmenu_confirm_return
- bootmenu_2=Boot recovery system from flash.=run boot_recovery ; run bootmenu_confirm_return
- bootmenu_3=Boot installer via TFTP.=run boot_installer ; run bootmenu_confirm_return
+-bootmenu_1=Boot system via TFTP.=run boot_tftp ; run bootmenu_confirm_return
+-bootmenu_2=Boot recovery system from flash.=run boot_recovery ; run bootmenu_confirm_return
+-bootmenu_3=Boot installer via TFTP.=run boot_installer ; run bootmenu_confirm_return
++bootmenu_0=Run default boot command.=run bootcmd ; pause
++bootmenu_1=Boot system via TFTP.=run boot_tftp ; pause
++bootmenu_2=Boot recovery system from flash.=run boot_recovery ; pause
++bootmenu_3=Boot installer via TFTP.=run boot_installer ; pause
  bootmenu_4=Reboot.=reset
 -ubi_read_production=ubi read $loadaddr fit && iminfo $loadaddr
 -ubi_read_recovery=ubi check recovery && ubi read $initaddr recovery
 +ubi_read_production=ubi part ubi && setenv filesize 0 && ubi read $loadaddr fit && itest $filesize -ge 1000 && iminfo $loadaddr
-+ubi_read_recovery=ubi part ubi && ubi check recovery && setenv filesize 0 && ubi read $initaddr recovery
++ubi_read_recovery=ubi part ubi && setenv filesize 0 && ubi read $initaddr recovery
 --- a/arch/arm/dts/an7581-w1700k-ubi-u-boot.dtsi
 +++ b/arch/arm/dts/an7581-w1700k-ubi-u-boot.dtsi
 @@ -7 +7,9 @@

@@ -58,7 +58,7 @@ sleep() { :; }
 button() { [ "$1:$pressed" = reset:yes ]; }
 load() {
     case "$1" in
-        fail) return 1;;
+        fail|missing) return 1;;
         empty) :;;
         short) filesize=40;;
         *) filesize=20000;;
@@ -68,13 +68,17 @@ ubi() {
     echo "ubi $*"
     case "$*" in
         'part ubi') [ "$flash" != absent ];;
-        'check recovery') [ "$recovery" != missing ];;
         'read 0x81800000 fit') load "$flash";;
         'read 0x89000000 recovery') load "$recovery";;
         *) exit 91;;
     esac
 }
-tftpboot() { echo "tftpboot $*"; load "$network"; }
+tftpboot() {
+    echo "tftpboot $*"
+    load "$network" || return 1
+    # cmd/net.c calls bootm_maybe_autostart before returning to the script.
+    if [ "$autostart" = yes ] && [ "$filesize" != 0 ]; then bootm "$1"; fi
+}
 itest() { [ "$2" = -ge ] && (( 16#$1 >= 16#$3 )); }
 fdt() {
     case "$*" in
@@ -85,13 +89,14 @@ fdt() {
 }
 iminfo() { echo "iminfo $*"; [ "$1" != "$bad_hash" ]; }
 bootm() { echo "bootm $*"; [ "$1" = "$returns#config-1" ] && return 1; exit 0; }
-askenv() { echo "$*"; }
-bootmenu() { echo "menu $1"; exit 0; }
+pause() { echo pause; }
+bootmenu() { echo 'recursive menu'; exit 0; }
 if [ "$entry" = preboot ]; then
     eval "${preboot-}"
     echo "menu $bootdelay"
 else
-    eval "${!entry#*=}"
+    # Model the opt-in C retry loop for one completed entry.
+    if eval "${!entry#*=}" && [ "$bootmenu_repeat" = yes ]; then echo 'menu -1'; fi
 fi
 '''
 
@@ -109,6 +114,13 @@ class ChainloaderSource(unittest.TestCase):
         if hashlib.sha256(native.read_bytes()).hexdigest() != 'dc069f03930188a591583c8e40eea528a7c858971e7443088e44e07d9be54a2d':
             raise ValueError('review native W1700K board patch against ImmortalWrt 78eb1c4a')
         shutil.copyfile(native, patches / NATIVE)
+        # U-Boot 2026.07 command excerpts touched by the profile patch.
+        button = work / 'cmd/button.c'
+        button.parent.mkdir()
+        button.write_text('\tret = show_button_state(dev);\n\n\treturn !ret;\n}\n')
+        menu = work / 'cmd/bootmenu.c'
+        menu.write_text('static enum bootmenu_ret bootmenu_show(int uefi, int delay)\n'
+                        '{\n\tint cmd_ret;\n\tint init = 0;\n\treturn ret;\n}\n\n#ifdef CONFIG_AUTOBOOT_MENU_SHOW\n')
         result = customize(work, PROFILE)
         if result.returncode:
             raise RuntimeError(result.stderr)
@@ -116,6 +128,8 @@ class ChainloaderSource(unittest.TestCase):
             subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1', '-i', source],
                            cwd=work, check=True, stdout=subprocess.PIPE)
         cls.config = (work / 'configs/an7581_w1700k_defconfig').read_text().splitlines()
+        cls.button = button.read_text()
+        cls.menu = menu.read_text()
         cls.dts = (work / 'dts/upstream/src/arm64/airoha/an7581-w1700k-ubi.dts').read_text()
         cls.dtsi = (work / 'arch/arm/dts/an7581-w1700k-ubi-u-boot.dtsi').read_text()
         lines = (work / 'defenvs/an7581_w1700k_env').read_text().splitlines()
@@ -132,7 +146,7 @@ class ChainloaderSource(unittest.TestCase):
 
     def test_board_and_menu(self):
         for option in ('PINCTRL_AIROHA_AN7581', 'BUTTON', 'BUTTON_GPIO', 'USE_PREBOOT',
-                       'CMD_ASKENV', 'AUTOBOOT_MENU_SHOW', 'CMD_BOOTMENU', 'HUSH_PARSER'):
+                       'CMD_PAUSE', 'AUTOBOOT_MENU_SHOW', 'CMD_BOOTMENU', 'HUSH_PARSER'):
             self.assertIn(f'CONFIG_{option}=y', self.config)
         self.assertIn('CONFIG_ENV_DEFAULT_ENV_TEXT_FILE="defenvs/an7581_w1700k_env"', self.config)
         self.assertRegex(self.dts, r'label = "reset";\s+gpios = <&en7581_pinctrl 0 GPIO_ACTIVE_LOW>')
@@ -151,10 +165,36 @@ class ChainloaderSource(unittest.TestCase):
         self.assertEqual(self.execute('preboot')[-1], 'menu 3')
         self.assertEqual(self.execute('preboot', pressed='yes'), [
             'led status:red on', 'led status:red off', 'led status:blue on', 'ubi part ubi',
-            'ubi check recovery', f'ubi read {RAM} recovery', f'iminfo {RAM}', f'bootm {RAM}#config-1'])
-        trace = self.execute('preboot', pressed='yes', recovery='missing')
-        self.assertEqual(trace[-1], 'menu -1')
-        self.assertNotRegex(' '.join(trace), r'bootm|tftpboot| fit')
+            f'ubi read {RAM} recovery', f'iminfo {RAM}', f'bootm {RAM}#config-1'])
+        for fault in (dict(recovery='missing'), dict(recovery='empty'), dict(recovery='short'),
+                      dict(flash='absent'), dict(bad_hash=RAM), dict(returns=RAM)):
+            with self.subTest(fault=fault):
+                trace = self.execute('preboot', pressed='yes', **fault)
+                self.assertEqual(trace[-2:], ['led status:blue off', 'menu -1'])
+                self.assertNotRegex(' '.join(trace), r'tftpboot| fit')
+                self.assertEqual(f'bootm {RAM}#config-1' in trace, 'returns' in fault)
+
+    def test_retry_returns_to_menu_without_recursion(self):
+        for entry in range(4):
+            trace = self.execute(f'bootmenu_{entry}', flash='absent', network='fail')
+            self.assertEqual(trace[-2:], ['pause', 'menu -1'])
+        self.assertNotRegex('\n'.join(self.env.values()), r'\bbootmenu\b')
+        self.assertIn('ret = bootmenu_show_once(uefi, delay);', self.menu)
+        self.assertIn('delay = -1;', self.menu)
+        self.assertIn('ret == BOOTMENU_RET_SUCCESS && env_get_yesno("bootmenu_repeat") == 1', self.menu)
+
+    def test_only_button_on_counts_as_pressed(self):
+        # A negative status is nonzero too, but must not enter web recovery.
+        self.assertIn('return show_button_state(dev) != BUTTON_ON;', self.button)
+
+    def test_tftp_never_autostarts_before_image_checks(self):
+        for entry in ('bootmenu_1', 'bootmenu_3'):
+            for network in ('short', 'ok'):
+                with self.subTest(entry=entry, network=network):
+                    trace = self.execute(entry, autostart='yes', network=network, bad_hash=RAM)
+                    self.assertNotIn('bootm', ' '.join(trace))
+                    self.assertEqual(f'iminfo {RAM}' in trace, network == 'ok')
+                    self.assertEqual(trace[-1], 'menu -1')
 
     def test_normal_and_fallback(self):
         normal = self.execute('bootmenu_0')
