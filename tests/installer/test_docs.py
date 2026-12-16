@@ -30,6 +30,7 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn(RELEASES, text)
         self.assertIn('[返回项目首页](README.md)', text)
         self.assertEqual(re.findall(r'^## ([1-4])\. ', text, re.M), ['1', '2', '3', '4'])
+        self.assertNotIn('tclinux.bin', text)
         for suffix in ('chainload-uboot', 'initramfs-installer', 'squashfs-sysupgrade'):
             self.assertIn(f'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-{suffix}.itb', text)
         self.assertNotIn('openwrt-airoha-an7581-', text)
@@ -58,8 +59,10 @@ class InstallerDocsTest(unittest.TestCase):
         blocks = re.findall(r'```text\n(.*?)\n```', flash, re.S)
         self.assertEqual(len(blocks), 7)
         self.assertEqual(blocks[0].splitlines(), ['setenv serverip 192.168.1.10', 'setenv ipaddr 192.168.1.1'])
-        self.assertEqual(blocks[1], 'tftpboot 0x89000000 tclinux.bin')
-        self.assertIn('本次发布的 Chainloader（`chainload-uboot.itb` 结尾）改名为 `tclinux.bin`', flash)
+        self.assertEqual(blocks[1], 'tftpboot 0x89000000 chainload-uboot.itb')
+        self.assertIn('`immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`，保留 `chainload-uboot.itb`', preparation)
+        self.assertIn('Installer 保留完整原文件名', preparation)
+        self.assertIn('请求的是 `chainload-uboot.itb`', flash)
         self.assertIn('此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址', flash)
         self.assertEqual(blocks[2].splitlines(), [
             r'setenv one flash read 0x600000 0x100000 \$loadaddr',
@@ -75,7 +78,7 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm', gaps[3])
         self.assertIn('擦除成功后写入', gaps[4])
         self.assertIn('写入成功后才保存', gaps[5])
-        self.assertIn('`saveenv` 成功后，移除 `C:\\tftp` 里的 `tclinux.bin`，保留 Installer，保持 Tftpd64 运行', gaps[6])
+        self.assertIn('`saveenv` 成功后，移除 `C:\\tftp` 里的 `chainload-uboot.itb`，保留 Installer，保持 Tftpd64 运行', gaps[6])
         self.assertIn('重启后只有约 3 秒，准备选 `Boot installer via TFTP.`', gaps[6])
         self.assertIn('每步确认成功后再继续；如有报错，停在原厂 U-Boot，不要重启', flash.split(blocks[2], 1)[0])
         self.assertIn('断电重启，再次中断原厂启动，重设两个临时 IP', text.split('**TFTP 失败**', 1)[1])
