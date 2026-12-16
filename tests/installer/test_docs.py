@@ -53,64 +53,54 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('](installer/README.md#硬件要求)', preparation)
         self.assertNotRegex(preparation, r'\b(?:128|256) KiB\b|NAND 芯片的数据手册')
         self.assertNotRegex(text, r'跳过|只执行|只需第二个|mtd list')
-        flash, _ = text.split('### 写入 Chainloader', 1)[1].split('### 启动 Installer', 1)
-        intro, transfer, backup, setup, write = re.split(r'```text\n(.*?)\n```', flash, flags=re.S)
-        self.assertIn('不能在替换版 U-Boot 中执行', intro)
-        self.assertIn('`ECNT>`', intro)
-        self.assertEqual(transfer.splitlines(), [
-            'setenv serverip 192.168.1.10',
-            'setenv ipaddr 192.168.1.1',
-            'tftpboot 0x89000000 chainload-uboot.itb',
-        ])
-
         self.assertIn('`immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`', preparation)
         self.assertIn('```text\nchainload-uboot.itb\ninitramfs-installer.itb\n```', preparation)
-        self.assertIn('请求的是 `chainload-uboot.itb`', flash)
-        self.assertIn('此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址', flash)
-        self.assertEqual(setup.splitlines(), [
+        self.assertIn('只放这次下载的两个文件', preparation)
+        flash, installer = text.split('### 写入 Chainloader', 1)[1].split('### 启动 Installer', 1)
+        intro, prepare, write = re.split(r'```text\n(.*?)\n```', flash, flags=re.S)
+        self.assertIn('不能在替换版 U-Boot 中执行', intro)
+        self.assertIn('`ECNT>`', intro)
+        # Show the old bootcmd before changing it; leave no commands queued behind TFTP.
+        self.assertEqual(prepare.splitlines(), [
+            'setenv serverip 192.168.1.10',
+            'setenv ipaddr 192.168.1.1',
+            'printenv bootcmd',
             r'setenv one flash read 0x600000 0x100000 \$loadaddr',
             'setenv two "; bootm"',
             'setenv bootcmd "$one$two"',
             'printenv bootcmd',
+            'tftpboot 0x89000000 chainload-uboot.itb',
         ])
-        self.assertIn('下载失败时不要擦写', backup)
-        self.assertIn('`printenv bootcmd bootcmd_orig`', backup)
-        self.assertIn('已有 `bootcmd_orig`：保留原值', backup)
-        self.assertIn('没有 `bootcmd_orig`：仅在确认 `bootcmd` 是原厂值时执行 `setenv bootcmd_orig "$bootcmd"`', backup)
-        # Keep the four operations outside the paste block and after the readback check.
-        checks, steps = write.strip().rsplit('\n\n', 1)
-        self.assertIn('只有输出与下行完全一致', checks)
-        self.assertIn('`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`', checks)
-        self.assertIn('逐条执行，上一条成功再继续', checks)
-        self.assertIn('停在原厂 U-Boot，不要重启', checks)
-        self.assertEqual(steps.splitlines(), [
-            '1. 擦除：`flash erase 0x600000 0x100000`',
-            '2. 写入：`flash write 0x600000 0x100000 0x89000000`',
-            '3. 保存：`saveenv`',
-            '4. 重启：确认 `saveenv` 成功、Tftpd64 仍在运行且 `C:\\tftp` 中有 `initramfs-installer.itb`，再执行 `reset`。',
-        ])
+        self.assertNotIn('setenv bootcmd_orig', flash)
+        checks, steps = write.split('`flash erase', 1)
+        for value in ('保存到电脑', '保留已有的 `bootcmd_orig`', '未备份就停止', '下载失败时不要擦写',
+                      '`chainload-uboot.itb`', '`0x89000000`', '`0x100000`', '字节数',
+                      '`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`',
+                      '上一条成功再继续', '不要重启'):
+            self.assertIn(value, checks)
         self.assertNotIn('setenv installfile', flash)
-        self.assertIn('断电重启，再次中断原厂启动，立即粘贴第 ① 步的整段命令', text.split('**TFTP 失败**', 1)[1])
-        installer = text.split('### 启动 Installer', 1)[1].split('## 4.', 1)[0]
-        self.assertIn('立即用方向键', installer)
-        self.assertIn('重启进入 Chainloader 菜单即可，无需重刷', installer)
-        self.assertIn('只放这次下载的两个文件', text)
-        commands = re.findall(r'```text\n(.*?)\n```', installer, re.S)
-        self.assertEqual(commands[0].splitlines(), [
+        self.assertEqual(re.findall(r'`([^`]+)`', '`flash erase' + steps), [
+            'flash erase 0x600000 0x100000', 'flash write 0x600000 0x100000 0x89000000',
+            'saveenv', 'reset',
+        ])
+        self.assertIn('尚未擦写', text.split('**TFTP 失败**', 1)[1])
+        installer = installer.split('## 4.', 1)[0]
+        before, commands, after = re.split(r'```text\n(.*?)\n```', installer, flags=re.S)
+        self.assertLess(before.index('不要中断原厂倒计时'), before.index('`Exit`'))
+        self.assertIn('约 3 秒', before)
+        self.assertIn('`U-Boot>`', before)
+        self.assertIn('不要执行 `saveenv`', before)
+        self.assertEqual(commands.splitlines(), [
             'if setenv installfile initramfs-installer.itb; then',
             '    run boot_installer',
             'fi',
         ])
-        before, after = installer.split(commands[0], 1)
-        self.assertLess(before.index('不要中断原厂倒计时'), before.index('`Exit`'))
-        self.assertIn('Chainloader 菜单的倒计时约 3 秒', before)
-        self.assertIn('`U-Boot>`', before)
-        self.assertIn('不要执行 `saveenv`', before)
         self.assertNotRegex(installer, r'(?m)^\s*saveenv\s*$')
-        self.assertLess(after.index('请求的是 `initramfs-installer.itb`'), after.index('`yes` 并按 Enter'))
-        self.assertIn('不要使用之前下载的文件', installer)
-        self.assertLess(installer.index('确认加载的是本次下载的 Installer'),
-                        installer.index('`yes` 并按 Enter'))
+        checks = after.split('`yes` 并按 Enter', 1)[0]
+        for value in ('`initramfs-installer.itb`', '字节数', '不要确认安装', '清空整个 UBI'):
+            self.assertIn(value, checks)
+        self.assertIn('Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)', after)
+        self.assertIn('[installer] Install complete. Rebooting...', after)
         for value in ('`yes` 并按 Enter', 'DHCP 获得的 IPv4 默认网关', 'TTL 串口启动日志'):
             self.assertIn(value, text)
         self.assertIn('## 硬件要求\n', installer_readme)
