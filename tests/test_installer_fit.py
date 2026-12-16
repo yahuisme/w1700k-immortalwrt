@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent / 'installer'))
 
 class InstallerFit(unittest.TestCase):
     def test_outer_installer_must_not_select_a_separate_ramdisk(self):
-        from installer_payload import verify_fit
+        from installer_payload import verify_embedded, verify_fit
         from installer_fit_fixture import make_fit
         with tempfile.TemporaryDirectory() as tmp:
             image = Path(tmp) / 'image.itb'
@@ -24,6 +24,8 @@ class InstallerFit(unittest.TestCase):
                     verify_fit(image, kind='recovery')
                     with self.assertRaisesRegex(ValueError, 'FIT.*ramdisk'):
                         verify_fit(image, kind='installer')
+                    with self.assertRaisesRegex(ValueError, 'FIT.*ramdisk'):
+                        verify_embedded(image, {}, recovery=True)
 
     def test_temporary_and_chainloader_fit_roles(self):
         import installer_payload as helper

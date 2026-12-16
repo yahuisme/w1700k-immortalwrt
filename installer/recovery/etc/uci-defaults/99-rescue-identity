@@ -1,0 +1,14 @@
+#!/bin/sh
+# Recovery only; use the native LED service, not a background process.
+uci batch <<'EOF'
+set system.@system[0].hostname='w1700k-rescue'
+set system.rescue_white=led
+set system.rescue_white.sysfs='white:status'
+set system.rescue_white.trigger='none'
+set system.rescue_white.default='0'
+set system.rescue_blue=led
+set system.rescue_blue.sysfs='blue:status'
+set system.rescue_blue.trigger='timer'
+set system.rescue_blue.delayon='1000'
+set system.rescue_blue.delayoff='1000'
+EOF

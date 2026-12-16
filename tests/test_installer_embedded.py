@@ -47,6 +47,9 @@ class EmbeddedInstaller(unittest.TestCase):
         content['installer/payload.sha256'] = ''.join(
             hashlib.sha256(content['installer/' + name]).hexdigest() + '  ' + name + '\n'
             for name in ('sysupgrade.itb', 'recovery.itb')).encode()
+        if fault == 'rescue':
+            overlay = Path(__file__).resolve().parents[1] / 'installer/recovery'
+            content = {str(p.relative_to(overlay)): p.read_bytes() for p in overlay.rglob('*') if p.is_file()}
         expected = {}
         for name, data in content.items():
             path = files / name; path.parent.mkdir(parents=True, exist_ok=True)
@@ -108,6 +111,20 @@ class EmbeddedInstaller(unittest.TestCase):
         if fault == 'compressed-truncated': compressed = compressed[:-8]
         image.write_bytes(make_fit(fit, external=False, kernel=compressed, kind='recovery'))
         return image, expected
+
+    def test_rescue_verifies_native_overlay_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image, expected = self.fixture(Path(tmp), 'rescue')
+            installer_payload.verify_embedded(image, expected, recovery=True)
+            expected['lib/upgrade/zz-recovery.sh'] = 'sha256:' + '0' * 64
+            with self.assertRaisesRegex(ValueError, 'differs from frozen bytes'):
+                installer_payload.verify_embedded(image, expected, recovery=True)
+
+    def test_rescue_must_not_contain_the_installer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image, expected = self.fixture(Path(tmp))
+            with self.assertRaisesRegex(ValueError, 'installer entrypoint'):
+                installer_payload.verify_embedded(image, expected, recovery=True)
 
     def test_expanded_kernel_boot_limit_accepts_exact_size_and_rejects_one_over(self):
         with tempfile.TemporaryDirectory() as tmp:

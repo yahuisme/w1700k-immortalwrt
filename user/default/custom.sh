@@ -273,3 +273,13 @@ if [[ ! -f $FW4_TARGET || -L $FW4_TARGET ]] ||
 fi
 cp -f "$FW4_PATCH" "$FW4_TARGET"
 # End firewall4 patch refresh.
+
+# Apply after ImmortalWrt's 999-airoha-add-gemtek-w1700k.patch.
+UBOOT_PATCH=999-w1700k-recovery.patch
+UBOOT_DIR=package/boot/uboot-airoha/patches
+if [[ ! -s $DK_PROFILE/$UBOOT_PATCH || -L $DK_PROFILE/$UBOOT_PATCH ||
+      -e $UBOOT_DIR/$UBOOT_PATCH || -L $UBOOT_DIR/$UBOOT_PATCH ]]; then
+    echo 'ERROR: missing or conflicting W1700K chainloader patch' >&2
+    exit 1
+fi
+install -Dm644 "$DK_PROFILE/$UBOOT_PATCH" "$UBOOT_DIR/$UBOOT_PATCH"

@@ -78,7 +78,7 @@ def _verify_fit(path, kind, *, embedded=False):
                 # The outer installer is verified via its built-in archive;
                 # a separate ramdisk must not override any of that rootfs.
                 ramdisk = _strings(tree, config, 'ramdisk', single=True)[0]
-                if (kind != 'recovery' or ramdisk not in image_nodes or
+                if (kind != 'recovery' or embedded or ramdisk not in image_nodes or
                         _strings(tree, image_nodes[ramdisk], 'type', single=True)[0] != 'ramdisk'):
                     raise ValueError('Invalid FIT ramdisk reference')
             if kind == 'sysupgrade':
@@ -146,10 +146,10 @@ def _verify_fit(path, kind, *, embedded=False):
         raise ValueError(f'Invalid FIT: {error}') from error
 
 
-def verify_embedded(path, expected):
-    """Validate the outer FIT and hash frozen inputs from its selected kernel."""
+def verify_embedded(path, expected, *, recovery=False):
+    """Verify frozen inputs in the boot-selected, built-in initramfs."""
     # Keep only the already-hashed inline kernel, not either whole FIT buffer.
-    compressed = _verify_fit(path, 'installer', embedded=True)
+    compressed = _verify_fit(path, 'recovery' if recovery else 'installer', embedded=True)
     try:
         # Read one byte past the boot budget so an exact fit can reach EOF.
         decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
@@ -212,6 +212,8 @@ def verify_embedded(path, expected):
             name = '.'
         elif any(part in ('', '.', '..') for part in name.split('/')):
             raise ValueError('Invalid embedded newc path: ' + name)
+        if recovery and name in ('installer', 'lib/preinit/00_installer'):
+            raise ValueError('Recovery contains installer entrypoint')
         if name in seen:
             raise ValueError('Duplicate embedded newc path: ' + name)
         seen.add(name)

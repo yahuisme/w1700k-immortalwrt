@@ -14,11 +14,13 @@
 
 ## 镜像与安装
 
-先构建并封存完整 sysupgrade 与 Chainloader，再复用同次源码、工具链和包，通过原生打包流程生成精简 Recovery 与 Installer。临时环境沿用本仓硬件兼容修复，保留驱动、有线网络、SSH、UBI 与刷写工具，不包含 LuCI、Aurora、项目应用和日常设置。
+先构建并封存完整 sysupgrade 与 Chainloader，再复用同次源码、工具链和包，通过原生打包流程生成精简 Recovery 与 Installer。临时环境沿用本仓硬件兼容修复，保留驱动、有线网络、SSH、UBI 与刷写工具，不包含 Aurora、项目应用和日常设置。仅 Recovery 加入原生 LuCI、Bootstrap 和简体中文。
 
 此步骤位于构建末尾：结束时恢复正式配置、配方、overlay 与输出，随后只收集和发布封存产物，不复用临时 package/rootfs 状态继续构建正式固件。
 
-Installer 自动写入同次构建的完整 sysupgrade，重启后无需再刷升级镜像。内嵌 Recovery 仅用于手动恢复，不会自动安装，默认管理地址为 `192.168.1.1`。
+Installer 经串口确认后重建 UBI2，按实际镜像大小创建 `recovery` 卷，写入救援镜像和同次构建的完整系统。普通升级不更新 Chainloader 和 Recovery。
+
+[按键救援](../w1700k-first-flash.md#按键救援)参考 [smazurov/w1700k-boot](https://github.com/smazurov/w1700k-boot/tree/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda)。Chainloader 只读访问 UBI，保留串口菜单手动 TFTP。Recovery 从内存运行，只配置黄色千兆 LAN 口，沿用原生 FIT 升级流程；找不到已挂接的 UBI 时停止，不自动格式化。
 
 原厂 U-Boot 启动默认配置为 `conf-uboot` 的 Chainloader；Chainloader 明确选择 Linux FIT 的 `config-1`。正式 sysupgrade 的文件系统必须放在 FIT 外部数据区，起始位置和长度均按 4 KiB 对齐；外层 Installer 只使用内置 initramfs，不接受单独的 ramdisk。
 

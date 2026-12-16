@@ -96,6 +96,14 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('`chainload-uboot.itb` | 在原厂 U-Boot 中首次刷入或重刷 Chainloader |', readme)
         self.assertNotRegex(readme, r'(?m)^## (?:首次刷机|日常升级|升级与迁移)')
 
+    def test_rescue_is_not_a_reinstall(self):
+        guide = (ROOT / GUIDE).read_text()
+        rescue = guide.split('## 按键救援\n')[1].split('\n## ')[0]
+        for value in ('不要按住 Reset 通电', 'w1700k-rescue', 'http://192.168.1.1',
+                      'squashfs-sysupgrade.itb', '不保留配置', '普通升级不会更新', 'provisioning'):
+            self.assertIn(value, rescue)
+        self.assertNotIn('flash erase', rescue)
+
     def test_from_openwrt_route_depends_on_layout_not_distribution(self):
         readme = (ROOT / 'README.md').read_text()
         guide = (ROOT / GUIDE).read_text()

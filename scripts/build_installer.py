@@ -56,11 +56,24 @@ def lean_packages(root):
     return sorted(seeds)
 
 
+WEB = {'luci-light', 'luci-i18n-base-zh-cn', 'firewall4', 'rpcd-mod-rpcsys'}
+RECOVERY_FILES = ('etc/config/network', 'etc/uci-defaults/99-rescue-identity',
+                  'lib/upgrade/zz-recovery.sh')
+
+
 def validate_lean(root, seeds):
     installed = installed_packages(root)
-    if not set(seeds) <= installed:
+    required = set(seeds)
+    if 'luci-light' in required:
+        required.update(('luci-base', 'luci-mod-system', 'luci-theme-bootstrap', 'cgi-io',
+                         'rpcd', 'rpcd-mod-file', 'uhttpd', 'uhttpd-mod-ubus'))
+        forbidden = ('luci-theme-aurora', 'luci-app-')
+        installed.discard('luci-app-firewall')  # Native luci-light dependency.
+    else:
+        forbidden = ('luci', 'rpcd', 'uhttpd')
+    if not required <= installed:
         raise ValueError('Missing native recovery packages')
-    if any(name.startswith(('luci', 'rpcd', 'uhttpd')) or name in
+    if any(name.startswith(forbidden) or name in
            {'ttyd', 'nano', 'curl', 'jq', 'etherwake', 'relayd'} for name in installed):
         raise ValueError('Unexpected application in lean recovery')
 
@@ -106,6 +119,7 @@ def build(source, installer, profile):
         raise ValueError('Missing/ambiguous native installer rootfs')
     runtime = roots[0]
     seeds = lean_packages(runtime)
+    rescue = sorted(set(seeds) | WEB)
     config_lines = (source / '.config').read_text().splitlines()
     if any(line in config_lines for line in ('CONFIG_TARGET_MULTI_PROFILE=y', 'CONFIG_TARGET_PER_DEVICE_ROOTFS=y')):
         raise ValueError('Lean installer requires the single native rootfs')
@@ -147,7 +161,7 @@ def build(source, installer, profile):
         if original_rootfs.count(check_root) != 1:
             raise ValueError('Unexpected Aurora rootfs verification hook')
         packages = work / 'recovery-packages.list'
-        packages.write_text('\n'.join(seeds) + '\n')
+        packages.write_text('\n'.join(rescue) + '\n')
         # Persist every original before the first destructive overlay swap.
         (work / 'formal-config').write_bytes(original_config)
         (work / 'formal-package-Makefile').write_text(original_make)
@@ -158,7 +172,9 @@ def build(source, installer, profile):
         try:
             if had_files:
                 (source / 'files').rename(work / 'formal-files')
-            (source / 'files').mkdir()
+            overlay = installer / 'recovery'
+            expected = {name: entry(overlay / name)['digest'] for name in RECOVERY_FILES}
+            shutil.copytree(overlay, source / 'files')
             recipes_changed = True
             package_make.write_text(original_make.replace(refresh, '\t@:\n'))
             rootfs_make.write_text(original_rootfs.replace(check_root, '\t@:\n'))
@@ -167,14 +183,19 @@ def build(source, installer, profile):
             rebuild(source, packages, 'recovery')
             if (source / '.config').read_bytes() != original_config:
                 raise ValueError('Installer configuration changed during native rebuild')
-            validate_lean(runtime, seeds)
+            validate_lean(runtime, rescue)
             if (runtime / 'installer').exists() or (runtime / 'lib/preinit/00_installer').exists():
                 raise ValueError('Lean recovery contains installer entrypoint')
             inner = native(directory, recovery, native_images(directory))
             if inner['digest'] == formal_recovery['digest']:
                 raise ValueError('Lean recovery was not regenerated')
-            verify_fit(directory / recovery, kind='recovery')
-            shutil.copytree(installer / 'files', source / 'files', dirs_exist_ok=True)
+            for name in ('www/cgi-bin/luci', 'www/luci-static/resources/view/system/flash.js'):
+                expected[name] = entry(runtime / name)['digest']
+            verify_embedded(directory / recovery, expected, recovery=True)
+            # The outer Installer must never inherit web services or rescue defaults.
+            packages.write_text('\n'.join(seeds) + '\n')
+            shutil.rmtree(source / 'files')
+            shutil.copytree(installer / 'files', source / 'files')
             embedded = source / 'files/installer'
             shutil.copy2(work / 'formal-target' / upgrade, embedded / upgrade)
             shutil.copy2(directory / recovery, embedded / recovery)
@@ -213,7 +234,7 @@ def build(source, installer, profile):
                     raise
                 shutil.copy2(directory / recovery, staged_image)
             proof = dict(version=1, images=[dict(outer, name=output)],
-                         payload=payload, recovery=inner, recovery_packages=seeds,
+                         payload=payload, recovery=inner, recovery_packages=rescue,
                          source=subprocess.check_output(['git', '-C', str(source), 'rev-parse',
                                                          '--verify', 'HEAD'], text=True).strip())
         finally:

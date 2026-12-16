@@ -25,8 +25,10 @@ BASE = {'busybox', 'dropbear', 'fitblk', 'ubi-utils', 'netifd',
 DRIVERS = {'kmod-mt7996e', 'kmod-mt7996-firmware',
            'kmod-airoha-eth', 'kmod-usb3', 'airoha-en7581-npu-firmware',
            'rtl8261c-firmware'}
-APPS = {'luci', 'luci-base', 'luci-app-firewall', 'luci-theme-aurora',
-        'rpcd', 'rpcd-mod-uci', 'uhttpd', 'uhttpd-mod-ubus', 'ttyd', 'nano',
+WEB = {'luci-light', 'luci-i18n-base-zh-cn', 'firewall4', 'rpcd-mod-rpcsys'}
+WEB_DEPS = {'luci-base', 'luci-app-firewall', 'luci-mod-system', 'luci-theme-bootstrap',
+            'rpcd', 'rpcd-mod-file', 'cgi-io', 'uhttpd', 'uhttpd-mod-ubus'}
+APPS = {'luci', 'luci-theme-aurora', 'ttyd', 'nano',
         'curl', 'jq', 'etherwake', 'relayd'}
 REFRESH = '\tpython3 /cache-scripts/external_packages.py snapshot $(TOPDIR) $(STAGING_DIR_HOST)/bin/apk\n'
 VERIFY_ROOT = '\tpython3 /cache-scripts/external_packages.py verify-root $(1) $(TOPDIR)/.external-packages/provenance.json\n'
@@ -62,6 +64,8 @@ class InstallerBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as resources:
             source = Path(tmp) / 'source'; source.mkdir()
             installer = Path(tmp) / 'installer'
+            rescue = ROOT / 'installer/recovery'
+            shutil.copytree(rescue, installer / 'recovery')
             entrypoints = ('installer/install.sh', 'lib/preinit/00_installer')
             for relative in entrypoints:
                 path = installer / 'files' / relative
@@ -87,7 +91,7 @@ class InstallerBuild(unittest.TestCase):
             (source / '.config').write_bytes(b'formal-config\nCONFIG_PACKAGE_luci=y\n')
             original_config = (source / '.config').read_bytes()
             roots = source / 'build_dir/target-test/root-airoha'
-            formal_packages = BASE | DRIVERS | APPS | {dns, 'kernel', 'base-files'}
+            formal_packages = BASE | DRIVERS | APPS | WEB | WEB_DEPS | {dns, 'kernel', 'base-files'}
             write_installed(roots, formal_packages)
             profile = json.loads((ROOT / 'user/default/build.json').read_text())
             prefix = profile['system'] + '-airoha-an7581-gemtek_w1700k-ubi-'
@@ -217,6 +221,7 @@ class InstallerBuild(unittest.TestCase):
                     self.assertTrue(BASE | DRIVERS | {dns} <= seeds, 'all necessary base, driver and firmware seeds must survive')
                     self.assertFalse(APPS & seeds, 'formal applications must not become lean seeds')
                     self.assertTrue(seeds <= formal_packages, 'derive seeds from formal installed metadata')
+                    self.assertEqual(seeds & (WEB | WEB_DEPS), WEB if not round_number else set())
                     seed_sets.append(seeds)
                 elif stage == 1:
                     self.assertIn('target/install', command)
@@ -227,6 +232,7 @@ class InstallerBuild(unittest.TestCase):
                     self.assertTrue(set(METADATA) <= set(command))
                 targets = [arg for arg in command[1:] if not arg.startswith('-j') and '=' not in arg]
                 self.assertEqual(targets, [['package/install'], ['target/install'], list(METADATA)][stage])
+                self.assertEqual((source / 'files/lib/upgrade/zz-recovery.sh').exists(), not round_number)
                 if round_number == 0:
                     self.assertFalse((source / 'files/installer').exists())
                     self.assertFalse((source / 'files/lib/preinit/00_installer').exists())
@@ -254,6 +260,16 @@ class InstallerBuild(unittest.TestCase):
                     shutil.rmtree(roots)
                     original_copy(source / 'files', roots)
                     installed = set(seed_sets[-1])
+                    if not round_number:
+                        installed.update(WEB_DEPS)
+                        for name in ('www/cgi-bin/luci', 'www/luci-static/resources/view/system/flash.js'):
+                            page = roots / name
+                            page.parent.mkdir(parents=True, exist_ok=True)
+                            page.write_bytes(b'native LuCI')
+                        if fail == 'missing-flash':
+                            installed.remove('luci-mod-system')
+                    elif fail == 'outer-web':
+                        installed.add('uhttpd')
                     if ((fail == 'app-leaked' and round_number == 1) or
                             (fail == 'inner-app-leaked' and round_number == 0)):
                         installed.add('luci-theme-aurora')
@@ -320,14 +336,16 @@ class InstallerBuild(unittest.TestCase):
                     'driver-missing': (ValueError, None),
                     'inner-app-leaked': (ValueError, None),
                     'inner-entrypoint': (ValueError, None),
+                    'missing-flash': (ValueError, 'Missing native'),
+                    'outer-web': (ValueError, 'Unexpected application'),
                 }
                 if fail == 'embedded-corrupt':
-                    embedded_check.side_effect = ValueError('injected embedded mismatch')
+                    embedded_check.side_effect = [None, ValueError('injected embedded mismatch')]
                 if fail == 'boot-limit':
                     compressed = lzma.compress(b'K' * 65, format=lzma.FORMAT_ALONE)
                     resources.enter_context(patch.object(installer_payload, 'CHAINLOADER_BOOTM_LEN', 64))
                     resources.enter_context(patch.object(installer_payload, '_verify_fit', return_value=compressed))
-                    embedded_check.side_effect = installer_payload.verify_embedded
+                    embedded_check.side_effect = lambda *a, **kw: None if kw else installer_payload.verify_embedded(*a)
                 if fail == 'fit-corrupt':
                     fit_check.side_effect = ValueError('injected FIT mismatch')
                 if fail == 'metadata-corrupt':
@@ -357,19 +375,23 @@ class InstallerBuild(unittest.TestCase):
                     source_check.reset_mock()
                     fail = None
                 if fail == 'boot-limit':
-                    embedded_check.assert_called_once_with(directory / recovery, frozen)
+                    embedded_check.assert_called_with(directory / recovery, frozen)
                     source_check.assert_not_called()
                 if not fail:
                     helper.build(source, installer, profile)
                     source_check.assert_called_once_with(['git', '-C', str(source), 'rev-parse',
                                                           '--verify', 'HEAD'], text=True)
                     self.assertEqual(len(calls), 6)
-                    self.assertEqual(seed_sets[0], seed_sets[1])
+                    self.assertEqual(seed_sets[0], seed_sets[1] | WEB)
                     self.assertEqual(profiles_reads, [0, 3, 6], 'read native metadata once per generation')
                     metadata_check.assert_called()
-                    self.assertEqual(fit_check.call_count, 4)
-                    self.assertEqual(fit_check.call_args.kwargs['kind'], 'recovery')
-                    embedded_check.assert_called_once()
+                    self.assertEqual(fit_check.call_count, 3)
+                    self.assertEqual(fit_check.call_args.kwargs['kind'], 'chainloader')
+                    self.assertEqual(embedded_check.call_count, 2)
+                    rescue_check = embedded_check.call_args_list[0]
+                    self.assertEqual(rescue_check.kwargs, {'recovery': True})
+                    self.assertIn('www/luci-static/resources/view/system/flash.js', rescue_check.args[1])
+                    self.assertIn('lib/upgrade/zz-recovery.sh', rescue_check.args[1])
                     self.assertEqual(embedded_check.call_args.args[0], directory / recovery)
                     self.assertEqual(embedded_check.call_args.args[1], frozen,
                                      'all five digests must be frozen before the outer make')
@@ -377,6 +399,7 @@ class InstallerBuild(unittest.TestCase):
                     self.assertEqual(frozen['installer/' + recovery], digest(LEAN_RECOVERY))
                 reached = {'inner-build-failure': 2, 'outer-build-failure': 5,
                            'inner-app-leaked': 3, 'inner-entrypoint': 3, 'stale-inner-image': 3,
+                           'missing-flash': 3,
                            'fit-corrupt': 0, 'metadata-corrupt': 0,
                            'rename-before': 0, 'rename-error': 0, 'rename-interrupt': 0}
                 self.assertEqual(len(calls), reached.get(fail or '', 6),
@@ -456,7 +479,7 @@ class InstallerBuild(unittest.TestCase):
 
     def test_rejects_stale_or_nonlean_native_root(self):
         for fail in ('stale-inner-image', 'stale-rootfs', 'app-leaked', 'driver-missing',
-                     'inner-app-leaked', 'inner-entrypoint'):
+                     'inner-app-leaked', 'inner-entrypoint', 'missing-flash', 'outer-web'):
             with self.subTest(fail=fail):
                 self.exercise(fail)
 

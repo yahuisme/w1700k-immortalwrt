@@ -1,0 +1,95 @@
+Subject: [PATCH] airoha: boot installed W1700K recovery on Reset or failed production
+
+Adapted from Stepan Mazurov <smazurov@gmail.com>, smazurov/w1700k-boot
+069ef6f9, patch 0002. Keep ImmortalWrt's UBI2 installer and both manual
+TFTP entries. Make only U-Boot's UBI partition read-only: even attaching
+blank media can otherwise initialize its layout volume.
+
+A zero-byte UBI or TFTP read can succeed without changing filesize.
+Require a fresh header (hex 1000 for the external production FIT) and
+check inline initramfs totalsize before trusting the image in RAM.
+
+--- a/configs/an7581_w1700k_defconfig
++++ b/configs/an7581_w1700k_defconfig
+@@ -17,6 +17,7 @@
+ CONFIG_FIT=y
+ CONFIG_FIT_VERBOSE=y
+ CONFIG_BOOTDELAY=30
++CONFIG_USE_PREBOOT=y
+ CONFIG_DEFAULT_FDT_FILE="an7581-w1700k-ubi"
+ CONFIG_SYS_PBSIZE=1049
+ CONFIG_SYS_CONSOLE_IS_IN_ENV=y
+@@ -24,6 +25,7 @@
+ CONFIG_HUSH_PARSER=y
+ CONFIG_SYS_PROMPT="U-Boot> "
+ CONFIG_SYS_MAXARGS=8
++CONFIG_CMD_ASKENV=y
+ CONFIG_CMD_BOOTZ=y
+ CONFIG_CMD_BOOTMENU=y
+ # CONFIG_CMD_ELF is not set
+@@ -51,6 +53,8 @@
+ CONFIG_SYS_RX_ETH_BUFFER=8
+ CONFIG_REGMAP=y
+ CONFIG_SYSCON=y
++CONFIG_BUTTON=y
++CONFIG_BUTTON_GPIO=y
+ CONFIG_CLK=y
+ CONFIG_DMA=y
+ CONFIG_LED=y
+@@ -75,7 +79,7 @@
+ CONFIG_CMD_MDIO=y
+ CONFIG_PHY=y
+ CONFIG_PINCTRL=y
+-CONFIG_PINCONF=y
++CONFIG_PINCTRL_AIROHA_AN7581=y
+ CONFIG_POWER_DOMAIN=y
+ CONFIG_DM_REGULATOR=y
+ CONFIG_DM_REGULATOR_FIXED=y
+--- a/defenvs/an7581_w1700k_env
++++ b/defenvs/an7581_w1700k_env
+@@ -6,22 +6,24 @@
+ installfile=immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb
+ bootled_pwr=status:red
+ bootled_rec=status:blue
+-boot_ubi=ubi part ubi && run boot_production ; run boot_recovery
++preboot=led $bootled_pwr on ; sleep 1 ; led $bootled_pwr off ; if button reset ; then run boot_recovery ; setenv bootdelay -1 ; fi
++boot_ubi=run boot_production ; run preboot
+ boot_production=led $bootled_pwr on ; run ubi_read_production && bootm $loadaddr#$bootconf ; led $bootled_pwr off
+-boot_recovery=led $bootled_rec on ; run ubi_read_recovery ; bootm $initaddr#$bootconf ; led $bootled_rec off
+-boot_tftp=tftpboot $initaddr $bootfile && bootm $initaddr#$bootconf
+-boot_installer=tftpboot $initaddr $installfile && bootm $initaddr#$bootconf
++boot_recovery=led $bootled_rec on ; run ubi_read_recovery && run boot_initramfs ; led $bootled_rec off
++boot_tftp=setenv filesize 0 && tftpboot $initaddr $bootfile && run boot_initramfs
++boot_installer=setenv filesize 0 && tftpboot $initaddr $installfile && run boot_initramfs
++boot_initramfs=itest $filesize -ge 28 && fdt addr $initaddr && fdt header get fitsize totalsize && itest $filesize -ge $fitsize && iminfo $initaddr && bootm $initaddr#$bootconf
+ bootconf=config-1
+-bootcmd=boot_ubi
++bootcmd=run boot_ubi
+ bootdelay=3
+-bootmenu_confirm_return=askenv - Press ENTER to return to menu ; bootmenu 60
++bootmenu_confirm_return=askenv - Press ENTER to return to menu ; bootmenu -1
+ bootmenu_default=0
+ bootmenu_delay=3
+ bootmenu_title=      34m( ( ( mOpenWrt34m ) ) )
+-bootmenu_0=Run default boot command.=run boot_production
++bootmenu_0=Run default boot command.=run bootcmd ; run bootmenu_confirm_return
+ bootmenu_1=Boot system via TFTP.=run boot_tftp ; run bootmenu_confirm_return
+ bootmenu_2=Boot recovery system from flash.=run boot_recovery ; run bootmenu_confirm_return
+ bootmenu_3=Boot installer via TFTP.=run boot_installer ; run bootmenu_confirm_return
+ bootmenu_4=Reboot.=reset
+-ubi_read_production=ubi read $loadaddr fit && iminfo $loadaddr
+-ubi_read_recovery=ubi check recovery && ubi read $initaddr recovery
++ubi_read_production=ubi part ubi && setenv filesize 0 && ubi read $loadaddr fit && itest $filesize -ge 1000 && iminfo $loadaddr
++ubi_read_recovery=ubi part ubi && ubi check recovery && setenv filesize 0 && ubi read $initaddr recovery
+--- a/arch/arm/dts/an7581-w1700k-ubi-u-boot.dtsi
++++ b/arch/arm/dts/an7581-w1700k-ubi-u-boot.dtsi
+@@ -7 +7,9 @@
+ };
++
++&spi_nand {
++	partitions {
++		ubi@700000 {
++			read-only;
++		};
++	};
++};

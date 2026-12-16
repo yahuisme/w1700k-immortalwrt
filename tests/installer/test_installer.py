@@ -235,11 +235,38 @@ read -r answer
                 self.assertEqual(p.returncode, 0, p.stdout)
                 self.assertNotIn("ubiformat", self.calls)
 
+    def test_recovery_upgrade_never_formats_unattached_ubi(self):
+        self.real_upgrade_helpers()
+        self.stub('ubiattach', 'echo attach >> /calls; exit 1')
+        (self.root / 'bin/ls').symlink_to('busybox')
+        overlay = ROOT / 'installer/recovery/lib/upgrade'
+        for helper in overlay.glob('*.sh'):
+            self.put('lib/upgrade/' + helper.name, helper.read_bytes())
+        self.put('tmp/firmware.bin', b'fixture')
+        self.put('sys/class/ubi/ubi0_0/name', 'ubootenv')
+        self.put('sys/class/ubi/ubi0_1/name', 'ubootenv2')
+        self.put('sys/class/ubi/ubi0_2/name', 'factory')
+        self.put('sys/class/ubi/ubi0_3/name', 'recovery')
+        self.put('sys/class/ubi/ubi0_127/name', 'provisioning')
+        self.put('dev/ubi0_127', b'preserve')
+        script = '. /lib/functions.sh; include /lib/upgrade; CI_KERNPART=fit; nand_upgrade_fit /tmp/firmware.bin cat'
+        self.assertEqual(self.run_ash(script).returncode, 0)
+        self.assertIn('ubiupdatevol /dev/ubi0_4 -s', self.calls)
+        self.assertNotIn('ubiformat', self.calls)
+        self.assertEqual((self.root / 'dev/ubi0_127').read_bytes(), b'preserve')
+        self.put('calls', '')
+        shutil.rmtree(self.root / 'sys/class/ubi/ubi0')
+        self.assertNotEqual(self.run_ash(script).returncode, 0)
+        self.assertEqual(self.calls, '')
+
     def run_installer(self, answer="yes\n", preinit=False):
+        script = ". /preinit; echo NORMAL_BOOT" if preinit else "/installer/install.sh"
+        return self.run_ash(script, answer)
+
+    def run_ash(self, script, answer=""):
         def isolate():
             os.chroot(self.root)
             os.chdir("/")
-        script = ". /preinit; echo NORMAL_BOOT" if preinit else "/installer/install.sh"
         p = subprocess.run(["/bin/ash", "-c", script], preexec_fn=isolate,
                            env={"PATH":"/bin", "LC_ALL":"C"}, input=answer,
                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=10)
