@@ -29,7 +29,7 @@
 | 下载文件名结尾 | 用途 |
 | --- | --- |
 | `chainload-uboot.itb` | 引导（Chainloader），由原厂 U-Boot 写入，重启后提供启动菜单 |
-| `initramfs-installer.itb` | 安装包（Installer），从启动菜单加载，内含完整系统和救援系统 |
+| `initramfs-installer.itb` | 安装包（Installer），由 Chainloader 通过 TFTP 加载，内含完整系统和救援系统 |
 
 <details>
 <summary>核对完整文件名</summary>
@@ -43,9 +43,14 @@ immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb
 
 </details>
 
-### 缩短引导文件名
+### 缩短两个文件名
 
-为避免串口粘贴长命令时被截断，在电脑的 `C:\tftp` 目录中，**只删掉 Chainloader 文件名的前缀** `immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`，保留 `chainload-uboot.itb`。Installer 保留完整原文件名。
+为缩短串口命令，在电脑的 `C:\tftp` 目录中，删掉两个文件名共同的前缀 `immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`。改好后，目录中应只有这两个文件：
+
+```text
+chainload-uboot.itb
+initramfs-installer.itb
+```
 
 ## 2. 连接与设置
 
@@ -111,25 +116,18 @@ DNS：      留空
 
 #### ① 进入原厂 U-Boot，传输引导
 
-给路由器通电。串口第一次出现 `Hit any key to stop autoboot` 时，立即按 Enter 或空格。
-
 > [!WARNING]
 > 以下命令只在原厂 U-Boot 中执行，不能在替换版 U-Boot 中执行。如果已经看到 Chainloader 菜单，或无法确认当前环境，请停止。
 
-原厂 U-Boot 的传输窗口很短。快速逐行输入电脑和路由器的临时 IP，不要合并。此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址。
+**先复制下面一整行，再给路由器通电。** 串口第一次出现 `Hit any key to stop autoboot` 时按 Enter 或空格。确认进入原厂 U-Boot 后立即粘贴执行，一次设置两个临时 IP 并下载 Chainloader 到内存。
 
 ```text
-setenv serverip 192.168.1.10
-setenv ipaddr 192.168.1.1
+setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; tftpboot 0x89000000 chainload-uboot.itb
 ```
 
-立即让路由器从电脑下载 Chainloader 到内存：
+此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址。
 
-```text
-tftpboot 0x89000000 chainload-uboot.itb
-```
-
-传输完成后，先核对以下三项：
+确认整行命令没有被截断、没有报错，传输完成后核对以下三项：
 
 - Tftpd64 显示路由器请求的是 `chainload-uboot.itb`。
 - 串口显示加载地址为 `0x89000000`。
@@ -139,28 +137,29 @@ tftpboot 0x89000000 chainload-uboot.itb
 
 #### ② 备份并核对启动命令
 
-运行 `printenv bootcmd bootcmd_orig`，把输出保存到电脑。
+查看启动命令，把输出保存到电脑：
+
+```text
+printenv bootcmd bootcmd_orig
+```
 
 - 已有 `bootcmd_orig` 就保留原值。
 - 没有备份且确认 `bootcmd` 是原厂值，才执行 `setenv bootcmd_orig "$bootcmd"`。不确定就停止。
 
-逐行执行，**每步确认成功后再继续；如有报错，停在原厂 U-Boot，不要重启，保留串口日志。**
+备份确认无误后，粘贴下面一整行，设置并显示新的启动命令：
 
 ```text
-setenv one flash read 0x600000 0x100000 \$loadaddr
-setenv two "; bootm"
-setenv bootcmd "$one$two"
-printenv bootcmd
+setenv one flash read 0x600000 0x100000 \$loadaddr ; setenv two "; bootm" ; setenv bootcmd "$one$two" ; printenv bootcmd
 ```
 
-输出应与下行完全一致，包含 `$loadaddr`。**任何一处不同都不要擦写。**
+核对输出，`$loadaddr` 必须原样保留。**有报错、没有输出或任何一处不同都不要擦写。**
 
 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
 
 #### ③ 擦除、写入并保存
 
 > [!WARNING]
-> 全程不要断电。每条命令执行成功后才能继续，不能一次粘贴多条命令。
+> 全程不要断电。以下每条命令都要等上一条成功后再执行。若报错，停在原厂 U-Boot，不要重启，保留串口日志。
 
 核对启动命令一致后擦除：
 
@@ -182,7 +181,7 @@ saveenv
 
 `saveenv` 成功后，移除 `C:\tftp` 里的 `chainload-uboot.itb`，保留 Installer，保持 Tftpd64 运行。
 
-**重启后只有约 3 秒，准备选 `Boot installer via TFTP.`**
+**重启后只有约 3 秒，准备在 Chainloader 菜单中选择 `Exit`。**
 
 ```text
 reset
@@ -190,15 +189,21 @@ reset
 
 ### 启动 Installer
 
-立即用方向键选中 **`Boot installer via TFTP.`**，按 Enter。
+立即用方向键选中 **`Exit`**，按 Enter 进入 Chainloader 命令行。看到 `U-Boot>` 提示符后再继续。
 
-查看 Tftpd64 的传输记录，核对请求的文件名与本次下载的 Installer 一致。
+菜单里的 `Boot installer via TFTP.` 默认请求完整文件名。粘贴下面一整行，用短文件名启动 Installer。**不要执行 `saveenv`**。
+
+```text
+setenv installfile initramfs-installer.itb && run boot_installer
+```
+
+在 Tftpd64 中确认请求的是 `initramfs-installer.itb`，传输字节数与本次下载的安装包一致。**文件不符或传输失败时，不要确认安装。**
 
 <details>
 <summary>错过菜单或请求名不对？</summary>
 
 - 错过菜单：重启进入 Chainloader 菜单即可，无需重刷。
-- 默认请求 `immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb`。若请求旧名称，复制本次 Installer，改成请求名后重选菜单。不要使用之前下载的文件。
+- 仍请求长文件名或旧名称：在 Chainloader 命令行重新粘贴上面一整行。重启后也要重新执行。不要使用之前下载的文件。
 
 </details>
 
@@ -296,7 +301,7 @@ Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)
 <details>
 <summary>TFTP 失败或一直显示 T T T</summary>
 
-**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若错过原厂传输窗口，且尚未擦写，断电重启，再次中断原厂启动，重设两个临时 IP，立即执行 `tftpboot` 命令。
+**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若错过原厂传输窗口，且尚未擦写，断电重启，再次中断原厂启动，立即粘贴第 ① 步的整行命令。若串口粘贴被截断，可按分号分开输入，保留引号内的 `; bootm`。
 
 </details>
 

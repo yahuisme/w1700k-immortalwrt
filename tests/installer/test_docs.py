@@ -57,37 +57,44 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('不能在替换版 U-Boot 中执行', flash.split('```', 1)[0])
         self.assertIn('已有 `bootcmd_orig` 就保留原值', flash)
         blocks = re.findall(r'```text\n(.*?)\n```', flash, re.S)
-        self.assertEqual(len(blocks), 7)
-        self.assertEqual(blocks[0].splitlines(), ['setenv serverip 192.168.1.10', 'setenv ipaddr 192.168.1.1'])
-        self.assertEqual(blocks[1], 'tftpboot 0x89000000 chainload-uboot.itb')
-        self.assertIn('`immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`，保留 `chainload-uboot.itb`', preparation)
-        self.assertIn('Installer 保留完整原文件名', preparation)
+        self.assertEqual(blocks[0], 'setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; '
+                                    'tftpboot 0x89000000 chainload-uboot.itb')
+        self.assertEqual(blocks[1], 'printenv bootcmd bootcmd_orig')
+        self.assertIn('`immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`', preparation)
+        self.assertIn('```text\nchainload-uboot.itb\ninitramfs-installer.itb\n```', preparation)
         self.assertIn('请求的是 `chainload-uboot.itb`', flash)
         self.assertIn('此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址', flash)
-        self.assertEqual(blocks[2].splitlines(), [
-            r'setenv one flash read 0x600000 0x100000 \$loadaddr',
-            'setenv two "; bootm"', 'setenv bootcmd "$one$two"',
-            'printenv bootcmd',
-        ])
+        self.assertEqual(blocks[2], r'setenv one flash read 0x600000 0x100000 \$loadaddr ; '
+                                    'setenv two "; bootm" ; setenv bootcmd "$one$two" ; printenv bootcmd')
         self.assertEqual(blocks[3:], ['flash erase 0x600000 0x100000',
                                       'flash write 0x600000 0x100000 0x89000000', 'saveenv', 'reset'])
         # Never put a destructive command in the same copy block as its precondition.
         gaps = re.split(r'```text\n.*?\n```', flash, flags=re.S)
-        self.assertIn('逐行执行', gaps[2])
+        self.assertIn('下载失败时不要擦写', gaps[1])
+        self.assertIn('已有 `bootcmd_orig` 就保留原值', gaps[2])
+        self.assertIn('`setenv bootcmd_orig "$bootcmd"`', gaps[2])
         self.assertIn('任何一处不同都不要擦写', gaps[3])
         self.assertIn('bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm', gaps[3])
         self.assertIn('擦除成功后写入', gaps[4])
         self.assertIn('写入成功后才保存', gaps[5])
         self.assertIn('`saveenv` 成功后，移除 `C:\\tftp` 里的 `chainload-uboot.itb`，保留 Installer，保持 Tftpd64 运行', gaps[6])
-        self.assertIn('重启后只有约 3 秒，准备选 `Boot installer via TFTP.`', gaps[6])
-        self.assertIn('每步确认成功后再继续；如有报错，停在原厂 U-Boot，不要重启', flash.split(blocks[2], 1)[0])
-        self.assertIn('断电重启，再次中断原厂启动，重设两个临时 IP', text.split('**TFTP 失败**', 1)[1])
+        self.assertIn('重启后只有约 3 秒', gaps[6])
+        self.assertIn('选择 `Exit`', gaps[6])
+        self.assertNotIn('setenv installfile', flash)
+        self.assertIn('停在原厂 U-Boot，不要重启', gaps[3])
+        self.assertIn('断电重启，再次中断原厂启动，立即粘贴第 ① 步的整行命令', text.split('**TFTP 失败**', 1)[1])
         installer = text.split('### 启动 Installer', 1)[1].split('## 4.', 1)[0]
         self.assertIn('立即用方向键', installer)
         self.assertIn('重启进入 Chainloader 菜单即可，无需重刷', installer)
         self.assertIn('只放这次下载的两个文件', text)
-        filename = 'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb'
-        self.assertIn(f'`{filename}`', installer)
+        commands = re.findall(r'```text\n(.*?)\n```', installer, re.S)
+        self.assertEqual(commands[0], 'setenv installfile initramfs-installer.itb && run boot_installer')
+        before, after = installer.split(commands[0], 1)
+        self.assertIn('`Exit`', before)
+        self.assertIn('`U-Boot>`', before)
+        self.assertIn('不要执行 `saveenv`', before)
+        self.assertNotRegex(installer, r'(?m)^\s*saveenv\s*$')
+        self.assertLess(after.index('请求的是 `initramfs-installer.itb`'), after.index('`yes` 并按 Enter'))
         self.assertIn('不要使用之前下载的文件', installer)
         self.assertLess(installer.index('确认加载的是本次下载的 Installer'),
                         installer.index('`yes` 并按 Enter'))
