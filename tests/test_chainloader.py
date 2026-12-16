@@ -11,7 +11,7 @@ PROFILE = Path(__file__).resolve().parents[1] / 'user/default'
 PATCHES = Path('package/boot/uboot-airoha/patches')
 NATIVE = '999-airoha-add-gemtek-w1700k.patch'
 LOCAL = '999-w1700k-recovery.patch'
-PREFIX = 'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-'
+RECOVERY = 'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-recovery.itb'
 PROD = '0x81800000'
 RAM = '0x89000000'
 
@@ -176,13 +176,14 @@ class ChainloaderSource(unittest.TestCase):
             self.assertNotRegex(' '.join(trace), 'bootm|tftpboot')
 
     def test_explicit_recovery_installer_and_stale_ram(self):
-        for entry, kind in [('bootmenu_1', 'recovery'), ('bootmenu_2', None), ('bootmenu_3', 'installer')]:
+        for entry, filename in [('bootmenu_1', RECOVERY), ('bootmenu_2', None),
+                                ('bootmenu_3', 'initramfs-installer.itb')]:
             with self.subTest(entry=entry):
                 trace = self.execute(entry)
                 self.assertEqual(trace[-2:], [f'iminfo {RAM}', f'bootm {RAM}#config-1'])
                 self.assertEqual([x for x in trace if x.startswith('tftpboot')],
-                                 [f'tftpboot {RAM} {PREFIX}{kind}.itb'] if kind else [])
-                if not kind:
+                                 [f'tftpboot {RAM} {filename}'] if filename else [])
+                if not filename:
                     self.assertIn('ubi part ubi', trace)
                     self.assertIn(f'ubi read {RAM} recovery', trace)
                 for bad in ('empty', 'short', 'fail', 'bad-hash'):

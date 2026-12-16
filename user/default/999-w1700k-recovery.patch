@@ -48,7 +48,8 @@ check inline initramfs totalsize before trusting the image in RAM.
 --- a/defenvs/an7581_w1700k_env
 +++ b/defenvs/an7581_w1700k_env
 @@ -6,22 +6,24 @@
- installfile=immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb
+-installfile=immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb
++installfile=initramfs-installer.itb
  bootled_pwr=status:red
  bootled_rec=status:blue
 -boot_ubi=ubi part ubi && run boot_production ; run boot_recovery

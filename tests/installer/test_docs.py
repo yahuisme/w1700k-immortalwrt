@@ -85,17 +85,10 @@ class InstallerDocsTest(unittest.TestCase):
         ])
         self.assertIn('尚未擦写', text.split('**TFTP 失败**', 1)[1])
         installer = installer.split('## 4.', 1)[0]
-        before, commands, after = re.split(r'```text\n(.*?)\n```', installer, flags=re.S)
-        self.assertLess(before.index('不要中断原厂倒计时'), before.index('`Exit`'))
+        before, after = installer.split('`Boot installer via TFTP.`', 1)
+        self.assertIn('不要中断原厂倒计时', before)
         self.assertIn('约 3 秒', before)
-        self.assertIn('`U-Boot>`', before)
-        self.assertIn('不要执行 `saveenv`', before)
-        self.assertEqual(commands.splitlines(), [
-            'if setenv installfile initramfs-installer.itb; then',
-            '    run boot_installer',
-            'fi',
-        ])
-        self.assertNotRegex(installer, r'(?m)^\s*saveenv\s*$')
+        self.assertNotRegex(installer, r'```|`Exit`|U-Boot>|setenv|boot_installer|saveenv')
         checks = after.split('`yes` 并按 Enter', 1)[0]
         for value in ('`initramfs-installer.itb`', '字节数', '不要确认安装', '清空整个 UBI'):
             self.assertIn(value, checks)

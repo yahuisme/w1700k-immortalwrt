@@ -146,15 +146,9 @@ tftpboot 0x89000000 chainload-uboot.itb
 
 ### 启动 Installer
 
-这次**不要中断原厂倒计时**。Chainloader 菜单出现后约 3 秒内，用方向键选 **`Exit`** 并按回车。看到 `U-Boot>` 后整段粘贴，**不要执行 `saveenv`**：
+这次**不要中断原厂倒计时**。Chainloader 菜单出现后约 3 秒内，用方向键选 **`Boot installer via TFTP.`** 并按回车。
 
-```text
-if setenv installfile initramfs-installer.itb; then
-    run boot_installer
-fi
-```
-
-在 Tftpd64 中核对请求名 `initramfs-installer.itb` 和本次下载的安装包字节数。不符或传输失败，不要确认安装。
+在 Tftpd64 中确认请求的是 `initramfs-installer.itb`，传输字节数与本次下载的安装包一致。不符或传输失败，不要确认安装。[旧版请求完整文件名？](#遇到问题)
 
 ### 确认安装
 
@@ -233,7 +227,14 @@ fi
 
 **TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若尚未擦写且未保存环境，可断电重启，再次中断原厂启动，重新输入第一段命令。串口丢字或漏行时改为逐行输入。
 
-**错过菜单或请求长文件名**：菜单的 `Boot installer via TFTP.` 默认请求完整文件名。重启后选 `Exit`，重新输入[启动 Installer](#启动-installer) 的命令，无需重刷 Chainloader。
+**错过菜单**：重启后再选安装项，无需重刷 Chainloader。
+
+</details>
+
+<details>
+<summary>旧版 Chainloader 请求完整文件名</summary>
+
+若请求名与本次下载的 Installer 原文件名完全一致，把 `C:\tftp` 中的 `initramfs-installer.itb` 改回该原名，再选 `Boot installer via TFTP.`。确认文件名和传输字节数都与本次下载一致后再安装，不要混用旧文件。
 
 </details>
 
