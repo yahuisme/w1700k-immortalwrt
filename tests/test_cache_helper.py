@@ -449,6 +449,7 @@ class HelperTests(unittest.TestCase):
 
     def test_invalid_inventory_fails_closed(self):
         for entries in ([entry(1, 'legacy', -1)], [entry(1, 'legacy', '100')],
+                        [entry(1, '')], [entry(1, 'legacy', ref='')],
                         [entry(1, 'legacy'), entry(1, 'duplicate')]):
             self.reset(entries)
             self.assertFalse(self.admit(1))

@@ -13,49 +13,50 @@ import sys
 DEVICE = 'gemtek_w1700k-ubi'
 
 
-def _require_selection(lines, name, value, label, prefix='CONFIG_'):
-    symbol = prefix + name
-    selections = [line for line in lines if line.startswith(symbol + '=')
-                  or line == '# ' + symbol + ' is not set']
-    if selections != [symbol + '=' + value]:
-        raise ValueError(f'missing/duplicate required {label}: {name}')
-
-
-def _require_enabled(lines, names, label, prefix='CONFIG_'):
-    for name in names:
-        _require_selection(lines, name, 'y', label, prefix)
-
-
-def _require_packages(lines, packages, label):
-    _require_enabled(lines, packages, label, prefix='CONFIG_PACKAGE_')
-
-
-def _native_profile(lines, targets, distro):
+def _native_profile(lines, targets, distro, *, installer=False):
     if distro != 'immortalwrt':
         raise ValueError('unsupported distribution: ' + distro)
     image_name = f'{distro}-airoha-an7581-{DEVICE}-squashfs-sysupgrade.itb'
-    _require_enabled(lines, ('TARGET_airoha', 'TARGET_airoha_an7581',
-                             f'TARGET_airoha_an7581_DEVICE_{DEVICE}'), 'final target')
-    _require_selection(lines, 'TARGET_BOARD', '"airoha"', 'final target')
-    _require_selection(lines, 'TARGET_SUBTARGET', '"an7581"', 'final target')
+    # Index once, retaining duplicates and conflicting unset rows.
+    selections = {}
+    for line in lines:
+        if line.startswith('CONFIG_') and '=' in line:
+            symbol, _, value = line.partition('=')
+        elif line.startswith('# CONFIG_') and line.endswith(' is not set'):
+            symbol, value = line[2:].removesuffix(' is not set'), None
+        else:
+            continue
+        selections.setdefault(symbol, []).append(value)
+
+    def require(name, label, value='y', prefix='CONFIG_'):
+        if selections.get(prefix + name) != [value]:
+            raise ValueError(f'missing/duplicate required {label}: {name}')
+
+    if installer:
+        for name in ('TARGET_ROOTFS_INITRAMFS', 'PACKAGE_u-boot-an7581_gemtek_w1700k',
+                     'PACKAGE_ubi-utils', 'PACKAGE_fitblk'):
+            require(name, 'native installer dependency')
+    for name in ('TARGET_airoha', 'TARGET_airoha_an7581', f'TARGET_airoha_an7581_DEVICE_{DEVICE}'):
+        require(name, 'final target')
+    require('TARGET_BOARD', 'final target', '"airoha"')
+    require('TARGET_SUBTARGET', 'final target', '"an7581"')
     apps = ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'wol', 'ttyd')
-    _require_packages(lines, (package for app in apps
-                              for package in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn')), 'application')
-    manifest_dependencies = ('kmod-crypto-hw-eip93', 'kmod-crypto-cbc', 'kmod-br-netfilter')
+    applications = tuple(pkg for app in apps for pkg in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn'))
     dependencies = ('curl', 'etherwake', 'ttyd', 'kmod-nft-tproxy', 'kmod-tun',
-                    'kmod-inet-diag', 'kmod-netlink-diag', 'apk-openssl', 'wpad-openssl', *manifest_dependencies)
-    _require_packages(lines, dependencies, 'dependency')
-    tls_prefix = 'CONFIG_LIBCURL_OPENSSL'
-    tls_selections = [line for line in lines if line.startswith(tls_prefix + '=')
-                      or line == '# ' + tls_prefix + ' is not set'
-                      or re.fullmatch(r'CONFIG_LIBCURL_(?:MBEDTLS|WOLFSSL|OPENSSL|GNUTLS|NOSSL)=[ym]', line)]
-    if tls_selections != [tls_prefix + '=y']:
+                    'kmod-inet-diag', 'kmod-netlink-diag', 'apk-openssl', 'wpad-openssl',
+                    'kmod-crypto-hw-eip93', 'kmod-crypto-cbc', 'kmod-br-netfilter')
+    for label, names in (('application', applications), ('dependency', dependencies)):
+        for name in names:
+            require(name, label, prefix='CONFIG_PACKAGE_')
+    if selections.get('CONFIG_LIBCURL_OPENSSL') != ['y'] or any(
+            value in ('y', 'm') for backend in ('MBEDTLS', 'WOLFSSL', 'GNUTLS', 'NOSSL')
+            for value in selections.get('CONFIG_LIBCURL_' + backend, ())):
         raise ValueError('unexpected libcurl TLS backend: expected OPENSSL')
     for package in ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn'):
-        if any('CONFIG_PACKAGE_' + package + '=' + state in lines for state in ('y', 'm')):
+        if any(value in ('y', 'm') for value in selections.get('CONFIG_PACKAGE_' + package, ())):
             raise ValueError('Forbidden package: ' + package)
     for symbol in ('CONFIG_KERNEL_DEVMEM', 'CONFIG_BUSYBOX_CONFIG_DEVMEM', 'CONFIG_BUSYBOX_DEFAULT_DEVMEM'):
-        if symbol + '=y' in lines:
+        if 'y' in selections.get(symbol, ()):
             raise ValueError('Forbidden option: ' + symbol)
     devices = [line for line in lines if re.match(r'CONFIG_TARGET_.*_DEVICE_.*=[ym]$', line)]
     if devices != [f'CONFIG_TARGET_airoha_an7581_DEVICE_{DEVICE}=y']:
@@ -64,13 +65,18 @@ def _native_profile(lines, targets, distro):
     image = targets / 'airoha/an7581' / image_name
     profiles = targets / 'airoha/an7581/profiles.json'
     manifest = image.with_name(image_name.removesuffix('-squashfs-sysupgrade.itb') + '.manifest')
+    required = dependencies + applications
     if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size == 0:
-        raise ValueError('missing regular device manifest: ' + ' / '.join(manifest_dependencies))
-    packages = [line.split(' - ', 1)[0] for line in manifest.read_text().splitlines()
-                if ' - ' in line]
-    for package in manifest_dependencies:
-        if packages.count(package) != 1:
-            raise ValueError('missing/duplicate required manifest dependency: ' + package)
+        raise ValueError('missing regular device manifest: ' + ' / '.join(required))
+    packages = set()
+    for line in manifest.read_text().splitlines():
+        package, _, version = line.partition(' - ')
+        if not package or not re.fullmatch(r'\S+', version) or package in packages:
+            raise ValueError('invalid/duplicate manifest entry: ' + package)
+        packages.add(package)
+    for package in required:
+        if package not in packages:
+            raise ValueError('missing required manifest package: ' + package)
     if images != [image] or not image.is_file() or image.is_symlink() or image.stat().st_size == 0:
         raise ValueError('expected exactly one nonempty W1700K sysupgrade image')
     if sorted(targets.rglob('profiles.json')) != [profiles] or not profiles.is_file():
@@ -123,9 +129,7 @@ def finalize(config, targets, distro):
     except ImportError:
         from firmware_images import collect
     lines = config.read_text().splitlines()
-    _require_enabled(lines, ('TARGET_ROOTFS_INITRAMFS', 'PACKAGE_u-boot-an7581_gemtek_w1700k',
-                             'PACKAGE_ubi-utils', 'PACKAGE_fitblk'), 'native installer dependency')
-    image, profile, native_upgrade, native_commit = _native_profile(lines, targets, distro)
+    image, profile, native_upgrade, native_commit = _native_profile(lines, targets, distro, installer=True)
     prefix = f'{distro}-airoha-an7581-{DEVICE}-'
     names = [prefix + suffix + '.itb' for suffix in (
         'squashfs-sysupgrade', 'initramfs-installer', 'chainload-uboot')]

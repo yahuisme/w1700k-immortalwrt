@@ -47,8 +47,8 @@ class ReleaseTests(unittest.TestCase):
         output.mkdir(parents=True)
         (base / '.config').write_text(CONFIG)
         manifest = output / (IMAGE.removesuffix('-squashfs-sysupgrade.itb') + '.manifest')
-        manifest.write_text('kmod-crypto-hw-eip93 - 6.18.60-r1\nkmod-crypto-cbc - 6.18.60-r1\n'
-                            'kmod-br-netfilter - 6.18.60-r1\n')
+        manifest.write_text(''.join(line.removeprefix('CONFIG_PACKAGE_').removesuffix('=y') + ' - 1-r1\n'
+                                    for line in CONFIG.splitlines() if line.startswith('CONFIG_PACKAGE_')))
         (output / IMAGE).write_bytes(b'fixture-not-firmware')
         source, chain = installer_fixture(base, output, IMAGE)
         data = {'target': 'airoha/an7581', 'version_number': 'SNAPSHOT',
@@ -179,6 +179,23 @@ class ReleaseTests(unittest.TestCase):
                     if state != 'y':
                         self.assertIn(f'required {label}: {package}', result.stderr)
                         self.assertFalse((base / 'firmware').exists())
+
+    def test_device_manifest_must_confirm_required_packages(self):
+        from scripts.validate_firmware import validate, finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            output, _ = self.fixture(base)
+            manifest, = output.glob('*.manifest')
+            original = manifest.read_text()
+            for package in ('curl', 'kmod-tun', 'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'kmod-br-netfilter'):
+                row = package + ' - 1-r1\n'
+                self.assertIn(row, original)
+                for replacement in ('', row * 2, package + ' - \n'):
+                    manifest.write_text(original.replace(row, replacement))
+                    for gate in (validate, finalize):
+                        with self.subTest(package=package, row=replacement, gate=gate), \
+                                self.assertRaisesRegex(ValueError, package):
+                            gate(base / '.config', base / 'openwrt_bin/targets', MATRIX['system'])
 
     def test_required_user_packages_cannot_be_omitted(self):
         packages = ['etherwake', 'ttyd']
