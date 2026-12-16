@@ -53,9 +53,12 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('](installer/README.md#硬件要求)', preparation)
         self.assertNotRegex(preparation, r'\b(?:128|256) KiB\b|NAND 芯片的数据手册')
         self.assertNotRegex(text, r'跳过|只执行|只需第二个|mtd list')
-        self.assertIn('`immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`', preparation)
-        self.assertIn('```text\nchainload-uboot.itb\ninitramfs-installer.itb\n```', preparation)
-        self.assertIn('只放这次下载的两个文件', preparation)
+        downloads, originals = preparation.split('<details>', 1)
+        self.assertIn(r'`C:\tftp`，只放这两个文件', downloads)
+        self.assertIn('同一次发布', downloads)
+        for name in ('chainload-uboot.itb', 'initramfs-installer.itb'):
+            self.assertIn(f'`…-{name}` | `{name}`', downloads)
+            self.assertIn(f'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-{name}', originals)
         flash, installer = text.split('### 写入 Chainloader', 1)[1].split('### 启动 Installer', 1)
         intro, download, transfer, prepare, checks = re.split(r'```text\n(.*?)\n```', flash, flags=re.S)
         self.assertIn('不能在替换版 U-Boot 中执行', intro)
@@ -68,6 +71,7 @@ class InstallerDocsTest(unittest.TestCase):
         ])
         for value in ('`chainload-uboot.itb`', '`0x89000000`', '`0x100000`', '字节数', '下载失败时不要擦写'):
             self.assertIn(value, transfer)
+        self.assertIn('可尝试整段粘贴下面五行', transfer)
         self.assertEqual(prepare.splitlines(), [
             r'setenv one flash read 0x600000 0x100000 \$loadaddr',
             'setenv two "; bootm"',
@@ -77,6 +81,7 @@ class InstallerDocsTest(unittest.TestCase):
         ])
         self.assertNotRegex(flash, r'备份|bootcmd_orig|保存到电脑|&&|if flash')
         before_write, write = checks.split('\n1. ', 1)
+        self.assertIn('改为逐行输入', before_write)
         for value in ('`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`',
                       '`Total of 1 byte(s) were the same`', '不要擦写', '逐条执行', '不要整段粘贴',
                       '`initramfs-installer.itb`', '不要断电', '不要重启'):

@@ -24,12 +24,14 @@
 
 ### 下载引导和安装包
 
-在[固件发布页](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)选择**同一次发布**的两个文件。新建 `C:\tftp`，只放这次下载的两个文件。
+从[固件发布页](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)下载**同一次发布**的引导和安装包。新建 `C:\tftp`，只放这两个文件，按下表重命名：
 
-| 下载文件名结尾 | 用途 |
-| --- | --- |
-| `chainload-uboot.itb` | 引导（Chainloader），由原厂 U-Boot 写入，重启后提供启动菜单 |
-| `initramfs-installer.itb` | 安装包（Installer），由 Chainloader 通过 TFTP 加载，内含完整系统和救援系统 |
+| 文件 | 下载时认准结尾 | 重命名为 |
+| --- | --- | --- |
+| 引导 | `…-chainload-uboot.itb` | `chainload-uboot.itb` |
+| 安装包（含完整系统和救援系统） | `…-initramfs-installer.itb` | `initramfs-installer.itb` |
+
+Windows 请先显示文件扩展名，避免改成 `.itb.itb`。
 
 <details>
 <summary>核对完整文件名</summary>
@@ -42,15 +44,6 @@ immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb
 网页升级和按键救援另用 `immortalwrt-airoha-an7581-gemtek_w1700k-ubi-squashfs-sysupgrade.itb`，不要放进 TFTP 目录。
 
 </details>
-
-### 缩短两个文件名
-
-为缩短串口命令，在电脑的 `C:\tftp` 目录中，删掉两个文件名共同的前缀 `immortalwrt-airoha-an7581-gemtek_w1700k-ubi-`。改好后，目录中应只有这两个文件：
-
-```text
-chainload-uboot.itb
-initramfs-installer.itb
-```
 
 ## 2. 连接与设置
 
@@ -125,9 +118,14 @@ setenv ipaddr 192.168.1.1
 tftpboot 0x89000000 chainload-uboot.itb
 ```
 
-确认 Tftpd64 收到 `chainload-uboot.itb` 请求，串口显示加载地址为 `0x89000000`，`Bytes transferred` 的字节数与本地文件大小一致且不超过 `0x100000`（1 MiB）。**丢字、漏行、核对不符或下载失败时不要擦写。** [排查 TFTP](#遇到问题)
+下载完成后核对：
 
-**② 设置启动命令，检查比对功能。** 等串口回到原厂提示符，再逐行输入。保留反斜杠和英文双引号。
+- Tftpd64 收到的请求是 `chainload-uboot.itb`，串口显示加载地址为 `0x89000000`。
+- `Bytes transferred` 的字节数与本地文件大小一致，且不超过 `0x100000`（1 MiB）。
+
+**丢字、漏行、核对不符或下载失败时不要擦写。** [排查 TFTP](#遇到问题)
+
+**② 设置启动命令，检查比对功能。** 回到原厂提示符后，可尝试整段粘贴下面五行。保留反斜杠和英文双引号。若最后一行完整但尚未执行，按回车。
 
 ```text
 setenv one flash read 0x600000 0x100000 \$loadaddr
@@ -137,15 +135,16 @@ printenv bootcmd
 cmp.b 0x89000000 0x89000000 1
 ```
 
-核对两项输出，**丢字、漏行、报错或不符时不要擦写**：
+若丢字或漏行，等回到原厂提示符后改为逐行输入这五行。核对以下两项，**报错或输出不符时不要擦写**：
 
 - `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`，其中 `$loadaddr` 必须原样显示。
-- `cmp.b` 显示 `Total of 1 byte(s) were the same`。这里只用同一地址试一次命令，不代表固件已校验。
+- `cmp.b` 显示 `Total of 1 byte(s) were the same`。这只确认命令可用，不是固件校验。
 
 **③ 写入并读回核对。** 保持 Tftpd64 运行，确认 `initramfs-installer.itb` 仍在目录中。
 
 > [!WARNING]
-> **逐条执行，不要整段粘贴。** 每次只复制一条命令，核对串口回显的地址和长度后再按回车。等上一条成功并返回提示符才继续。擦写期间不要断电；报错、丢字或无法确认成功时，立即停止，保留串口日志，不要重启或重复执行。
+> **逐条执行，不要整段粘贴。** 每次只复制一条命令，核对回显的地址和长度后再按回车。确认成功并返回提示符后才继续。
+> 擦写期间不要断电。报错、丢字或无法确认成功时，立即停止并保留串口日志，不要重启或重复执行。
 
 1. 擦除：`flash erase 0x600000 0x100000`
 2. 写入：`flash write 0x600000 0x100000 0x89000000`
