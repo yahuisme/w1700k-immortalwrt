@@ -57,31 +57,39 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('```text\nchainload-uboot.itb\ninitramfs-installer.itb\n```', preparation)
         self.assertIn('只放这次下载的两个文件', preparation)
         flash, installer = text.split('### 写入 Chainloader', 1)[1].split('### 启动 Installer', 1)
-        intro, prepare, write = re.split(r'```text\n(.*?)\n```', flash, flags=re.S)
+        intro, prepare, checks, write, end = re.split(r'```text\n(.*?)\n```', flash, flags=re.S)
+        self.assertFalse(end.strip())
         self.assertIn('不能在替换版 U-Boot 中执行', intro)
         self.assertIn('`ECNT>`', intro)
-        # Show the old bootcmd before changing it; leave no commands queued behind TFTP.
+        # Probe the stock shell without writing; leave no commands queued behind TFTP.
         self.assertEqual(prepare.splitlines(), [
             'setenv serverip 192.168.1.10',
             'setenv ipaddr 192.168.1.1',
-            'printenv bootcmd',
             r'setenv one flash read 0x600000 0x100000 \$loadaddr',
             'setenv two "; bootm"',
             'setenv bootcmd "$one$two"',
-            'printenv bootcmd',
+            'if false && echo STOP; then',
+            '    echo STOP',
+            'else',
+            '    echo READY && printenv bootcmd',
+            'fi',
             'tftpboot 0x89000000 chainload-uboot.itb',
         ])
-        self.assertNotIn('setenv bootcmd_orig', flash)
-        checks, steps = write.split('`flash erase', 1)
-        for value in ('保存到电脑', '保留已有的 `bootcmd_orig`', '未备份就停止', '下载失败时不要擦写',
+        self.assertNotRegex(flash, r'备份|bootcmd_orig|保存到电脑|逐条执行')
+        for value in ('`READY`', '`STOP`', '下载失败时不要擦写',
                       '`chainload-uboot.itb`', '`0x89000000`', '`0x100000`', '字节数',
                       '`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`',
-                      '上一条成功再继续', '不要重启'):
+                      '一次粘贴', '`initramfs-installer.itb`', '不要断电', '不要重启'):
             self.assertIn(value, checks)
         self.assertNotIn('setenv installfile', flash)
-        self.assertEqual(re.findall(r'`([^`]+)`', '`flash erase' + steps), [
-            'flash erase 0x600000 0x100000', 'flash write 0x600000 0x100000 0x89000000',
-            'saveenv', 'reset',
+        self.assertEqual(write.splitlines(), [
+            'if flash erase 0x600000 0x100000; then',
+            '    if flash write 0x600000 0x100000 0x89000000; then',
+            '        if flash read 0x600000 0x100000 0x81800000; then',
+            '            cmp.b 0x89000000 0x81800000 0x100000 && saveenv && reset',
+            '        fi',
+            '    fi',
+            'fi',
         ])
         self.assertIn('尚未擦写', text.split('**TFTP 失败**', 1)[1])
         installer = installer.split('## 4.', 1)[0]

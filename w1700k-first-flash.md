@@ -13,7 +13,7 @@
 ## 1. 准备
 
 > [!WARNING]
-> 首次刷机和完整重装会清除原有系统与配置。先把本机原厂数据和配置备份到电脑。
+> 首次刷机和完整重装会清除原有系统与配置。
 > 确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
 
 ### 设备与工具
@@ -122,27 +122,35 @@ DNS：      留空
 ```text
 setenv serverip 192.168.1.10
 setenv ipaddr 192.168.1.1
-printenv bootcmd
 setenv one flash read 0x600000 0x100000 \$loadaddr
 setenv two "; bootm"
 setenv bootcmd "$one$two"
-printenv bootcmd
+if false && echo STOP; then
+    echo STOP
+else
+    echo READY && printenv bootcmd
+fi
 tftpboot 0x89000000 chainload-uboot.itb
 ```
 
-将第一次输出的 `bootcmd` 保存到电脑，保留已有的 `bootcmd_orig`。原值不明或未备份就停止。
+**下载完成后，核对串口输出：**
 
-**写入前核对两项。** 丢字、漏行、报错、核对不符或下载失败时不要擦写。[排查 TFTP](#遇到问题)
+- 串口单独显示 `READY`，下一行是 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`。
+- `chainload-uboot.itb` 已传到 `0x89000000`，字节数与本地文件一致且不超过 `0x100000`（1 MiB）。
 
-- 第二次输出：`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
-- Tftpd64 显示请求 `chainload-uboot.itb`，串口显示加载地址 `0x89000000`，传输字节数与本地文件一致且不超过 `0x100000`（1 MiB）。
+**单独输出 `STOP`、丢字、漏行、报错、核对不符或下载失败时不要擦写。** [排查 TFTP](#遇到问题)
 
-**逐条执行，上一条成功再继续。** 不要断电；报错就停在原厂 U-Boot，不要重启，保留串口日志。
+保持 Tftpd64 运行，确认 `initramfs-installer.itb` 仍在目录中。**一次粘贴下面整段**，写入并读回比对成功后自动保存、重启。不要断电；报错或停在提示符时，不要重启或重复粘贴。
 
-1. `flash erase 0x600000 0x100000`
-2. `flash write 0x600000 0x100000 0x89000000`
-3. `saveenv`
-4. 保持 Tftpd64 运行，确认安装包仍在目录中，再执行 `reset`。
+```text
+if flash erase 0x600000 0x100000; then
+    if flash write 0x600000 0x100000 0x89000000; then
+        if flash read 0x600000 0x100000 0x81800000; then
+            cmp.b 0x89000000 0x81800000 0x100000 && saveenv && reset
+        fi
+    fi
+fi
+```
 
 ### 启动 Installer
 
