@@ -119,15 +119,17 @@ DNS：      留空
 > [!WARNING]
 > 以下命令只在原厂 U-Boot 中执行，不能在替换版 U-Boot 中执行。如果已经看到 Chainloader 菜单，或无法确认当前环境，请停止。
 
-**先复制下面一整行，再给路由器通电。** 串口第一次出现 `Hit any key to stop autoboot` 时按 Enter 或空格。确认进入原厂 U-Boot 后立即粘贴执行，一次设置两个临时 IP 并下载 Chainloader 到内存。
+**先复制下面三行，再给路由器通电。** 第一次看到 `Hit any key to stop autoboot` 时按 Enter 或空格。确认进入原厂 U-Boot（常见提示符为 `ECNT>`）后，立即粘贴：
 
 ```text
-setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; tftpboot 0x89000000 chainload-uboot.itb
+setenv serverip 192.168.1.10
+setenv ipaddr 192.168.1.1
+tftpboot 0x89000000 chainload-uboot.itb
 ```
 
-此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址。
+粘贴后若最后一行还没执行，按一次 Enter。此时不要执行 `saveenv`，后面保存时可能会一并保存这两个地址。
 
-确认整行命令没有被截断、没有报错，传输完成后核对以下三项：
+确认各行命令完整、没有报错，传输完成后核对以下三项：
 
 - Tftpd64 显示路由器请求的是 `chainload-uboot.itb`。
 - 串口显示加载地址为 `0x89000000`。
@@ -135,66 +137,44 @@ setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; tftpboot 0x89000000 c
 
 **任一项不符或下载失败时不要擦写。** [排查 TFTP](#遇到问题)
 
-#### ② 备份并核对启动命令
+#### ② 设置启动命令并写入 Chainloader
 
-查看启动命令，把输出保存到电脑：
+执行 `printenv bootcmd bootcmd_orig`，把输出保存到电脑。
 
-```text
-printenv bootcmd bootcmd_orig
-```
+- 已有 `bootcmd_orig`：保留原值。
+- 没有 `bootcmd_orig`：仅在确认 `bootcmd` 是原厂值时执行 `setenv bootcmd_orig "$bootcmd"`。不确定就停止。
 
-- 已有 `bootcmd_orig` 就保留原值。
-- 没有备份且确认 `bootcmd` 是原厂值，才执行 `setenv bootcmd_orig "$bootcmd"`。不确定就停止。
-
-备份确认无误后，粘贴下面一整行，设置并显示新的启动命令：
+备份无误后，整段粘贴：
 
 ```text
-setenv one flash read 0x600000 0x100000 \$loadaddr ; setenv two "; bootm" ; setenv bootcmd "$one$two" ; printenv bootcmd
+setenv one flash read 0x600000 0x100000 \$loadaddr
+setenv two "; bootm"
+setenv bootcmd "$one$two"
+printenv bootcmd
 ```
 
-核对输出，`$loadaddr` 必须原样保留。**有报错、没有输出或任何一处不同都不要擦写。**
+**只有输出与下行完全一致（含 `$loadaddr`）且没有报错，才能擦写：**
 
 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
 
-#### ③ 擦除、写入并保存
-
 > [!WARNING]
-> 全程不要断电。以下每条命令都要等上一条成功后再执行。若报错，停在原厂 U-Boot，不要重启，保留串口日志。
+> 不要断电。以下命令逐条执行，上一条成功再继续。若报错，停在原厂 U-Boot，不要重启，保留串口日志。
 
-核对启动命令一致后擦除：
-
-```text
-flash erase 0x600000 0x100000
-```
-
-擦除成功后写入：
-
-```text
-flash write 0x600000 0x100000 0x89000000
-```
-
-写入成功后才保存启动命令，避免设备重启时尝试加载尚未写好的引导：
-
-```text
-saveenv
-```
-
-`saveenv` 成功后，移除 `C:\tftp` 里的 `chainload-uboot.itb`，保留 Installer，保持 Tftpd64 运行。
-
-**重启后只有约 3 秒，准备在 Chainloader 菜单中选择 `Exit`。**
-
-```text
-reset
-```
+1. 擦除：`flash erase 0x600000 0x100000`
+2. 写入：`flash write 0x600000 0x100000 0x89000000`
+3. 保存：`saveenv`
+4. 重启：确认 `saveenv` 成功、Tftpd64 仍在运行且 `C:\tftp` 中有 `initramfs-installer.itb`，再执行 `reset`。
 
 ### 启动 Installer
 
-立即用方向键选中 **`Exit`**，按 Enter 进入 Chainloader 命令行。看到 `U-Boot>` 提示符后再继续。
+这次**不要中断原厂倒计时**。Chainloader 菜单的倒计时约 3 秒，菜单出现后立即用方向键选中 **`Exit`**，按 Enter。看到 `U-Boot>` 后再继续。
 
-菜单里的 `Boot installer via TFTP.` 默认请求完整文件名。粘贴下面一整行，用短文件名启动 Installer。**不要执行 `saveenv`**。
+菜单里的 `Boot installer via TFTP.` 默认请求完整文件名。整段粘贴以下命令，用短文件名启动 Installer。**不要执行 `saveenv`**。
 
 ```text
-setenv installfile initramfs-installer.itb && run boot_installer
+if setenv installfile initramfs-installer.itb; then
+    run boot_installer
+fi
 ```
 
 在 Tftpd64 中确认请求的是 `initramfs-installer.itb`，传输字节数与本次下载的安装包一致。**文件不符或传输失败时，不要确认安装。**
@@ -203,7 +183,7 @@ setenv installfile initramfs-installer.itb && run boot_installer
 <summary>错过菜单或请求名不对？</summary>
 
 - 错过菜单：重启进入 Chainloader 菜单即可，无需重刷。
-- 仍请求长文件名或旧名称：在 Chainloader 命令行重新粘贴上面一整行。重启后也要重新执行。不要使用之前下载的文件。
+- 仍请求长文件名或旧名称：回到 Chainloader 命令行，重新粘贴上面整段命令。重启后也要重新执行。不要使用之前下载的文件。
 
 </details>
 
@@ -301,7 +281,7 @@ Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)
 <details>
 <summary>TFTP 失败或一直显示 T T T</summary>
 
-**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若错过原厂传输窗口，且尚未擦写，断电重启，再次中断原厂启动，立即粘贴第 ① 步的整行命令。若串口粘贴被截断，可按分号分开输入，保留引号内的 `; bootm`。
+**TFTP 失败**：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。若错过原厂传输窗口，且尚未擦写，断电重启，再次中断原厂启动，立即粘贴第 ① 步的整段命令。若串口粘贴时丢字或漏行，改为逐行输入。
 
 </details>
 
