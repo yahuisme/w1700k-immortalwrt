@@ -14,8 +14,8 @@ class InstallerDocsTest(unittest.TestCase):
         installer_readme = (ROOT / 'installer/README.md').read_text()
         self.assertTrue((ROOT / GUIDE).is_file(), GUIDE)
         text = (ROOT / GUIDE).read_text()
-        self.assertIn(f']({GUIDE})', readme)
-        self.assertIn(f'](../{GUIDE})', installer_readme)
+        self.assertIn(f'[首次刷机和重装]({GUIDE})', readme)
+        self.assertIn(f'[首次刷机和重装](../{GUIDE})', installer_readme)
         routing, reinstall = installer_readme.split('\n\n')[1:3]
         self.assertIn(f'](../{GUIDE}#升级与迁移)', routing)
         self.assertIn('## 升级与迁移\n', text)
@@ -44,8 +44,12 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertNotIn('/releases/latest', text)
         self.assertNotIn('w1700k-ubi2-installer', text)
         self.assertNotRegex(text, r'(?:0\. Exit|\d+\. Boot installer via TFTP)')
-        self.assertIn('# W1700K ImmortalWrt 首次刷机 / 完整重装（含救砖）\n', text)
+        self.assertTrue(text.startswith('# W1700K ImmortalWrt 首次刷机和重装\n'))
         self.assertIn('在原厂 U-Boot 中刷入 Chainloader，再启动 Installer 安装系统', text)
+        routing = text.split('## 1. 准备', 1)[0]
+        self.assertIn('首次拆机接 TTL，后续升级和按键救援无需再次拆机', routing)
+        self.assertIn('重建整个 UBI 分区，仍需接 TTL', routing)
+        self.assertIn('保持 TTL 连接，直到安装完成并自动重启', text)
         self.assertIn('无法进入原厂 U-Boot 时，本教程不适用', text)
         self.assertIn('会清除原有系统与配置', text)
         self.assertIn('UBI2 兼容版本为 2.0', text)
@@ -94,7 +98,10 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('`Total of 1048576 byte(s) were the same`', rest[-3])
         self.assertIn('不要保存、不要重启', rest[-3])
         self.assertIn('确认保存成功', rest[-2])
-        self.assertIn('尚未擦写', text.split('**TFTP 失败**', 1)[1])
+        timeout = text.split('## 遇到问题', 1)[1].split('</details>', 1)[0]
+        for value in ('T T T', 'TFTP 超时', '错过窗口', '尚未擦写且未执行 `saveenv`',
+                      '重新设置两个临时 IP', '保持通电'):
+            self.assertIn(value, timeout)
         self.assertIn('离线', preparation)
         self.assertIn('tftpboot89000000', text)
         self.assertIn('Resource busy', text)

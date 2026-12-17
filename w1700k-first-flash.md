@@ -1,17 +1,25 @@
-# W1700K ImmortalWrt 首次刷机 / 完整重装（含救砖）
+# W1700K ImmortalWrt 首次刷机和重装
+
+> [!TIP]
+> **首次拆机接 TTL，后续升级和按键救援无需再次拆机。**
+>
+> 本项目的 U-Boot 引导（Chainloader）支持按 Reset 启动网页救援系统。按本教程装好两者后，平时在后台升级；即使系统无法启动，只要引导和救援系统正常，也能用网线连接电脑，在浏览器里重刷系统。
 
 ## 先选刷机方式
 
 | 当前情况 | 操作 | 下载 |
 | --- | --- | --- |
 | 首次刷机、旧分区布局或布局不明、加装 Reset 救援 | [拆机接 TTL，按第 1～4 步安装](#1-准备) | 引导和安装包 |
-| 已安装修正版引导，兼容 UBI2 2.0，能进后台 | [升级与迁移](#升级与迁移) | 升级包 |
-| 系统无法启动，已装 Reset 救援 | [按键救援](#按键救援) | 升级包 |
+| 已安装修正版引导，兼容 UBI2 2.0，能进后台 | [网页升级或迁移](#升级与迁移) | 升级包 |
+| 系统无法启动，已装 Reset 救援 | [按键救援，网页重刷](#按键救援) | 升级包 |
+
+网页重刷只更新系统。要重建整个 UBI 分区，仍需接 TTL，按第 1～4 步完整重装。
 
 ## 1. 准备
 
 > [!WARNING]
-> 首次刷机和完整重装会清除原有系统与配置。先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
+> **首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。**
+> 先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
 
 准备 Windows 电脑、网线、3.3V USB-TTL 转接器，下载 [PuTTY 中文版](https://github.com/larryli/putty) 和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
 
@@ -98,7 +106,7 @@ DNS：      留空
 
 ## 3. 刷入系统
 
-在原厂 U-Boot 中刷入 Chainloader，再启动 Installer 安装系统。
+在原厂 U-Boot 中刷入 Chainloader，再启动 Installer 安装系统和网页救援环境。请保持 TTL 连接，直到安装完成并自动重启。
 
 ### 写入 Chainloader
 
@@ -126,7 +134,7 @@ tftpboot 0x89000000 chainload-uboot.itb
 - Tftpd64 请求名：`chainload-uboot.itb`；串口加载地址：`0x89000000`。
 - `Bytes transferred` 字节数须与本地文件一致，且不超过 `0x100000`（1 MiB）。
 
-**丢字、核对不符或下载失败时不要擦写。**
+**丢字、核对不符或下载失败时不要擦写。** 一直显示 `T T T`？[查看超时排查方法](#遇到问题)。
 
 **② 设置启动命令**（保留反斜杠和英文双引号）
 
@@ -199,14 +207,15 @@ reset
 
 重启后**不要中断原厂倒计时**。Chainloader 菜单出现后约 3 秒内，用方向键选 `Boot installer via TFTP.` 并按回车。
 
-**安装会清空整个 UBI，包括配置和 `provisioning` 卷。期间不要断电。**
+> [!WARNING]
+> 安装会清空整个 UBI，包括现有系统、配置和 `provisioning` 卷。安装期间不要断电。
 
 看到 `Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)` 时：
 
-- 在 Tftpd64 核对 `initramfs-installer.itb` 和传输字节数。不符或传输失败，不要确认安装。
-- 与本地安装包一致才输入 `yes` 并按 Enter。输入 `no` 取消。
+1. 在 Tftpd64 核对请求文件名 `initramfs-installer.itb` 和传输字节数。不符或传输失败，不要确认安装。
+2. 确认与本地安装包一致后，在串口输入 `yes` 并按 Enter。输入 `no` 取消。
 
-显示 `[installer] Install complete. Rebooting...` 后等待自动重启，无需再刷升级包。报错或未重启时保留串口日志，不要重刷。
+显示 `[installer] Install complete. Rebooting...` 后等待自动重启，无需再刷升级包。报错或未重启时保持通电，保留串口日志，不要重刷。
 
 ## 4. 登录后台
 
@@ -218,7 +227,7 @@ reset
 
 ## 按键救援
 
-仅限已安装 Reset 引导和网页救援系统的 UBI2 2.0 设备。普通升级不会更新这两项。
+仅限已安装 Reset 引导和网页救援系统的 UBI2 2.0 设备。按键救援通过网线和浏览器操作，无需拆机、TTL 或 Tftpd64。普通升级不会更新引导和救援系统。
 
 [下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)（文件名以 `squashfs-sysupgrade.itb` 结尾）。救援系统免密，**拔掉其他网线**，电脑直连黄色 1G LAN 口，自动获取 IP 和 DNS。
 
@@ -248,46 +257,75 @@ reset
 
 ## 遇到问题
 
-<details>
-<summary>串口无输出</summary>
+<details open>
+<summary>下载引导时，为什么串口一直显示 T T T？</summary>
 
-检查 COM 号、`115200` 和流控 `None`，确认 TX/RX 交叉连接、GND 接好。
+`T T T` 表示 TFTP 超时，原厂 U-Boot 正在重试。它能正常发起传输的时间很短，进入 `ECNT>` 后操作太慢就可能错过窗口。网络或文件设置不对也会超时。**不要继续擦写。**
 
-</details>
+先看 Tftpd64 日志：
 
-<details>
-<summary>串口丢字、TFTP 失败或一直显示 T T T</summary>
+- **没有请求**：确认电脑直连黄色 1G LAN 口，有线网卡和 Tftpd64 都选用 `192.168.1.10`，防火墙允许 Tftpd64 通信。
+- **有请求但找不到文件**：核对 `C:\tftp` 下的文件名与请求的 `chainload-uboot.itb` 完全一致，注意隐藏的双扩展名 `.itb.itb`。
+- **出现过 `#` 后卡住**：`#` 只表示传输进度。只有 `Bytes transferred` 与本地文件字节数一致，才算下载完成。
 
-**串口丢字**：`tftpboot89000000` 或 `tftpbootx89000000` 表示下载未开始。若本次开机已设好两个 IP，回到 `ECNT>` 后只重输下载命令，注意空格和 `0x`。
+确认本次**尚未擦写且未执行 `saveenv`**，才可重新上电。提前备好[下载引导的三条命令](#写入-chainloader)，中断原厂启动后立即逐条执行：重新设置两个临时 IP，再运行 `tftpboot`。不要整段粘贴。
 
-**TFTP 失败**（原厂下载引导时）：检查电脑 IP、Tftpd64 网卡、目录、文件名和防火墙。连续 `T` 可能是错过启动窗口，`#` 只表示进度。仅在尚未擦写且未保存环境时，才可重新上电，从第一条命令开始重设两个 IP。
-
-</details>
-
-<details>
-<summary>错过菜单或旧版 Chainloader 请求完整文件名</summary>
-
-- 错过菜单：重启后再选安装项，无需重刷引导。
-- 请求名与同次发布的 Installer 原名完全一致时，将 `initramfs-installer.itb` 改回原名，再选 `Boot installer via TFTP.`。核对原名和传输字节数后再确认，不要混用旧包。
+已经开始擦写、执行过 `saveenv` 或不确定进度时，保持通电，保留串口日志，不要按上面的方法重试。
 
 </details>
 
 <details>
-<summary>输入 yes 后提示 Resource busy</summary>
+<summary>串口没有输出、显示乱码，或能看不能输入</summary>
 
-若 `prepare UBI` 阶段的 `ubidetach` 报错，保持通电，保留串口日志和安装包版本。不要手动格式化、重复确认或重刷引导。
+先核对 [PuTTY 设置](#putty)：COM 号、`115200`、8N1、流控 `None`。仅在首次接线、尚未开始刷写时，才可断电核对[接线](#接线)，确认使用 3.3V TTL、GND 共地、不接 VCC。没有输出先查路由器 TX → TTL RX；不能输入先查路由器 RX → TTL TX。
 
 </details>
 
 <details>
-<summary>后台打不开</summary>
+<summary>命令变成 tftpboot89000000 或 tftpbootx89000000</summary>
 
-1. 确认已重启，电脑已改回自动获取地址。没拿到地址就重插网线。
-2. 用 `ipconfig` 查看有线网卡通过 DHCP 获得的 IPv4 默认网关，尝试访问该地址。
-3. 仍不通就查 TTL 串口启动日志。正式系统可用 `ip -4 addr show br-lan` 查地址，不要直接重刷。
+串口漏了空格或 `0x`，下载没有开始。回显不完整时不要按回车。若已报错并回到 `ECNT>`，且本次开机已设好两个 IP，只重输 `tftpboot 0x89000000 chainload-uboot.itb`。不要带换行，核对空格、地址和文件名后再按回车。
 
 </details>
 
-原厂数据损坏时，只能用本机的原厂备份恢复。
+<details>
+<summary>错过 Chainloader 菜单，或找不到安装包</summary>
+
+- **错过菜单**：若引导已写入、比对和保存均成功，且尚未开始安装，正常重启即可。不要中断原厂倒计时，等 Chainloader 菜单出现再选 `Boot installer via TFTP.`，无需重刷引导。
+- **找不到文件**：查看 Tftpd64 日志中的完整请求名。仅当旧版引导请求的名称与同次发布的 Installer 原名完全一致时，才把电脑上的 `initramfs-installer.itb` 改回原名，再选安装项。核对文件名和传输字节数后再确认，不要混用旧包。
+
+</details>
+
+<details>
+<summary>输入 yes 后，ubidetach 提示 Resource busy</summary>
+
+`prepare UBI` 阶段出现此错误，表示 UBI 设备仍被占用，无法分离。保持通电，保留完整串口日志和安装包版本。不要手动格式化、重复确认或重刷引导。
+
+</details>
+
+<details>
+<summary>按 Reset 没进救援网页，还是启动了正常系统</summary>
+
+先确认已安装本项目的 Reset 引导和网页救援系统。只刷升级包不会补装这两项。
+
+按[指示灯时序](#按键救援)再试：通电时先松开 Reset，第一次亮红灯时按住，转蓝再松开。蓝灯慢闪后访问 `http://192.168.1.1`。若仍进不去，接 TTL 查看启动日志。
+
+</details>
+
+<details>
+<summary>安装后打不开 192.168.8.1</summary>
+
+1. 等设备自动重启，电脑直连黄色 1G LAN 口，把刷机用的固定 IP 改回自动获取 IP 和 DNS。
+2. 在 Windows 运行 `ipconfig`，查看有线网卡通过 DHCP 获得的 IPv4 默认网关，尝试访问该地址。没拿到地址就重插网线。
+3. 仍不通时查看 TTL 串口启动日志，确认已进入正式系统。在正式系统中可用 `ip -4 addr show br-lan` 查看实际地址。不要仅因网页打不开就重刷。
+
+</details>
+
+<details>
+<summary>提示原厂数据损坏</summary>
+
+停止写入，保留串口日志。只能使用本机的原厂备份恢复，不要使用其他设备的备份。
+
+</details>
 
 [返回项目首页](README.md) · [OpenWrt 设备资料](https://openwrt.org/toh/gemtek/mxf-w1700k)
