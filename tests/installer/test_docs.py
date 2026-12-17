@@ -104,7 +104,6 @@ class InstallerDocsTest(unittest.TestCase):
             self.assertIn(value, timeout)
         self.assertIn('离线', preparation)
         self.assertIn('tftpboot89000000', text)
-        self.assertIn('Resource busy', text)
         self.assertNotRegex(text, r'fitblk /dev/|ubiformat |/installer/install.sh')
         installer = installer.split('## 4.', 1)[0]
         before, after = installer.split('`Boot installer via TFTP.`', 1)
@@ -116,6 +115,7 @@ class InstallerDocsTest(unittest.TestCase):
             self.assertIn(value, checks)
         self.assertIn('Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)', after)
         self.assertIn('[installer] Install complete. Rebooting...', after)
+        self.assertIn('保持通电，保留串口日志', after)
         for value in ('`yes` 并按 Enter', 'DHCP 获得的 IPv4 默认网关', 'TTL 串口启动日志'):
             self.assertIn(value, text)
         self.assertIn('## 硬件要求\n', installer_readme)
