@@ -124,7 +124,7 @@ class InstallerDocsTest(unittest.TestCase):
     def test_rescue_is_not_a_reinstall(self):
         guide = (ROOT / GUIDE).read_text()
         rescue = guide.split('## 按键救援\n')[1].split('\n## ')[0]
-        for value in ('不要按住 Reset 通电', 'w1700k-rescue', 'http://192.168.1.1',
+        for value in ('第一次亮红灯（3 秒窗口）', '不要按住 Reset 通电', 'w1700k-rescue', 'http://192.168.1.1',
                       'squashfs-sysupgrade.itb', '不保留配置', '普通升级不会更新', 'provisioning'):
             self.assertIn(value, rescue)
         self.assertNotIn('flash erase', rescue)

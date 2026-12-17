@@ -89,7 +89,7 @@ TFTP autostart so it cannot boot before these checks.
  bootled_pwr=status:red
  bootled_rec=status:blue
 -boot_ubi=ubi part ubi && run boot_production ; run boot_recovery
-+preboot=led $bootled_pwr on ; sleep 1 ; led $bootled_pwr off ; if button reset ; then run boot_recovery ; setenv bootdelay -1 ; fi
++preboot=led $bootled_pwr on ; sleep 3 ; led $bootled_pwr off ; if button reset ; then run boot_recovery ; setenv bootdelay -1 ; fi
 +boot_ubi=run boot_production ; run preboot
  boot_production=led $bootled_pwr on ; run ubi_read_production && bootm $loadaddr#$bootconf ; led $bootled_pwr off
 -boot_recovery=led $bootled_rec on ; run ubi_read_recovery ; bootm $initaddr#$bootconf ; led $bootled_rec off

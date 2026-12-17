@@ -54,8 +54,8 @@ SHELL = r'''
 run() { local name; for name; do eval "${!name}" || return 1; done; }
 setenv() { printf -v "$1" %s "$2"; }
 led() { echo "led $*"; }
-sleep() { :; }
-button() { [ "$1:$pressed" = reset:yes ]; }
+sleep() { echo "sleep $*"; }
+button() { echo "button $*"; [ "$1:$pressed" = reset:yes ]; }
 load() {
     case "$1" in
         fail|missing) return 1;;
@@ -162,9 +162,10 @@ class ChainloaderSource(unittest.TestCase):
         self.assertNotRegex('\n'.join(self.env.values()), r'\b(saveenv|erase|write|create|remove|format|env save|while)\b')
 
     def test_reset_skips_production_and_normal_preboot_shows_menu(self):
-        self.assertEqual(self.execute('preboot')[-1], 'menu 3')
-        self.assertEqual(self.execute('preboot', pressed='yes'), [
-            'led status:red on', 'led status:red off', 'led status:blue on', 'ubi part ubi',
+        window = ['led status:red on', 'sleep 3', 'led status:red off', 'button reset']
+        self.assertEqual(self.execute('preboot'), window + ['menu 3'])
+        self.assertEqual(self.execute('preboot', pressed='yes'), window + [
+            'led status:blue on', 'ubi part ubi',
             f'ubi read {RAM} recovery', f'iminfo {RAM}', f'bootm {RAM}#config-1'])
         for fault in (dict(recovery='missing'), dict(recovery='empty'), dict(recovery='short'),
                       dict(flash='absent'), dict(bad_hash=RAM), dict(returns=RAM)):
