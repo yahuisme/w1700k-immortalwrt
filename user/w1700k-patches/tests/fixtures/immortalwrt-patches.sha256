@@ -1,6 +1,8 @@
 # W1700K published ImmortalWrt recipe d4dd1e90884edf1dd697e0325381d30614377501.
 # FullCone moved to default/ without changing bytes.
+# Reset recovery window from 9920c8f7dd460fd1fc09a1f0ada27278af226263.
 # 911 preserves TX_BLOCKED on mt76 d51a5f8f10cf69823c7a7711f8b856d868edade4; 915–919 remain native.
+cbf7598f18bacf19026d44df988c1da0d088368ec0e9cd7b2edc5b513a7af0b3  default/999-w1700k-recovery.patch
 b06198f3eca5e1d6a832dee94788b29600342c407c9448e1262d760dfb44ab75  default/firewall4-fullcone.patch
 b31ba35134e96da038a60bfd73531da7ef72779e94bdde80527c19f8fd324814  w1700k-patches/patches/002-w1700k-cpufreq-resources.patch
 d0cb8690dc4c2db2b21876b8deebc3390c89e7e8d054c87dd2e1f76b34931a0c  w1700k-patches/patches/003-airoha-fan-init.patch
