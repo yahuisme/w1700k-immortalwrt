@@ -161,7 +161,7 @@ class DownloadReplacementTests(unittest.TestCase):
 
     def test_production_download_step_opts_in_without_changing_other_tiers(self):
         self.assertEqual(step('Check download cache budget')['run'].strip(),
-                         f"python3 scripts/cache_helper.py admit '{MATRIX['dl']}' dlarchive/dl.tar.gz "
+                         f"python3 scripts/cache_helper.py admit '{MATRIX['dl']}' dlarchive/dl.tar.zst "
                          "'${{ steps.dl.outputs.cache-primary-key }}' --replace-download")
         for name in ('Prepare build caches', 'Check toolchain cache budget', 'Check bootstrap cache budget'):
             self.assertNotIn('--replace-download', step(name)['run'])

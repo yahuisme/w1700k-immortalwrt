@@ -33,7 +33,7 @@ for app in ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'wol
 
 CONFIG += ''.join(f'CONFIG_PACKAGE_{pkg}=y\n' for pkg in (
     'curl', 'etherwake', 'ttyd', 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag',
-    'kmod-netlink-diag'))
+    'kmod-netlink-diag', 'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn'))
 APK, WPAD, CURL_TLS = 'apk-openssl', 'wpad-openssl', 'OPENSSL'
 CONFIG += 'CONFIG_PACKAGE_kmod-crypto-hw-eip93=y\nCONFIG_PACKAGE_kmod-crypto-cbc=y\n'
 CONFIG += 'CONFIG_PACKAGE_kmod-br-netfilter=y\n'
@@ -145,6 +145,7 @@ class ReleaseTests(unittest.TestCase):
     def test_required_dependencies_are_enforced_at_formal_and_stage_gates(self):
         from scripts.validate_firmware import validate, finalize
         packages = ('curl', APK, WPAD, 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag', 'kmod-netlink-diag',
+                    'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
                     'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn')
         for package in packages:
             symbol = 'CONFIG_PACKAGE_' + package
@@ -187,7 +188,14 @@ class ReleaseTests(unittest.TestCase):
             output, _ = self.fixture(base)
             manifest, = output.glob('*.manifest')
             original = manifest.read_text()
-            for package in ('curl', 'kmod-tun', 'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'kmod-br-netfilter'):
+            for package in ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn'):
+                manifest.write_text(original + package + ' - 1-r1\n')
+                for gate in (validate, finalize):
+                    with self.subTest(package=package, gate=gate), \
+                            self.assertRaisesRegex(ValueError, 'Forbidden package: ' + package):
+                        gate(base / '.config', base / 'openwrt_bin/targets', MATRIX['system'])
+            for package in ('curl', 'kmod-tun', 'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'kmod-br-netfilter',
+                            'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn'):
                 row = package + ' - 1-r1\n'
                 self.assertIn(row, original)
                 for replacement in ('', row * 2, package + ' - \n'):

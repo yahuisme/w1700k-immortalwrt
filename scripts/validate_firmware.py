@@ -11,6 +11,7 @@ import re
 import sys
 
 DEVICE = 'gemtek_w1700k-ubi'
+FORBIDDEN_PACKAGES = ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn')
 
 
 def _native_profile(lines, targets, distro, *, installer=False):
@@ -41,10 +42,11 @@ def _native_profile(lines, targets, distro, *, installer=False):
     require('TARGET_BOARD', 'final target', '"airoha"')
     require('TARGET_SUBTARGET', 'final target', '"an7581"')
     apps = ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'wol', 'ttyd')
-    applications = tuple(pkg for app in apps for pkg in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn'))
+    applications = ('luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn') + tuple(
+        pkg for app in apps for pkg in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn'))
     dependencies = ('curl', 'etherwake', 'ttyd', 'kmod-nft-tproxy', 'kmod-tun',
                     'kmod-inet-diag', 'kmod-netlink-diag', 'apk-openssl', 'wpad-openssl',
-                    'kmod-crypto-hw-eip93', 'kmod-crypto-cbc', 'kmod-br-netfilter')
+                    'kmod-crypto-hw-eip93', 'kmod-crypto-cbc', 'kmod-br-netfilter', 'kmod-tcp-bbr')
     for label, names in (('application', applications), ('dependency', dependencies)):
         for name in names:
             require(name, label, prefix='CONFIG_PACKAGE_')
@@ -52,7 +54,7 @@ def _native_profile(lines, targets, distro, *, installer=False):
             value in ('y', 'm') for backend in ('MBEDTLS', 'WOLFSSL', 'GNUTLS', 'NOSSL')
             for value in selections.get('CONFIG_LIBCURL_' + backend, ())):
         raise ValueError('unexpected libcurl TLS backend: expected OPENSSL')
-    for package in ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn'):
+    for package in FORBIDDEN_PACKAGES:
         if any(value in ('y', 'm') for value in selections.get('CONFIG_PACKAGE_' + package, ())):
             raise ValueError('Forbidden package: ' + package)
     for symbol in ('CONFIG_KERNEL_DEVMEM', 'CONFIG_BUSYBOX_CONFIG_DEVMEM', 'CONFIG_BUSYBOX_DEFAULT_DEVMEM'):
@@ -73,6 +75,8 @@ def _native_profile(lines, targets, distro, *, installer=False):
         package, _, version = line.partition(' - ')
         if not package or not re.fullmatch(r'\S+', version) or package in packages:
             raise ValueError('invalid/duplicate manifest entry: ' + package)
+        if package in FORBIDDEN_PACKAGES:
+            raise ValueError('Forbidden package: ' + package)
         packages.add(package)
     for package in required:
         if package not in packages:

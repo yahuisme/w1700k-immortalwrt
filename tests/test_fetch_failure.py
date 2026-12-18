@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def checkout_block():
     lines = WORKFLOW.read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if 'git fetch origin ' in line)
+    start = next(i for i, line in enumerate(lines) if 'git fetch ' in line)
     end = next(i for i in range(start, len(lines)) if 'git clean -ffdx' in lines[i])
     return '\n'.join(line.strip() for line in lines[start:end + 1])
 
@@ -80,6 +80,9 @@ class FetchFailureTests(unittest.TestCase):
             git(root, 'clone', str(upstream), str(checkout))
             (upstream / 'tracked').write_text('upstream')
             git(upstream, 'commit', '-am', 'new fixture')
+            git(upstream, 'tag', 'unused')
+            git(checkout, 'branch', '--unset-upstream')
+            git(checkout, 'config', 'branch.autoSetupMerge', 'false')
             (checkout / 'tracked').write_text('staged local input')
             git(checkout, 'add', 'tracked')
             (checkout / 'tracked').write_text('unstaged local input')
@@ -92,6 +95,7 @@ class FetchFailureTests(unittest.TestCase):
             self.assertEqual(git(checkout, 'rev-parse', 'HEAD'), git(upstream, 'rev-parse', 'HEAD'))
             self.assertEqual(git(checkout, 'rev-parse', '--symbolic-full-name', '@{upstream}'),
                              'refs/remotes/origin/main')
+            self.assertEqual(git(checkout, 'tag', '--list'), '')
             self.assertEqual((checkout / 'tracked').read_text(), 'upstream')
             self.assertEqual(git(checkout, 'status', '--porcelain'), '')
             self.assertFalse((checkout / 'build_dir').exists())

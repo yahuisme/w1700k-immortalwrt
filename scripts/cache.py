@@ -180,14 +180,10 @@ def restore(root, cache, expected):
 
 def pack(root, cache, kind, expected):
     cache.mkdir(parents=True, exist_ok=True)
-    if kind == 'dl':
-        archive = cache / 'dl.tar.gz'
-        compressor = 'pigz -1' if shutil.which('pigz') else 'gzip -1'
-    else:
-        archive = cache / (toolchain_archive.PACKED if kind == 'toolchain' else 'ccache.tar.zst')
-        compressor = 'zstd -6 -T2' if kind == 'toolchain' else 'zstd -1 -T2'
-        # Never save a previous gzip generation alongside its replacement.
-        (cache / (kind + '.tar.gz')).unlink(missing_ok=True)
+    archive = cache / (toolchain_archive.PACKED if kind == 'toolchain' else kind + '.tar.zst')
+    compressor = 'zstd -6 -T2' if kind == 'toolchain' else 'zstd -1 -T2'
+    # Never save a previous gzip generation alongside its replacement.
+    (cache / (kind + '.tar.gz')).unlink(missing_ok=True)
     archive.unlink(missing_ok=True)
     exact = kind == 'toolchain'
     keyfile = cache / 'key'

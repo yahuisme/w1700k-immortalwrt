@@ -61,11 +61,11 @@ def restore(kind, root, archive, expected, restored, outcome):
         if outcome == 'success' and restored and (not exact or restored == expected):
             if kind == 'toolchain':
                 candidate = toolchain.toolchain_archive.candidate(archive)
-            elif kind == 'ccache':
-                current = archive / 'ccache.tar.zst'
+            elif not exact:
+                current = archive / (kind + '.tar.zst')
                 if current.exists() or current.is_symlink():
                     if candidate.exists() or candidate.is_symlink():
-                        raise ValueError('ambiguous compiler cache archives')
+                        raise ValueError(f'ambiguous {kind} cache archives')
                     candidate = current
             if candidate is None or candidate.is_symlink() or not candidate.is_file():
                 raise ValueError('missing/linked cache archive')

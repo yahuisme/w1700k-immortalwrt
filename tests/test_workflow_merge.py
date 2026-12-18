@@ -86,7 +86,7 @@ class WorkflowMergeTests(unittest.TestCase):
         for fail in ['', *expected, 'missing-config']:
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
-                for name in ('ccarchive/ccache.tar.zst', 'dlarchive/dl.tar.gz',
+                for name in ('ccarchive/ccache.tar.zst', 'dlarchive/dl.tar.zst',
                              'user/default/config.diff'):
                     p = base / name
                     p.parent.mkdir(parents=True, exist_ok=True)

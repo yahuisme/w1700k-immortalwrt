@@ -130,7 +130,7 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(cache.LIMITS['dl'], 4_000_000_000)
         self.assertEqual(h.SLOTS[next(p for p in h.SLOTS if p.startswith('dl-'))], 4_000_000_000)
         packed = self.base / 'packed'
-        archive = packed / 'dl.tar.gz'
+        archive = packed / 'dl.tar.zst'
         fixture = json.loads((ROOT / 'tests/fixtures/download-cache-inventory.json').read_text())
         cases = [(size, True) for size in fixture['measured_bytes'].values()]
         cases += [(3_073_054_226, True), (3_062_846_599, True),

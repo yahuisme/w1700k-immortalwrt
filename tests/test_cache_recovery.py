@@ -382,23 +382,28 @@ class RecoveryTests(unittest.TestCase):
         path.write_bytes(gzip.compress(raw))
         return path
 
-    def test_ccache_migrates_from_gzip_and_rejects_mixed_or_damaged_archives(self):
-        legacy = self.archive / 'ccache.tar.gz'
-        current = self.archive / 'ccache.tar.zst'
+    def test_rolling_migration_from_gzip_and_mixed_or_damaged_archives(self):
+        for kind in ('ccache', 'dl'):
+            with self.subTest(kind=kind):
+                self.check_rolling_migration(kind)
+
+    def check_rolling_migration(self, kind):
+        legacy = self.archive / f'{kind}.tar.gz'
+        current = self.archive / f'{kind}.tar.zst'
         entry = self.root / 'cached'
         entry.write_bytes(os.urandom(65536))
         with tarfile.open(legacy, 'w:gz') as stream:
             stream.add(entry, 'cached')
         original = entry.read_bytes()
         old = legacy.read_bytes()
-        self.assertIn('hit=true', self.cli('ccache').stdout)
+        self.assertIn('hit=true', self.cli(kind).stdout)
         self.assertEqual(entry.read_bytes(), original)
-        subprocess.run([sys.executable, str(REPO / 'scripts/cache.py'), 'ccache',
+        subprocess.run([sys.executable, str(REPO / 'scripts/cache.py'), kind,
                         str(self.root), str(self.archive), 'unused'], check=True)
         self.assertEqual(list(self.archive.iterdir()), [current])
         packed = current.read_bytes()
         self.assertTrue(packed.startswith(bytes.fromhex('28b52ffd')))
-        self.assertIn('hit=true', self.cli('ccache').stdout)
+        self.assertIn('hit=true', self.cli(kind).stdout)
         self.assertEqual(entry.read_bytes(), original)
         self.assertEqual(list(self.archive.iterdir()), [])
         current.write_bytes(packed)
@@ -407,7 +412,7 @@ class RecoveryTests(unittest.TestCase):
             with self.subTest(fault=fault):
                 if fault == 'truncated':
                     current.write_bytes(packed[:len(packed) // 2])
-                result = self.cli('ccache')
+                result = self.cli(kind)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('hit=false', result.stdout)
                 self.assertFalse(list(self.root.iterdir()))
@@ -431,8 +436,8 @@ class RecoveryTests(unittest.TestCase):
             tf.addfile(tarfile.TarInfo('sentinel'))
         # More zero padding than tar and the pipe can read ahead.
         raw = payload.getvalue() + bytes(2**21)
-        for kind, codec, suffix in (('dl', 'gzip', 'gz'), ('ccache', 'zstd', 'zst')):
-            with self.subTest(codec=codec):
+        for kind, codec, suffix in (('dl', 'gzip', 'gz'), ('dl', 'zstd', 'zst'), ('ccache', 'zstd', 'zst')):
+            with self.subTest(kind=kind, codec=codec):
                 path = self.archive / f'{kind}.tar.{suffix}'
                 packed = subprocess.check_output([codec, '-c'], input=raw)
                 path.write_bytes(packed)
