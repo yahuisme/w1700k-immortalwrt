@@ -21,7 +21,7 @@
 > **首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。**
 > 先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
 
-准备 Windows 电脑、网线、3.3V USB-TTL 转接器，下载 [Tabby](https://github.com/Eugeny/tabby/releases/latest)（Windows x64 选 `…-portable-x64.zip`，解压后运行 `Tabby.exe`）和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
+准备 Windows 电脑、网线、3.3V USB-TTL 转接器，下载 [Termius for Windows](https://termius.com/download/windows) 官方安装程序（官方说明：Microsoft Store 版在部分情况下可能出现空白终端、无法建立串口连接；遇到问题可改装官网版，或安装 Termius Beta。）和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
 
 改网卡前保存本页，方便离线复制命令。
 
@@ -88,16 +88,11 @@ DNS：      留空
 - `Server interfaces`：`192.168.1.10`
 - 防火墙弹窗：允许 Tftpd64 通过专用网络。
 
-### Tabby
+### Termius
 
 插入 USB-TTL，在 Windows「设备管理器 → 端口」查看 COM 号（如 `COM3`）。
 
-在 Tabby 打开「设置 → 配置和连接 → 新建 → 新配置」，选择「串口连接」（Serial connection）。
-
-- **通用**：设备选实际 COM 号，波特率填 `115200`。输入、输出模式和换行设置保持默认。
-- **高级设置**：数据位数 `8`，停止位 `1`，奇偶校验选「无」。关闭所有流控开关（RTS/CTS、XON、XOFF、Xany）。
-
-保存配置，鼠标移到该配置上，点击 ▶ 打开串口。保持 Tabby 和 Tftpd64 运行。
+在 Termius 打开 Vault → Hosts，选择 Serial，选中对应 COM 端口；在 Advanced 中设置波特率 `115200`、数据位 `8`、停止位 `1`、无奇偶校验，并关闭流控。点击 Connect 打开串口，保持 Termius 和 Tftpd64 运行。
 
 ## 3. 刷入系统
 
@@ -270,7 +265,7 @@ reset
 <details>
 <summary>串口无输出、无法输入或丢字</summary>
 
-- 无输出或无法输入：核对 [Tabby 设置](#tabby)。首次刷写前，断电检查 [TX、RX 和 GND](#接线)。
+- 无输出或无法输入：核对 [Termius 设置](#termius)。首次刷写前，断电检查 [TX、RX 和 GND](#接线)。
 - 回显 `tftpboot89000000` 或 `tftpbootx89000000`：命令丢字，不要按回车。若已报错返回 `ECNT>` 且本次已设好两个 IP，只重输下载命令，核对空格和 `0x`。
 
 </details>

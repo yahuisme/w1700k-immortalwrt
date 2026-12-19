@@ -23,10 +23,10 @@ class InstallerDocsTest(unittest.TestCase):
             self.assertIn(requirement, routing)
         self.assertIn('布局旧／不明', reinstall)
         self.assertIn('完整重装会清除原有系统与配置', reinstall)
-        tabby = '[Tabby](https://github.com/Eugeny/tabby/releases/latest)'
-        self.assertIn(tabby, text)
-        self.assertIn('### Tabby\n', text)
-        self.assertIn('[Tabby 设置](#tabby)', text)
+        termius = '[Termius for Windows](https://termius.com/download/windows)'
+        self.assertIn(termius, text)
+        self.assertIn('### Termius\n', text)
+        self.assertIn('[Termius 设置](#termius)', text)
         self.assertIn('[Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)', text)
         self.assertIn('# W1700K ImmortalWrt', text)
         self.assertIn(RELEASES, readme)
@@ -44,7 +44,7 @@ class InstallerDocsTest(unittest.TestCase):
                       'flash write 0x600000 0x100000 0x89000000'):
             self.assertIn(value, text)
         self.assertTrue(text.endswith('\n'))
-        self.assertNotIn('/releases/latest', text.replace(tabby, ''))
+        self.assertNotIn('/releases/latest', text.replace(termius, ''))
         self.assertNotIn('w1700k-ubi2-installer', text)
         self.assertNotRegex(text, r'(?:0\. Exit|\d+\. Boot installer via TFTP)')
         self.assertTrue(text.startswith('# W1700K ImmortalWrt 首次刷机和重装\n'))
