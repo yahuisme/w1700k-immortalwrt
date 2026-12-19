@@ -21,7 +21,7 @@
 > **首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。**
 > 先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
 
-准备 Windows 电脑、网线、3.3V USB-TTL 转接器，下载 [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html)和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
+准备 Windows 电脑、网线、3.3V USB-TTL 转接器，下载 [PuTTY 中文版](https://github.com/larryli/putty) 和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
 
 改网卡前保存本页，方便离线复制命令。
 
@@ -90,9 +90,19 @@ DNS：      留空
 
 ### PuTTY
 
-插入 USB-TTL，在 Windows「设备管理器 → 端口」查看 COM 号（如 `COM3`）。
+在「设备管理器 → 端口」查看 USB-TTL 的 COM 号。
 
-打开 PuTTY，在 **Session** 选择连接类型 **Serial**，填写对应 COM 端口和速度 `115200`。在 **Connection → Serial** 确认数据位 `8`、停止位 `1`、奇偶校验 **None**、流控 **None**，返回 Session 后点击 **Open**。保持 PuTTY 和 Tftpd64 运行。
+```text
+连接类型：串口（Serial）
+串口：    实际 COM 号，例如 COM3
+速度：    115200
+数据位：  8
+停止位：  1
+校验：    无（None）
+流控：    无（None）
+```
+
+点击「打开」，保持 PuTTY 和 Tftpd64 运行。
 
 ## 3. 刷入系统
 
