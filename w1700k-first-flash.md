@@ -21,7 +21,7 @@
 > **首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。**
 > 先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
 
-准备 Windows 电脑、网线、3.3V USB-TTL 转接器，下载 [Termius for Windows](https://termius.com/download/windows) 官方安装程序（官方说明：Microsoft Store 版在部分情况下可能出现空白终端、无法建立串口连接；遇到问题可改装官网版，或安装 Termius Beta。）和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
+准备 Windows 电脑、网线、3.3V USB-TTL 转接器，请从 [Termius 官网](https://termius.com/download/windows)下载并安装 Windows 版（不要从 Microsoft Store 安装；Store 版目前不支持串口连接），并下载 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
 
 改网卡前保存本页，方便离线复制命令。
 

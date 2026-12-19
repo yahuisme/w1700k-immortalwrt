@@ -23,7 +23,7 @@ class InstallerDocsTest(unittest.TestCase):
             self.assertIn(requirement, routing)
         self.assertIn('布局旧／不明', reinstall)
         self.assertIn('完整重装会清除原有系统与配置', reinstall)
-        termius = '[Termius for Windows](https://termius.com/download/windows)'
+        termius = '[Termius 官网](https://termius.com/download/windows)'
         self.assertIn(termius, text)
         self.assertIn('### Termius\n', text)
         self.assertIn('[Termius 设置](#termius)', text)
