@@ -21,7 +21,7 @@
 > **首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。**
 > 先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
 
-准备 Windows 电脑、网线、3.3V USB-TTL 转接器，请从 [Termius 官网](https://termius.com/download/windows)下载并安装 Windows 版（不要从 Microsoft Store 安装；Store 版目前不支持串口连接），并下载 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
+准备 Windows 电脑、网线、3.3V USB-TTL 转接器，下载 [Termius Windows 版](https://termius.com/download/windows)和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)。
 
 改网卡前保存本页，方便离线复制命令。
 
@@ -266,6 +266,7 @@ reset
 <summary>串口无输出、无法输入或丢字</summary>
 
 - 无输出或无法输入：核对 [Termius 设置](#termius)。首次刷写前，断电检查 [TX、RX 和 GND](#接线)。
+- 如果 Microsoft Store 版串口连接后显示空白，请[改用官网安装版](https://termius.com/download/windows)。
 - 回显 `tftpboot89000000` 或 `tftpbootx89000000`：命令丢字，不要按回车。若已报错返回 `ECNT>` 且本次已设好两个 IP，只重输下载命令，核对空格和 `0x`。
 
 </details>
