@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -euo pipefail
 
 echo "=============================================="
 echo "Running custom commands"
@@ -14,14 +14,26 @@ if [ ! -f "$FLASH_JS" ]; then
     echo "ERROR: LuCI flash.js not found" >&2
     exit 1
 fi
-FLASH_OLD=$(grep -oF "'192.168.1.1'" "$FLASH_JS" | wc -l)
-FLASH_NEW=$(grep -oF "'192.168.8.1'" "$FLASH_JS" | wc -l)
+count_literal() {
+    awk -v needle="$1" '
+        {
+            line = $0
+            while ((pos = index(line, needle)) != 0) {
+                count++
+                line = substr(line, pos + length(needle))
+            }
+        }
+        END { print count + 0 }
+    ' "$2"
+}
+FLASH_OLD=$(count_literal "'192.168.1.1'" "$FLASH_JS")
+FLASH_NEW=$(count_literal "'192.168.8.1'" "$FLASH_JS")
 if [ "$FLASH_OLD:$FLASH_NEW" != "3:0" ] && [ "$FLASH_OLD:$FLASH_NEW" != "0:3" ]; then
     echo "ERROR: LuCI reconnect defaults changed; review flash.js" >&2
     exit 1
 fi
 sed -i "s/'192\.168\.1\.1'/'192.168.8.1'/g" "$FLASH_JS"
-[ "$(grep -oF "'192.168.8.1'" "$FLASH_JS" | wc -l)" -eq 3 ] || exit 1
+[ "$(count_literal "'192.168.8.1'" "$FLASH_JS")" -eq 3 ] || exit 1
 
 # -------------------------------------------------
 # Fetch W1700K LuCI apps from user's packages repo
@@ -77,7 +89,8 @@ if [ -e "$MT76_RECIPE/patches/series" ] || [ -L "$MT76_RECIPE/patches/series" ];
     echo 'ERROR: unreviewed mt76 patch series; review backport order' >&2
     exit 1
 fi
-if [ "$(grep -E '^PKG_(SOURCE_VERSION|MIRROR_HASH):=' "$MT76_RECIPE/Makefile")" != 'PKG_SOURCE_VERSION:=d51a5f8f10cf69823c7a7711f8b856d868edade4
+MT76_VERSION=$(grep -E '^PKG_(SOURCE_VERSION|MIRROR_HASH):=' "$MT76_RECIPE/Makefile") || exit 1
+if [ "$MT76_VERSION" != 'PKG_SOURCE_VERSION:=d51a5f8f10cf69823c7a7711f8b856d868edade4
 PKG_MIRROR_HASH:=5cced3f78fa963a9c3278a0eba8ddf5ec0332209abd507fdee2fc987c0af936f' ]; then
     echo 'ERROR: unreviewed mt76 source; review backport absorption' >&2
     exit 1
@@ -100,7 +113,8 @@ if ! (
 fi
 NPU_PATCH_DIR=target/linux/airoha/patches-6.18
 NPU_MAILBOX="$NPU_PATCH_DIR/924-net-airoha-npu-use-coherent-mailbox-dma.patch"
-if [ "$(sha256sum "$NPU_MAILBOX")" != "8b0d5139616b22c03f43ab4c336cce7747859383dc0fab0ac8208b623385eb8b  $NPU_MAILBOX" ]; then
+NPU_MAILBOX_SHA=$(sha256sum "$NPU_MAILBOX") || exit 1
+if [ "$NPU_MAILBOX_SHA" != "8b0d5139616b22c03f43ab4c336cce7747859383dc0fab0ac8208b623385eb8b  $NPU_MAILBOX" ]; then
     echo 'ERROR: unreviewed Airoha NPU mailbox predecessor; review backport absorption' >&2
     exit 1
 fi
@@ -138,7 +152,9 @@ if ! check_native_reset; then
     echo 'ERROR: unreviewed Airoha reset source; review native fix absorption' >&2
     exit 1
 fi
-if [ "$(sed -n '/^define KernelPackage\/crypto-hw-eip93$/,/^endef$/p' package/kernel/linux/modules/crypto.mk | sha256sum)" != '7e9de5195ddd98c8112f82ce4f8c18d697e503adf951b33de9cb747a8e02b173  -' ]; then
+EIP93_BLOCK=$(sed -n '/^define KernelPackage\/crypto-hw-eip93$/,/^endef$/p' package/kernel/linux/modules/crypto.mk) || exit 1
+EIP93_SHA=$(printf '%s\n' "$EIP93_BLOCK" | sha256sum) || exit 1
+if [ "$EIP93_SHA" != '7e9de5195ddd98c8112f82ce4f8c18d697e503adf951b33de9cb747a8e02b173  -' ]; then
     echo 'ERROR: unreviewed EIP93 package; review CBC dependency absorption' >&2
     exit 1
 fi

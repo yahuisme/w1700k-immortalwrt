@@ -103,10 +103,11 @@ check_mtd() {
 }
 
 validate_layout() {
-  local erase_size write_size
+  local compatible erase_size write_size
   # OpenWrt target/linux/airoha/dts/an7581-w1700k-ubi.dts.
   # Validate the running installer DT, not existing UBI volume health.
-  tr '\000' '\n' < /proc/device-tree/compatible | grep -qx 'gemtek,w1700k-ubi' || die "Unsupported board"
+  compatible="$(tr '\000' '\n' < /proc/device-tree/compatible)" || die "Unsupported board"
+  printf '%s\n' "$compatible" | grep -qx 'gemtek,w1700k-ubi' || die "Unsupported board"
   check_mtd mtd0 vendor $((0x600000)) 0
   check_mtd mtd1 chainloader $((0x100000)) $((0x600000))
   check_mtd mtd2 ubi $((0x1b700000)) $((0x700000))
@@ -182,9 +183,9 @@ write_hex() {
 }
 
 get_dsd_value() {
-  key="$1"
-  src="$2"
-  grep -m1 "^${key}=" "$src" | cut -d= -f2-
+  local key="$1" src="$2" value
+  value="$(awk -F= -v key="$key" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$src")" || return
+  printf '%s\n' "$value"
 }
 
 read_factory_ecc_failures() {

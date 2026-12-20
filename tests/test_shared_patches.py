@@ -11,7 +11,7 @@ class SharedPatchTests(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/W1700K.yaml').read_text()
         self.assertEqual(custom.count('git clone --depth=1 https://github.com/yahuisme/packages.git'), 1)
         self.assertNotIn('$PKG_REPO/w1700k-patches', custom)
-        self.assertIn('-v "$PWD/user:$DK_USER"', workflow)
+        self.assertIn('-v "$PWD/user:$DK_USER:ro"', workflow)
         local = custom.index('PATCH_DIR="$DK_USER/w1700k-patches"')
         self.assertLess(local, custom.index('patch -p1 --fuzz=0'))
         self.assertIn('"$PATCH_DIR/tree/."', custom)
