@@ -406,7 +406,7 @@ jobs:
         if-no-files-found: error
 
     - name: Publish firmware and prune releases
-      if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.stage.outcome == 'success' && steps.record.outcome == 'success' && steps.record_upload.outcome == 'success' }}
+      if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.stage.outcome == 'success' }}
       env:
         GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
       run: |

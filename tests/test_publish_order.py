@@ -14,7 +14,7 @@ from record_fixture import prepare, DRAFT_API, CURRENT_ID, PUBLIC
 from test_release_retention import tag_delete
 
 
-PUBLISH_GATE = "${{ !cancelled() && github.ref == 'refs/heads/main' && steps.stage.outcome == 'success' && steps.record.outcome == 'success' && steps.record_upload.outcome == 'success' }}"
+PUBLISH_GATE = "${{ !cancelled() && github.ref == 'refs/heads/main' && steps.stage.outcome == 'success' }}"
 
 
 def release_deletes(calls):
@@ -165,7 +165,6 @@ export -f sudo nproc make python3 docker_exec git
                     if name == stage['name'] and fault == 'cancel_after_stage':
                         cancelled = True
                 should_publish = fault not in ('environment', 'Validate formal firmware', 'Build installer', 'Download sources', 'Compile firmware', stage['name'],
-                                               'Collect build record', 'Upload build record',
                                                'cancel_before_compile', 'cancel_after_stage', 'other-branch', 'tag-ref')
                 self.assertEqual(publish['name'] in executed, should_publish, (fault, outcomes))
                 if fault in ('other-branch', 'tag-ref'):
@@ -441,9 +440,7 @@ export -f make docker_exec sudo git
         for fault in ('none', 'download', 'compile', 'validation', 'cancel', 'package', 'save', 'readback', 'publish', 'metadata', 'metadata-feed', 'metadata-external', 'metadata-external-invalid', 'upload'):
             with self.subTest(fault=fault):
                 outcomes, executed, inventory, log = self.replay(fault)
-                published = fault not in ('download', 'compile', 'validation', 'cancel',
-                                         'metadata', 'metadata-feed', 'metadata-external',
-                                         'metadata-external-invalid', 'upload')
+                published = fault not in ('download', 'compile', 'validation', 'cancel')
                 if fault == 'download':
                     self.assertEqual(outcomes['Download sources'], 'failure', log)
                     self.assertEqual(outcomes['Compile firmware'], 'skipped', log)
@@ -466,15 +463,11 @@ export -f make docker_exec sudo git
                 if fault == 'upload':
                     self.assertEqual(outcomes['Upload build record'], 'failure', log)
                     self.assertEqual(self.conclusions['Upload build record'], 'success', log)
-                if fault in ('none', 'publish'):
+                if fault in ('none', 'publish', 'metadata', 'metadata-feed', 'metadata-external', 'metadata-external-invalid', 'upload'):
                     self.assertEqual({item['key'] for item in inventory['entries']},
                                      {MATRIX[tier] + 'new' for tier in ('cc', 'tc', 'dl')}, log)
                     self.assertLess(executed.index('Prune old download caches'),
                                     executed.index('Publish firmware and prune releases'))
-                elif fault in ('metadata', 'metadata-feed', 'metadata-external',
-                               'metadata-external-invalid', 'upload'):
-                    self.assertEqual({item['key'] for item in inventory['entries']},
-                                     {MATRIX[tier] + 'new' for tier in ('cc', 'tc', 'dl')}, log)
                 else:
                     self.assertTrue({1, 2, 3} <= {item['id'] for item in inventory['entries']}, log)
                 if fault in ('save', 'readback'):
