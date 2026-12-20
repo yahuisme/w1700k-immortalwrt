@@ -1,0 +1,38 @@
+--- a/package/base-files/files/lib/upgrade/nand.sh
++++ b/package/base-files/files/lib/upgrade/nand.sh
+@@ -110,14 +110,16 @@
+ 
+ nand_remove_ubiblock() {
+ 	local ubivol="$1"
++	local retries="${2:-0}"
+ 
+ 	local ubiblk="ubiblock${ubivol:3}"
+ 	if [ -e "/dev/$ubiblk" ]; then
+ 		umount "/dev/$ubiblk" 2>/dev/null && echo "unmounted /dev/$ubiblk" || :
+-		if ! ubiblock -r "/dev/$ubivol"; then
+-			echo "cannot remove $ubiblk"
+-			return 1
+-		fi
++		until ubiblock -r "/dev/$ubivol"; do
++			[ "$retries" -gt 0 ] || { echo "cannot remove $ubiblk"; return 1; }
++			sleep 1 || return 1
++			retries=$((retries - 1))
++		done
+ 	fi
+ }
+ 
+@@ -207,9 +209,13 @@
+ 	local data_ubivol="$( nand_find_volume $data_ubidev rootfs_data )"
+ 	[ "$root_ubivol" = "$kern_ubivol" ] && root_ubivol=
+ 
++	# FITBLK_RELEASE is asynchronous; wait for the W1700K FIT volume only.
++	local fit_retries=0
++	[ "$CI_KERNPART" = fit ] && [ "$(board_name)" = gemtek,w1700k-ubi ] && fit_retries=5
++
+ 	# remove ubiblocks
+-	[ "$kern_ubivol" ] && { nand_remove_ubiblock $kern_ubivol || return 1; }
++	[ "$kern_ubivol" ] && { nand_remove_ubiblock "$kern_ubivol" "$fit_retries" || return 1; }
+ 	[ "$root_ubivol" ] && { nand_remove_ubiblock $root_ubivol || return 1; }
+ 	[ "$data_ubivol" ] && { nand_remove_ubiblock $data_ubivol || return 1; }
+ 
+ 	# kill volumes

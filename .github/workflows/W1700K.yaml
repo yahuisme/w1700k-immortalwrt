@@ -86,9 +86,9 @@ jobs:
         docker_exec DK bash -e -c '
           # Match OpenWrt source-mirror permissions when download.pl falls back to Git.
           umask 022
-          git config --global tar.umask 0022
           . "$DK_PROFILE/settings.ini"
-          [[ $REPO_URL && $REPO_BRANCH ]] || { echo "::error::Missing source settings"; exit 1; }
+          [[ $REPO_URL = https://github.com/immortalwrt/immortalwrt && $REPO_BRANCH = master ]] || { echo "::error::Expected official ImmortalWrt master"; exit 1; }
+          git config --global tar.umask 0022
           mkdir -p $DK_OPENWRT
           cd $DK_OPENWRT
           if [ ! -d .git ]; then git init; fi

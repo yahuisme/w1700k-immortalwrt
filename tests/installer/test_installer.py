@@ -378,6 +378,71 @@ read -r answer
         self.assertNotEqual(self.run_ash(script).returncode, 0)
         self.assertEqual(self.calls, '')
 
+    def test_fit_upgrade_waits_for_ubiblock_before_replacing_volume(self):
+        image = b'\xd0\x0d\xfe\xedfixture'
+        for board, recovery, busy, attempts, written in (
+            ('gemtek,w1700k-ubi', True, 0, 1, True),
+            ('gemtek,w1700k-ubi', True, 2, 3, True),
+            ('gemtek,w1700k-ubi', False, 2, 3, True),
+            ('gemtek,w1700k-ubi', True, 6, 6, False),
+            ('other,board', False, 2, 1, False),
+        ):
+            with self.subTest(board=board, recovery=recovery, busy=busy), tempfile.TemporaryDirectory() as work:
+                self.real_upgrade_helpers()
+                source = Path(work) / 'package/base-files/files/lib/upgrade/nand.sh'
+                source.parent.mkdir(parents=True)
+                source.write_bytes((self.root / 'lib/upgrade/nand.sh').read_bytes())
+                payload = ROOT / 'user/w1700k-patches/patches/007-w1700k-fit-release-retry.patch'
+                subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0', '-i', str(payload)],
+                               cwd=work, check=True, capture_output=True)
+                self.put('lib/upgrade/nand.sh', source.read_bytes())
+                self.put('lib/upgrade/zz-recovery.sh', (ROOT / 'installer/recovery/lib/upgrade/zz-recovery.sh')
+                         .read_bytes() if recovery else b'')
+                self.put('tmp/sysinfo/board_name', board)
+                self.put('tmp/firmware.bin', image)
+                self.put('sys/firmware/devicetree/base/chosen/rootdisk', b'\0\0\0\x01')
+                self.put('sys/class/mtd/mtd2/of_node/volumes/fit/phandle', b'\0\0\0\x01')
+                self.put('sys/class/mtd/mtd2/of_node/volumes/fit/volname', 'fit\n')
+                for n, name in enumerate(('ubootenv', 'ubootenv2', 'factory', 'recovery', 'fit')):
+                    self.put(f'sys/class/ubi/ubi0_{n}/name', name + '\n')
+                self.put('dev/ubi0_4', 'old FIT')
+                self.put('dev/ubiblock0_4', '')
+                self.put('dev/fit0', '')
+                self.put('tmp/busy', str(busy) + '\n')
+                self.put('calls', '')
+                self.stub('fitblk', 'echo "fitblk $*" >> /calls\n: > /tmp/released\n')
+                self.stub('umount', 'exit 1\n')
+                self.stub('ubiblock', '''echo "ubiblock $*" >> /calls
+[ "$*" = '-r /dev/ubi0_4' ] && [ -f /tmp/released ] || exit 1
+read remaining < /tmp/busy
+if [ "$remaining" -gt 0 ]; then
+  echo "$((remaining - 1))" > /tmp/busy
+  exit 1
+fi
+rm /dev/ubiblock0_4
+''')
+                (self.root / 'tmp/released').unlink(missing_ok=True)
+                ls = self.root / 'bin/ls'
+                if not ls.is_symlink():
+                    ls.symlink_to('busybox')
+                result = self.run_ash('''. /lib/functions.sh; include /lib/upgrade
+sleep() { /bin/sleep "$@"; }
+fit_do_upgrade /tmp/firmware.bin''')
+                calls = self.calls.splitlines()
+                self.assertEqual(calls.count('fitblk /dev/fit0'), 1, result.stdout)
+                self.assertEqual(calls.count('ubiblock -r /dev/ubi0_4'), attempts, result.stdout)
+                self.assertEqual(calls.count('sleep 1'), attempts - 1)
+                self.assertNotIn('ubiformat', self.calls)
+                self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), image if written else b'old FIT')
+                mutations = [i for i, call in enumerate(calls) if call.startswith(('ubirmvol ', 'ubiupdatevol '))]
+                if written:
+                    self.assertIn('sysupgrade successful', result.stdout)
+                    self.assertTrue(mutations)
+                    self.assertGreater(mutations[0], max(i for i, call in enumerate(calls) if call.startswith('ubiblock ')))
+                else:
+                    self.assertIn('cannot remove ubiblock0_4', result.stdout)
+                    self.assertFalse(mutations)
+
     def run_installer(self, answer="yes\n", preinit=False):
         script = ". /preinit; echo NORMAL_BOOT" if preinit else "/installer/install.sh"
         return self.run_ash(script, answer)

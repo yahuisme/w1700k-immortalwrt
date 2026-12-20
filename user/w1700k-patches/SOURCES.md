@@ -10,6 +10,7 @@
 | 风扇 | `003` | 只初始化识别到的 NCT7802，写入失败时尝试恢复自动控制；[OpenWrt #26929](https://github.com/openwrt/openwrt/pull/26929) |
 | EIP93 | `005` | 补 CBC 软件包依赖；[OpenWrt #26863](https://github.com/openwrt/openwrt/pull/26863) |
 | 原生升级 | `006` | W1700K 与同平台机型共用 `fit_check_image`；本项目 |
+| 原生升级 | `007` | 限时重试移除 W1700K FIT 块设备，等待异步释放；本项目 |
 | Chainloader | [U-Boot `999`](../default/999-w1700k-recovery.patch) | 改编自 Stepan Mazurov 的 [w1700k-boot `0002`](https://github.com/smazurov/w1700k-boot/blob/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda/patches/0002-uboot-airoha-align-the-Gemtek-W1700K-chainloader-wit.patch)：Reset 直启本机 Recovery，不自动修复或写入 UBI；本项目的 TFTP 安装菜单默认请求 `initramfs-installer.itb` |
 | mt76 | `911` | 刷新发射功率限制；适配 Yanghan Ye 的 OpenW1700k `0011` |
 | mt76 | `913`、`914` | 截断 TX-free 仍完成已处理项的回收；归还 RRO 丢弃路径的缓冲区；[OpenW1700k 原修复][C] / [后续修正][D]（`913`）、本项目（`914`） |

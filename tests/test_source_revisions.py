@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class SourceRevisionTests(unittest.TestCase):
     def test_nested_prepare_logs_and_failures(self):
         block = render(step('inputs')['run'], {})
-        for phase in ('', 'fetch', 'git-access', 'feed-revision', 'update', 'install', 'custom'):
+        for phase in ('', 'wrong-source', 'wrong-branch', 'fetch', 'git-access', 'feed-revision', 'update', 'install', 'custom'):
             with self.subTest(phase=phase), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 source = base / 'source'
@@ -22,7 +22,10 @@ class SourceRevisionTests(unittest.TestCase):
                 (profile / 'tree').mkdir(parents=True)
                 (profile / 'files').mkdir()
                 (source / 'feeds/luci/.git').mkdir(parents=True)
-                (profile / 'settings.ini').write_text('REPO_URL=https://github.com/immortalwrt/immortalwrt\nREPO_BRANCH=master\n')
+                source_url = ('https://github.com/openwrt/openwrt' if phase == 'wrong-source' else
+                              'https://github.com/immortalwrt/immortalwrt')
+                branch = 'other' if phase == 'wrong-branch' else 'master'
+                (profile / 'settings.ini').write_text(f'REPO_URL={source_url}\nREPO_BRANCH={branch}\n')
                 kept = 'src-git luci fixture\nsrc-git video-extra fixture\n# src-git video example\n'
                 defaults = kept + '  src-git-full\tvideo fixture\n'
                 (source / 'feeds.conf.default').write_text(defaults)
@@ -66,8 +69,13 @@ class SourceRevisionTests(unittest.TestCase):
                 '''
                 result = subprocess.run(['bash', '-eo', 'pipefail', '-c', stub + block],
                                         cwd=base, env=env, text=True, capture_output=True)
-                expected = 1 if phase in ('update', 'install') else (19 if phase else 0)
+                expected = 1 if phase in ('wrong-source', 'wrong-branch', 'update', 'install') else (19 if phase else 0)
                 self.assertEqual(result.returncode, expected, result.stderr)
+                if phase in ('wrong-source', 'wrong-branch'):
+                    self.assertIn('Expected official ImmortalWrt master', result.stdout)
+                    self.assertFalse((base / 'calls').exists())
+                    self.assertFalse((base / 'output').exists())
+                    continue
                 calls = (base / 'calls').read_text()
                 if phase:
                     self.assertNotIn('\nkey\n', '\n' + calls)

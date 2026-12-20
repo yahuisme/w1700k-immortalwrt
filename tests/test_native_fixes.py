@@ -98,6 +98,9 @@ class NativeFixes(unittest.TestCase):
         self.assertEqual(hashlib.sha256(original).hexdigest(),
                          'ef1eca528ed6d56c1d1f6c89e3588db1426c1653164b370490e4cda627025d22')
         platform.write_bytes(original)
+        nand = work / 'package/base-files/files/lib/upgrade/nand.sh'
+        nand.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / 'tests/installer/fixtures/immortalwrt/nand.sh', nand)
         (work / MAILBOX).write_bytes((FIXTURE / '924-mailbox.patch.fixture').read_bytes())
         ttyd = work / 'feeds/packages/utils/ttyd/Makefile'
         ttyd.parent.mkdir(parents=True)

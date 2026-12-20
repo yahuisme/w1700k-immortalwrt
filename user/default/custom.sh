@@ -64,6 +64,7 @@ for file in \
     patches/003-airoha-fan-init.patch \
     patches/005-eip93-cbc-dependency.patch \
     patches/006-w1700k-native-fit-check.patch \
+    patches/007-w1700k-fit-release-retry.patch \
     patches/920-wifi-non-mlo-ap-txpower.patch \
     patches/921-wifi-fractional-txpower.patch \
     patches/610-w1700k-power-30.patch \
@@ -162,8 +163,11 @@ CBC_PATCH="$PATCH_DIR/patches/005-eip93-cbc-dependency.patch"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$CBC_PATCH"
 # Extend the native AN7581 FIT check used by the formal system and Recovery.
 FIT_PATCH="$PATCH_DIR/patches/006-w1700k-native-fit-check.patch"
+FIT_RELEASE="$PATCH_DIR/patches/007-w1700k-fit-release-retry.patch"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$FIT_PATCH"
+patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$FIT_RELEASE"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$FIT_PATCH"
+patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$FIT_RELEASE"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$CBC_PATCH"
 # Preserve buildroot ownership when copying the patch overlay.
 cp -a --no-preserve=ownership "$PATCH_DIR/tree/." .
