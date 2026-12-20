@@ -65,6 +65,7 @@ for file in \
     patches/005-eip93-cbc-dependency.patch \
     patches/006-w1700k-native-fit-check.patch \
     patches/007-w1700k-fit-release-retry.patch \
+    patches/008-w1700k-recovery-volume-guard.patch \
     patches/920-wifi-non-mlo-ap-txpower.patch \
     patches/921-wifi-fractional-txpower.patch \
     patches/610-w1700k-power-30.patch \
@@ -73,6 +74,7 @@ for file in \
     tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch \
     tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch \
     tree/target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch \
+    tree/target/linux/airoha/patches-6.18/941-mtd-ubi-report-bad-peb-reserve-deficit.patch \
     tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch \
     tree/package/kernel/mt76/patches/913-mt76-mt7996-clean-up-truncated-txfree.patch \
     tree/package/kernel/mt76/patches/914-mt76-mt7996-free-rro-drop-buffers.patch \
@@ -164,10 +166,13 @@ patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$CBC_P
 # Extend the native AN7581 FIT check used by the formal system and Recovery.
 FIT_PATCH="$PATCH_DIR/patches/006-w1700k-native-fit-check.patch"
 FIT_RELEASE="$PATCH_DIR/patches/007-w1700k-fit-release-retry.patch"
+RECOVERY_GUARD="$PATCH_DIR/patches/008-w1700k-recovery-volume-guard.patch"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$FIT_PATCH"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$FIT_RELEASE"
+patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$RECOVERY_GUARD"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$FIT_PATCH"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$FIT_RELEASE"
+patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$RECOVERY_GUARD"
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$CBC_PATCH"
 # Preserve buildroot ownership when copying the patch overlay.
 cp -a --no-preserve=ownership "$PATCH_DIR/tree/." .

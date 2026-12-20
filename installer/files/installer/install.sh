@@ -82,6 +82,20 @@ check_readback_tool() (
   [ "$status" -eq 1 ]
 )
 
+require_write_tools() {
+  local tool
+  set -- ubiformat ubiattach ubimkvol ubiupdatevol mknod sync sleep
+  if [ -d /sys/class/ubi/ubi0 ]; then
+    set -- "$@" ubidetach
+    if [ -d /sys/class/block/fit0 ]; then
+      set -- "$@" fitblk
+    fi
+  fi
+  for tool; do
+    command -v "$tool" >/dev/null || die "Missing required tool: $tool"
+  done
+}
+
 check_mtd() {
   local node="/sys/class/mtd/$1"
   local name size offset
@@ -436,6 +450,8 @@ require_file "$SYSUPGRADE_IMAGE"
 verify_payloads
 stage "load upgrade helpers"
 load_upgrade_helpers
+stage "verify write tools"
+require_write_tools
 stage "verify readback tool"
 check_readback_tool || die "cmp -n capability check failed"
 

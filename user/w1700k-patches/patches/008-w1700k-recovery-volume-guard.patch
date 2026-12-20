@@ -1,0 +1,28 @@
+--- a/package/base-files/files/lib/upgrade/nand.sh
++++ b/package/base-files/files/lib/upgrade/nand.sh
+@@ -212,10 +212,22 @@
+ 	[ "$root_ubivol" ] && { nand_remove_ubiblock $root_ubivol || return 1; }
+ 	[ "$data_ubivol" ] && { nand_remove_ubiblock $data_ubivol || return 1; }
+ 
++	# The W1700K RAM Recovery supplies this check; other images stay native.
++	local strict_remove=0
++	if command -v recovery_check_space >/dev/null; then
++		[ "$CI_KERNPART" = fit ] && [ -z "$rootfs_length" ] &&
++			[ "$kern_ubidev" = "$root_ubidev" ] && [ "$kern_ubidev" = "$data_ubidev" ] || {
++			echo 'Recovery: unexpected FIT volume layout' >&2
++			return 1
++		}
++		recovery_check_space "$kern_ubidev" "$kernel_length" "$rootfs_data_max" \
++			"$kern_ubivol" "$root_ubivol" "$data_ubivol" || return 1
++		strict_remove=1
++	fi
+ 	# kill volumes
+-	[ "$kern_ubivol" ] && ubirmvol /dev/$kern_ubidev -N "$CI_KERNPART" || :
+-	[ "$root_ubivol" ] && ubirmvol /dev/$root_ubidev -N "$CI_ROOTPART" || :
+-	[ "$data_ubivol" ] && ubirmvol /dev/$data_ubidev -N rootfs_data || :
++	[ -z "$kern_ubivol" ] || ubirmvol /dev/$kern_ubidev -N "$CI_KERNPART" || [ "$strict_remove" = 0 ] || return 1
++	[ -z "$root_ubivol" ] || ubirmvol /dev/$root_ubidev -N "$CI_ROOTPART" || [ "$strict_remove" = 0 ] || return 1
++	[ -z "$data_ubivol" ] || ubirmvol /dev/$data_ubidev -N rootfs_data || [ "$strict_remove" = 0 ] || return 1
+ 
+ 	# create provisioning vol with the last volume ID, so the kernel and
+ 	# rootfs volumes keep their IDs; some devices hardcode them in root=

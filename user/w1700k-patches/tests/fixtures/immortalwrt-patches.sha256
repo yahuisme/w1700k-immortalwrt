@@ -9,6 +9,7 @@ d0cb8690dc4c2db2b21876b8deebc3390c89e7e8d054c87dd2e1f76b34931a0c  w1700k-patches
 88297af9abcb9dff1356ca3016992c8d786544e99c094f9e33ee9f6a84c99f71  w1700k-patches/patches/005-eip93-cbc-dependency.patch
 5c4f980a46eecda06907fead0667bd369536a5c76a33c4dd47aec53f35ad153e  w1700k-patches/patches/006-w1700k-native-fit-check.patch
 e2cdc26b430828eb70bbcc0bbd15567e320441480fc1d7729555058db70a466b  w1700k-patches/patches/007-w1700k-fit-release-retry.patch
+755f4563cde32a95605973c2e93a185104f2ee2586d6474e68f3582d9194aeeb  w1700k-patches/patches/008-w1700k-recovery-volume-guard.patch
 d5be1acd56980d3e2c13b77a45fc05ece07fd721390a29e60143ec8850ac0db8  w1700k-patches/patches/610-w1700k-power-30.patch
 1f2226403a444e57c21c268ac5186c7be3525be32da3ba9baa5e57c36f12e945  w1700k-patches/patches/920-wifi-non-mlo-ap-txpower.patch
 4c86b1ee361860ef872ba5a67368afb86f5d95ef77418a78d6f0e2a2990908b0  w1700k-patches/patches/921-wifi-fractional-txpower.patch
@@ -24,3 +25,4 @@ cc0c2b3ca140726c565a4cad83e447940e52d8a083efe7303ea2a90dc6ce77de  w1700k-patches
 bcffda9a782122c0c6270319bf8b7bff026a802c29aa5f04520c8ff258e41d59  w1700k-patches/tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch
 0c273105ac905fe3fe5ca5cd4078f83d9fc04cddadae552cea87f6b4033fd23a  w1700k-patches/tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch
 b1653271bdda300d5267e2b644975ad733688aa15093f46565dcdda1e139a195  w1700k-patches/tree/target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch
+5ff11615570bc0aa024c39d9722b6027048a6193d77eeebddda7754d00448c0a  w1700k-patches/tree/target/linux/airoha/patches-6.18/941-mtd-ubi-report-bad-peb-reserve-deficit.patch

@@ -1,7 +1,49 @@
 # Recovery runs from the existing UBI layout. Never let nand.sh format it
 # on an attach failure. Loaded after nand.sh, also in sysupgrade stage 2.
+# shellcheck disable=SC3043 # BusyBox ash supports local variables.
 nand_attach_ubi() {
 	[ "$1" = ubi ] && nand_find_ubi "$1"
+}
+
+# Called by nand.sh for the exact volumes it is about to replace. UBI
+# charges the rounded FIT size; UBIFS needs at least 17 LEBs for rootfs_data.
+recovery_check_space() {
+	local ubi="$1" bytes="$2" data_max="$3" provision=0 max_volumes slot vol
+	local dev="/sys/class/ubi/$1"
+	shift 3
+	max_volumes="$(cat "$dev/max_vol_count")" || return 1
+	case "$max_volumes" in ''|0*|*[!0-9]*|????*) return 1;; esac
+	if [ "${UPGRADE_OPT_ADD_PROVISIONING:-0}" -gt 0 ] &&
+	   [ -z "$(nand_find_volume "$ubi" provisioning)" ]; then
+		slot="${ubi}_$((max_volumes - 1))"
+		if [ -e "/sys/class/ubi/$slot" ] || [ -L "/sys/class/ubi/$slot" ]; then
+			case " $* " in
+				*" $slot "*) ;;
+				*) echo 'Recovery: provisioning volume slot is occupied' >&2; return 1;;
+			esac
+		fi
+		provision=131072
+	fi
+	for vol; do
+		shift
+		[ -n "$vol" ] && set -- "$@" "/sys/class/ubi/$vol/reserved_ebs"
+	done
+	awk -v bytes="$bytes" -v data_max="$data_max" -v provision="$provision" -v slots="$max_volumes" '
+		FNR != 1 || $0 !~ /^(0|[1-9][0-9]*)$/ || length($0) > 9 { exit 1 }
+		NR == 1 { leb = $0 + 0; next }
+		NR == 2 { if ($0 + 0 > slots) exit 1; slots -= $0; next }
+		NR == 3 { total -= $0; next }
+		{ total += $0 }
+		END {
+			if (NR != ARGC - 1 || leb < 15360 || bytes !~ /^[1-9][0-9]*$/ ||
+			    length(bytes) > 9 || (data_max != "" && (data_max !~ /^[0-9]+$/ || data_max <= 16 * leb)) ||
+			    slots + NR - 4 < 2 + (provision > 0) ||
+			    total < int((bytes + leb - 1) / leb) + int((provision + leb - 1) / leb) + 17) exit 1
+		}
+	' "$dev/eraseblock_size" "$dev/volumes_count" "$dev/bad_peb_reserve_deficit" "$dev/avail_eraseblocks" "$@" || {
+		echo 'Recovery: insufficient UBI capacity or invalid volume information' >&2
+		return 1
+	}
 }
 
 # validate_firmware_image has already checked metadata and signatures.

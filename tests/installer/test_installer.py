@@ -354,13 +354,34 @@ read -r answer
                 self.assertEqual(result.stdout.strip(), f'{status} 0')
                 self.assertEqual(self.calls, '')
 
+    def load_recovery(self):
+        ls = self.root / 'bin/ls'
+        if not ls.is_symlink():
+            ls.symlink_to('busybox')
+        self.put('lib/upgrade/zz-recovery.sh',
+                 (ROOT / 'installer/recovery/lib/upgrade/zz-recovery.sh').read_bytes())
+        for name, value in (('eraseblock_size', 126976), ('max_vol_count', 128),
+                            ('volumes_count', 6), ('avail_eraseblocks', 64),
+                            ('bad_peb_reserve_deficit', 0)):
+            self.put(f'sys/class/ubi/ubi0/{name}', f'{value}\n')
+
+    def patch_native_nand(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / 'package/base-files/files/lib/upgrade/nand.sh'
+            source.parent.mkdir(parents=True)
+            source.write_bytes((self.root / 'lib/upgrade/nand.sh').read_bytes())
+            patches = ROOT / 'user/w1700k-patches/patches'
+            for name in ('007-w1700k-fit-release-retry.patch', '008-w1700k-recovery-volume-guard.patch'):
+                result = subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0', '-i', str(patches / name)],
+                                        cwd=work, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.put('lib/upgrade/nand.sh', source.read_bytes())
+
     def test_recovery_upgrade_never_formats_unattached_ubi(self):
         self.real_upgrade_helpers()
+        self.patch_native_nand()
+        self.load_recovery()
         self.stub('ubiattach', 'echo attach >> /calls; exit 1')
-        (self.root / 'bin/ls').symlink_to('busybox')
-        overlay = ROOT / 'installer/recovery/lib/upgrade'
-        for helper in overlay.glob('*.sh'):
-            self.put('lib/upgrade/' + helper.name, helper.read_bytes())
         self.put('tmp/firmware.bin', b'fixture')
         self.put('sys/class/ubi/ubi0_0/name', 'ubootenv')
         self.put('sys/class/ubi/ubi0_1/name', 'ubootenv2')
@@ -378,6 +399,70 @@ read -r answer
         self.assertNotEqual(self.run_ash(script).returncode, 0)
         self.assertEqual(self.calls, '')
 
+    def test_recovery_preflights_capacity_and_stops_on_failed_removal(self):
+        self.real_upgrade_helpers()
+        self.patch_native_nand()
+        self.load_recovery()
+        self.put('tmp/sysinfo/board_name', 'gemtek,w1700k-ubi\n')
+        image = b'\xd0\x0d\xfe\xed' + bytes(126973)  # Just over one LEB.
+        self.put('tmp/firmware.bin', image)
+        self.stub('ubirmvol', '''echo "ubirmvol $*" >> /calls
+[ "$3" != "$(cat /tmp/fail-remove)" ] || exit 8
+for vol in /sys/class/ubi/ubi0_*; do
+  if [ "$(cat "$vol/name")" = "$3" ]; then rm -rf "$vol"; exit 0; fi
+done
+exit 1
+''')
+        script = '. /lib/functions.sh; include /lib/upgrade; CI_KERNPART=fit; nand_upgrade_fit /tmp/firmware.bin cat'
+        for mode, free, data, failed_volume in (
+            ('exact', '0', 18, ''), ('short', '0', 17, ''),
+            ('invalid', '18446744073709551616', 18, ''), ('remove', '0', 18, 'fit'),
+            ('no-slots', '0', 18, ''), ('unreadable', '0', 18, ''), ('small-overlay', '0', 18, ''),
+            ('reserve-exact', '0', 19, ''), ('reserve-short', '0', 18, ''),
+            ('reserve-unknown', '0', 18, ''), ('provision-exact', '0', 20, ''),
+            ('provision-occupied', '0', 20, ''),
+        ):
+            with self.subTest(mode=mode):
+                self.put('calls', '')
+                self.put('tmp/fail-remove', failed_volume)
+                self.put('sys/class/ubi/ubi0/avail_eraseblocks', free + '\n')
+                self.put('sys/class/ubi/ubi0/volumes_count', '129\n' if mode == 'no-slots' else
+                         '7\n' if mode == 'provision-occupied' else '6\n')
+                self.put('sys/class/ubi/ubi0/bad_peb_reserve_deficit', '1\n' if mode.startswith('reserve-') else '0\n')
+                if mode == 'reserve-unknown':
+                    (self.root / 'sys/class/ubi/ubi0/bad_peb_reserve_deficit').unlink()
+                self.stub('fw_printenv', 'echo 2031616\n' if mode == 'small-overlay' else 'exit 1\n')
+                for n, name, lebs in ((0, 'ubootenv', 1), (1, 'ubootenv2', 1), (2, 'factory', 1),
+                                      (3, 'recovery', 100), (4, 'fit', 1), (5, 'rootfs_data', data)):
+                    self.put(f'sys/class/ubi/ubi0_{n}/name', name + '\n')
+                    self.put(f'sys/class/ubi/ubi0_{n}/reserved_ebs', f'{lebs}\n')
+                    self.put(f'dev/ubi0_{n}', name.encode())
+                if mode == 'unreadable':
+                    (self.root / 'sys/class/ubi/ubi0_5/reserved_ebs').unlink()
+                shutil.rmtree(self.root / 'sys/class/ubi/ubi0_127', ignore_errors=True)
+                if mode == 'provision-occupied':
+                    self.put('sys/class/ubi/ubi0_127/name', 'unrelated\n')
+                    self.put('dev/ubi0_127', b'keep')
+                result = self.run_ash('UPGRADE_OPT_ADD_PROVISIONING=' + str(int(mode.startswith('provision-'))) + '; ' + script)
+                self.assertNotIn('ubiformat', self.calls)
+                self.assertEqual((self.root / 'dev/ubi0_3').read_bytes(), b'recovery')
+                if mode in ('exact', 'reserve-exact', 'provision-exact'):
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), image)
+                    if mode == 'provision-exact':
+                        self.assertEqual((self.root / 'sys/class/ubi/ubi0_127/name').read_text(), 'provisioning\n')
+                else:
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    for n, name in ((4, 'fit'), (5, 'rootfs_data')):
+                        self.assertEqual((self.root / f'dev/ubi0_{n}').read_bytes(), name.encode())
+                        self.assertEqual((self.root / f'sys/class/ubi/ubi0_{n}/name').read_text(), name + '\n')
+                    self.assertEqual(self.calls, 'ubirmvol /dev/ubi0 -N fit\n' if failed_volume else '')
+                    if not failed_volume:
+                        self.assertIn('Recovery:', result.stdout)
+                    if mode == 'provision-occupied':
+                        self.assertIn('provisioning volume slot', result.stdout)
+                        self.assertEqual((self.root / 'dev/ubi0_127').read_bytes(), b'keep')
+
     def test_fit_upgrade_waits_for_ubiblock_before_replacing_volume(self):
         image = b'\xd0\x0d\xfe\xedfixture'
         for board, recovery, busy, attempts, written in (
@@ -387,17 +472,17 @@ read -r answer
             ('gemtek,w1700k-ubi', True, 6, 6, False),
             ('other,board', False, 2, 1, False),
         ):
-            with self.subTest(board=board, recovery=recovery, busy=busy), tempfile.TemporaryDirectory() as work:
+            with self.subTest(board=board, recovery=recovery, busy=busy):
                 self.real_upgrade_helpers()
-                source = Path(work) / 'package/base-files/files/lib/upgrade/nand.sh'
-                source.parent.mkdir(parents=True)
-                source.write_bytes((self.root / 'lib/upgrade/nand.sh').read_bytes())
-                payload = ROOT / 'user/w1700k-patches/patches/007-w1700k-fit-release-retry.patch'
-                subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0', '-i', str(payload)],
-                               cwd=work, check=True, capture_output=True)
-                self.put('lib/upgrade/nand.sh', source.read_bytes())
-                self.put('lib/upgrade/zz-recovery.sh', (ROOT / 'installer/recovery/lib/upgrade/zz-recovery.sh')
-                         .read_bytes() if recovery else b'')
+                # Each simulated upgrade may create rootfs_data for the next case.
+                shutil.rmtree(self.root / 'sys/class/ubi/ubi0_5', ignore_errors=True)
+                self.patch_native_nand()
+                if recovery:
+                    self.load_recovery()
+                    self.put('sys/class/ubi/ubi0/volumes_count', '5\n')
+                    self.put('sys/class/ubi/ubi0_4/reserved_ebs', '1\n')
+                else:
+                    (self.root / 'lib/upgrade/zz-recovery.sh').unlink(missing_ok=True)
                 self.put('tmp/sysinfo/board_name', board)
                 self.put('tmp/firmware.bin', image)
                 self.put('sys/firmware/devicetree/base/chosen/rootdisk', b'\0\0\0\x01')
@@ -464,6 +549,28 @@ fit_do_upgrade /tmp/firmware.bin''')
         self.assertIn("stage=verify payload", p.stdout)
         self.assertEqual(self.calls, "", p.stdout)
         self.assertFalse((self.root / FACTORY_BLOB).exists())
+
+    def test_installer_requires_ubi_tools_before_confirmation(self):
+        for cmd in ('ubidetach', 'ubiformat', 'ubiattach', 'ubimkvol', 'ubiupdatevol', 'mknod', 'sync'):
+            with self.subTest(cmd=cmd):
+                path = self.root / 'bin' / cmd
+                saved = path.read_bytes()
+                path.unlink()
+                self.put('calls', '')
+                try:
+                    result = self.run_installer()
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(f'Missing required tool: {cmd}', result.stdout)
+                    self.assertNotIn('Initialize/reinstall', result.stdout)
+                    self.assertEqual(self.calls, '')
+                finally:
+                    self.put('bin/' + cmd, saved, 0o755)
+        self.mapped_fit()
+        (self.root / 'bin/fitblk').unlink()
+        result = self.run_installer()
+        self.assertIn('Missing required tool: fitblk', result.stdout)
+        self.assertNotIn('Initialize/reinstall', result.stdout)
+        self.assertEqual(self.calls, '')
 
     def test_cmp_capability_is_proved_before_any_ubi_mutation(self):
         for body in ('[ "$1" != -n ] || exit 2\nexec /bin/busybox cmp "$@"\n',

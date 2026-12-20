@@ -1,0 +1,36 @@
+--- a/drivers/mtd/ubi/build.c
++++ b/drivers/mtd/ubi/build.c
+@@ -132,6 +132,8 @@
+ 	__ATTR(max_ec, S_IRUGO, dev_attribute_show, NULL);
+ static struct device_attribute dev_reserved_for_bad =
+ 	__ATTR(reserved_for_bad, S_IRUGO, dev_attribute_show, NULL);
++static struct device_attribute dev_bad_peb_reserve_deficit =
++	__ATTR(bad_peb_reserve_deficit, S_IRUGO, dev_attribute_show, NULL);
+ static struct device_attribute dev_bad_peb_count =
+ 	__ATTR(bad_peb_count, S_IRUGO, dev_attribute_show, NULL);
+ static struct device_attribute dev_max_vol_count =
+@@ -359,6 +361,16 @@
+ 	 */
+ 	ubi = container_of(dev, struct ubi_device, dev);
+ 
++	if (attr == &dev_bad_peb_reserve_deficit) {
++		int deficit;
++
++		/* Reclaimed PEBs refill this deficit before becoming available. */
++		spin_lock(&ubi->volumes_lock);
++		deficit = max(0, ubi->beb_rsvd_level - ubi->beb_rsvd_pebs);
++		spin_unlock(&ubi->volumes_lock);
++		return sysfs_emit(buf, "%d\n", deficit);
++	}
++
+ 	if (attr == &dev_eraseblock_size)
+ 		ret = sprintf(buf, "%d\n", ubi->leb_size);
+ 	else if (attr == &dev_avail_eraseblocks)
+@@ -396,6 +408,7 @@
+ 	&dev_volumes_count.attr,
+ 	&dev_max_ec.attr,
+ 	&dev_reserved_for_bad.attr,
++	&dev_bad_peb_reserve_deficit.attr,
+ 	&dev_bad_peb_count.attr,
+ 	&dev_max_vol_count.attr,
+ 	&dev_min_io_size.attr,
