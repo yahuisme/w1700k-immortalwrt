@@ -294,7 +294,7 @@ p.write_text(json.dumps(s))' "$@"
 docker_exec() {
     shift
     if [ "$1" = python3 ] && [ "$2" = /cache-scripts/build_record.py ]; then
-        python3 scripts/build_record.py "$DK_OPENWRT" build-record
+        python3 scripts/build_record.py "$DK_OPENWRT" build-record "$5"
     elif [ "$1" = python3 ] && [ "$2" = /cache-scripts/build_installer.py ]; then
         # No make/firmware build: complete fixture bytes and evidence preexist.
         [ "$FAULT" != installer ]

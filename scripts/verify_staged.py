@@ -17,9 +17,14 @@ except ImportError:
 def load_acceptance(accepted, binding):
     profile = load(Path(__file__).resolve().parents[1] / 'user/default')
     path = Path(accepted)
-    if path.is_symlink() or not path.is_file() or not re.fullmatch(r'[0-9a-f]{64}', binding):
+    if path.is_symlink() or not path.is_file():
         raise ValueError('invalid native acceptance binding')
-    raw = path.read_bytes()
+    return acceptance_rows(path.read_bytes(), binding, profile)
+
+
+def acceptance_rows(raw, binding, profile):
+    if not re.fullmatch(r'[0-9a-f]{64}', binding):
+        raise ValueError('invalid native acceptance binding')
     if hashlib.sha256(raw).hexdigest() != binding:
         raise ValueError('native acceptance record changed')
     record = json.loads(raw)

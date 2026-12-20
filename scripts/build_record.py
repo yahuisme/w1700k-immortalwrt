@@ -13,12 +13,14 @@ try:
     from .build_profile import load
     from .firmware_images import collect as collect_images
     from .external_packages import ARCH, REPOSITORIES
+    from .verify_staged import acceptance_rows
 except ImportError:
     # Also support direct execution and importlib file-based test loaders.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from build_profile import load
     from firmware_images import collect as collect_images
     from external_packages import ARCH, REPOSITORIES
+    from verify_staged import acceptance_rows
 
 
 def validate_external(record):
@@ -61,7 +63,7 @@ def validate_external(record):
     return record
 
 
-def collect(source, destination):
+def collect(source, destination, accepted_digest=''):
     os.umask(0o022)
     source, destination = Path(source), Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -181,7 +183,10 @@ def collect(source, destination):
         for path in metadata:
             copy(path, str(Path('targets') / path.relative_to(targets)))
         try:
-            entries = collect_images(targets, profile)
+            # Successful staging already measured the accepted image set.
+            # Without stage acceptance, still inspect native outputs for diagnostics.
+            entries = (acceptance_rows(sys.stdin.buffer.read(), accepted_digest, profile)
+                       if accepted_digest else collect_images(targets, profile))
         except (OSError, ValueError) as exc:
             errors.append('Firmware images invalid: ' + str(exc))
     write('sha256sums', ''.join(f"{e['digest'].removeprefix('sha256:')}  {profile['target']}/{e['name']}\n" for e in entries) if profile else '')

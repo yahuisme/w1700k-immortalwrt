@@ -80,6 +80,29 @@ class RecordContract(unittest.TestCase):
         return subprocess.run(['python3', str(ROOT / 'scripts/build_record.py'), str(base),
                                str(base / 'record')], capture_output=True, text=True)
 
+    def test_record_reuses_bound_acceptance_without_rehashing_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            _, paths = self.fixture(base)
+            entries = [dict(name=p.name, size=p.stat().st_size,
+                            digest='sha256:' + hashlib.sha256(p.read_bytes()).hexdigest())
+                       for p in sorted(paths)]
+            raw = json.dumps(dict(version=1, images=entries))
+            binding = hashlib.sha256(raw.encode()).hexdigest()
+            for p in paths:
+                p.unlink()
+            command = ['python3', str(ROOT / 'scripts/build_record.py'), str(base), str(base / 'record'), binding]
+            for accepted in (raw, raw + ' '):
+                result = subprocess.run(command, input=accepted, capture_output=True, text=True)
+                record = json.loads((base / 'record/build.json').read_text())
+                if accepted == raw:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(record['images'], entries)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('native acceptance record changed', result.stderr)
+                    self.assertEqual(record['images'], [])
+
     def test_versioned_record_and_legacy_revisions(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

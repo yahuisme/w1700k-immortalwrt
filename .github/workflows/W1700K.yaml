@@ -386,12 +386,17 @@ jobs:
       id: record
       continue-on-error: true
       if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+      env:
+        ACCEPTED_DIGEST: ${{ steps.stage.outputs.acceptance }}
       run: |
         mkdir -p build-record
         printf 'repository=%s\nworkflow_sha=%s\nrun_id=%s\nrun_attempt=%s\nrunner_os=%s\nrunner_arch=%s\nimage_id=%s\nbuilder_fingerprint=%s\n' \
           "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
           "$RUNNER_OS" "$RUNNER_ARCH" "$IMAGE_ID" "$BUILDER_FINGERPRINT" > build-record/environment.txt
-        docker_exec DK python3 /cache-scripts/build_record.py "$DK_OPENWRT" /build-record > build-record/collection.log 2>&1 || { cat build-record/collection.log; exit 1; }
+        input=/dev/null
+        if [ -n "$ACCEPTED_DIGEST" ]; then input=firmware/accepted-images.json; fi
+        docker_exec DK python3 /cache-scripts/build_record.py "$DK_OPENWRT" /build-record "$ACCEPTED_DIGEST" \
+          < "$input" > build-record/collection.log 2>&1 || { cat build-record/collection.log; exit 1; }
         [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ && "$BUILDER_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]]
 
     - name: Upload build record
