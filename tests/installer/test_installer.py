@@ -298,6 +298,25 @@ rm -rf /sys/class/ubi/ubi0*
                 self.assertNotIn('Initialize/reinstall', p.stdout)
                 self.assertFalse((self.root / 'tmp/factory-build').exists())
 
+    def test_installer_lost_attachment_after_recovery_never_reformats(self):
+        self.real_upgrade_helpers()
+        self.stub('ubiupdatevol', '''echo "ubiupdatevol $*" >> /calls
+cp "$2" "$1" || exit 1
+if [ "$1" = /dev/ubi0_3 ]; then rm /sys/class/ubi/ubi0/mtd_num; fi
+''')
+        self.stub('ubiattach', '''echo "ubiattach $*" >> /calls
+mkdir -p /sys/class/ubi/ubi0
+[ ! -e /sys/class/ubi/ubi0_3 ] || exit 1
+echo 2 > /sys/class/ubi/ubi0/mtd_num
+''')
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('stage=write fit', result.stdout)
+        self.assertIn('ubiupdatevol /dev/ubi0_3', self.calls)
+        self.assertEqual(self.calls.count('ubiformat '), 1, self.calls)
+        self.assertEqual(self.calls.count('ubiattach '), 1, self.calls)
+        self.assertNotIn('reboot', self.calls)
+
     def test_real_helpers_fit_write_failure_stops_before_reboot(self):
         self.real_upgrade_helpers()
         self.stub("ubiupdatevol", '''echo "ubiupdatevol $*" >> /calls
@@ -388,6 +407,7 @@ read -r answer
         self.put('sys/class/ubi/ubi0_2/name', 'factory')
         self.put('sys/class/ubi/ubi0_3/name', 'recovery')
         self.put('sys/class/ubi/ubi0_127/name', 'provisioning')
+        self.put('sys/class/ubi/ubi0/volumes_count', '5\n')
         self.put('dev/ubi0_127', b'preserve')
         script = '. /lib/functions.sh; include /lib/upgrade; CI_KERNPART=fit; nand_upgrade_fit /tmp/firmware.bin cat'
         self.assertEqual(self.run_ash(script).returncode, 0)
@@ -420,7 +440,8 @@ exit 1
             ('no-slots', '0', 18, ''), ('unreadable', '0', 18, ''), ('small-overlay', '0', 18, ''),
             ('reserve-exact', '0', 19, ''), ('reserve-short', '0', 18, ''),
             ('reserve-unknown', '0', 18, ''), ('provision-exact', '0', 20, ''),
-            ('provision-occupied', '0', 20, ''),
+            ('provision-occupied', '0', 20, ''), ('missing-name', '64', 18, ''),
+            ('missed-fit', '64', 18, ''), ('count-mismatch', '64', 18, ''),
         ):
             with self.subTest(mode=mode):
                 self.put('calls', '')
@@ -439,11 +460,22 @@ exit 1
                     self.put(f'dev/ubi0_{n}', name.encode())
                 if mode == 'unreadable':
                     (self.root / 'sys/class/ubi/ubi0_5/reserved_ebs').unlink()
+                if mode == 'missing-name':
+                    (self.root / 'sys/class/ubi/ubi0_2/name').unlink()
+                if mode == 'count-mismatch':
+                    self.put('sys/class/ubi/ubi0/volumes_count', '7\n')
+                fault = ''
+                if mode == 'missed-fit':
+                    fault = '''
+cat() {
+  case "$1" in */ubi0_4/name) if [ ! -e /tmp/missed ]; then : > /tmp/missed; return 1; fi;; esac
+  /bin/cat "$@"
+};'''
                 shutil.rmtree(self.root / 'sys/class/ubi/ubi0_127', ignore_errors=True)
                 if mode == 'provision-occupied':
                     self.put('sys/class/ubi/ubi0_127/name', 'unrelated\n')
                     self.put('dev/ubi0_127', b'keep')
-                result = self.run_ash('UPGRADE_OPT_ADD_PROVISIONING=' + str(int(mode.startswith('provision-'))) + '; ' + script)
+                result = self.run_ash(fault + 'UPGRADE_OPT_ADD_PROVISIONING=' + str(int(mode.startswith('provision-'))) + '; ' + script)
                 self.assertNotIn('ubiformat', self.calls)
                 self.assertEqual((self.root / 'dev/ubi0_3').read_bytes(), b'recovery')
                 if mode in ('exact', 'reserve-exact', 'provision-exact'):
@@ -459,6 +491,8 @@ exit 1
                     self.assertEqual(self.calls, 'ubirmvol /dev/ubi0 -N fit\n' if failed_volume else '')
                     if not failed_volume:
                         self.assertIn('Recovery:', result.stdout)
+                    if mode in ('missing-name', 'missed-fit'):
+                        self.assertIn('cannot confirm UBI volume names', result.stdout)
                     if mode == 'provision-occupied':
                         self.assertIn('provisioning volume slot', result.stdout)
                         self.assertEqual((self.root / 'dev/ubi0_127').read_bytes(), b'keep')

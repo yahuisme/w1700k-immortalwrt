@@ -214,6 +214,12 @@ def current_release_call(args, fault):
             sys.exit(17)
         data = (snapshot / names_by_id[asset_id]).read_bytes()
         sys.stdout.buffer.write(b'wrong' if fault == 'download-wrong' else data)
+        if fault == 'download-stalled':
+            import time
+            sys.stdout.buffer.flush()
+            time.sleep(2)
+        if fault == 'download-replaced' and state.get('public'):
+            state['replaced'] = True; save()
         sys.exit(0)
     if args == ['api', repo + '/releases/' + draft_key]:
         if not uploaded:
@@ -263,5 +269,6 @@ def current_release_call(args, fault):
                 asset['digest'] = 'sha256:' + '0'*64
         if fault.startswith('download'):
             assets[0]['digest'] = None
+            if state.get('replaced'): assets[0]['id'] += 10
         print(json.dumps(row)); sys.exit(0)
 '''

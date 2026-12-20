@@ -10,6 +10,9 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+API_TIMEOUT = 30
+ASSET_TIMEOUT = '120s'
+
 try:
     from .verify_staged import load_acceptance
 except ImportError:
@@ -27,10 +30,10 @@ def expected_commit():
 def tag_ref(endpoint, allow_missing):
     args = ['gh', 'api', endpoint]
     if not allow_missing:
-        return json.loads(subprocess.check_output(args))
+        return json.loads(subprocess.check_output(args, timeout=API_TIMEOUT))
     # Only an explicit API 404 means absent; never create on an auth,
     # transport or malformed response. gh --include emits HTTP headers.
-    response = subprocess.run([*args, '--include'], stdout=subprocess.PIPE)
+    response = subprocess.run([*args, '--include'], stdout=subprocess.PIPE, timeout=API_TIMEOUT)
     headers, separator, body = response.stdout.partition(b'\r\n\r\n')
     status = re.fullmatch(rb'HTTP/\d(?:\.\d)? (\d{3})(?: [^\r\n]*)?',
                           headers.splitlines()[0] if headers else b'')
@@ -70,7 +73,7 @@ def verify_tag(tag, repository, workflow_sha, *, allow_missing=False):
         if len(seen) > 10:
             raise ValueError('Release tag chain exceeds dereference limit')
         target = json.loads(subprocess.check_output([
-            'gh', 'api', f'repos/{repository}/git/tags/{sha}'])).get('object')
+            'gh', 'api', f'repos/{repository}/git/tags/{sha}'], timeout=API_TIMEOUT)).get('object')
 
 
 def positive_id(value):
@@ -84,7 +87,7 @@ def find_draft(repository, url, tag):
             slug != tag and not re.fullmatch(r'untagged-[0-9a-f]+', slug)):
         raise ValueError('Unexpected uploaded draft URL for ' + tag)
     release = json.loads(subprocess.check_output([
-        'gh', 'api', f'repos/{repository}/releases/tags/{slug}']))
+        'gh', 'api', f'repos/{repository}/releases/tags/{slug}'], timeout=API_TIMEOUT))
     if (not isinstance(release, dict) or not positive_id(release.get('id'))
             or release.get('tag_name') != tag or release.get('draft') is not True
             or release.get('html_url') != url):
@@ -94,7 +97,7 @@ def find_draft(repository, url, tag):
 
 def read_release(repository, release_id, tag, draft):
     release = json.loads(subprocess.check_output([
-        'gh', 'api', f'repos/{repository}/releases/{release_id}']))
+        'gh', 'api', f'repos/{repository}/releases/{release_id}'], timeout=API_TIMEOUT))
     if (release.get('tag_name') != tag or release.get('name') != tag
             or not positive_id(release.get('id')) or release['id'] != release_id
             or release.get('draft') is not draft or release.get('prerelease') is not False):
@@ -128,25 +131,26 @@ def verify(tag, accepted, binding, release_id, *, draft=False):
             # avoiding another firmware-sized allocation or temporary artifact.
             if not positive_id(asset.get('id')):
                 raise ValueError('Invalid Release asset ID: ' + name)
-            with subprocess.Popen(['gh', 'api', f'repos/{repository}/releases/assets/{asset["id"]}',
+            with subprocess.Popen(['timeout', '--kill-after=5s', ASSET_TIMEOUT,
+                                   'gh', 'api', f'repos/{repository}/releases/assets/{asset["id"]}',
                                    '-H', 'Accept: application/octet-stream'], stdout=subprocess.PIPE) as proc:
                 assert proc.stdout is not None
-                downloaded = hashlib.sha256()
-                for chunk in iter(lambda: proc.stdout.read(1024 * 1024), b''):
-                    downloaded.update(chunk)
-                actual = 'sha256:' + downloaded.hexdigest()
-                if proc.wait() or actual != digest:
+                actual = 'sha256:' + hashlib.file_digest(proc.stdout, 'sha256').hexdigest()
+                status = proc.wait()
+                if status in (124, 137):
+                    raise ValueError('Release asset download timed out: ' + name)
+                if status or actual != digest:
                     raise ValueError('Release asset download mismatch: ' + name)
-    if draft:
-        # Downloads may take time. Recheck the draft and its bound asset set,
-        # ignoring mutable counters such as download_count.
+    if draft or any(not asset.get('digest') for asset in assets):
+        # Recheck the bound asset set, ignoring counters such as download_count.
         def asset_identity(rows):
             keys = ('id', 'name', 'state', 'size', 'digest', 'updated_at')
             return sorted((tuple(row.get(key) for key in keys) for row in rows), key=lambda row: row[1])
 
         latest = read_release(repository, release_id, tag, draft)
         if asset_identity(latest['assets']) != asset_identity(assets):
-            raise ValueError('Draft assets changed during verification')
+            kind = 'Draft' if draft else 'Release'
+            raise ValueError(f'{kind} assets changed during verification')
     verify_tag(tag, repository, workflow_sha)
     print('Verified release title, tag commit, image names, count, sizes, uploaded state and SHA-256', file=sys.stderr)
     return release_id

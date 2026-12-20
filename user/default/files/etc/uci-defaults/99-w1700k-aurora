@@ -28,7 +28,15 @@ effective_hash() {
     EXPORT="$(uci -q -N export aurora)" || return 1
     printf '%s\n' "$EXPORT" | sha256sum
 }
-if [ -d "$ORIGIN" ]; then
+if [ -f "$ORIGIN/waiting" ]; then
+    # Only a bare, newly initialized section is safe to adopt on retry.
+    THEME="$(uci -q show aurora.theme)" || exit 1
+    if [ "$THEME" != 'aurora.theme=aurora' ]; then
+        retire_aurora
+        exit $?
+    fi
+    rm -f "$ORIGIN/waiting" || exit 1
+elif [ -d "$ORIGIN" ]; then
     if ! { [ -f "$ORIGIN/ready" ] && [ ! -s "$LIVE" ] &&
         { if [ -f "$ORIGIN/effective" ]; then
             BEFORE="$(cat "$ORIGIN/effective")" && CURRENT="$(effective_hash)"
@@ -39,25 +47,28 @@ if [ -d "$ORIGIN" ]; then
         retire_aurora
         exit $?
     fi
-fi
-# Do not create or reset an unknown schema; retry once Aurora is initialized.
-[ "$(uci -q get aurora.theme)" = 'aurora' ] || exit 1
-if [ ! -d "$ORIGIN" ]; then
+else
     if ! mkdir "$ORIGIN"; then
         echo 'W1700K Aurora defaults: could not record initial configuration; skipping unapplied defaults; configure manually' >&2
         rm -f /etc/uci-defaults/99-w1700k-aurora && sync
         exit $?
     fi
     sync || exit 1
-    ORIGINAL="$(sha256sum < /etc/config/aurora)" || exit 1
+    if [ ! -s /etc/config/aurora ] && [ ! -s "$LIVE" ]; then
+        : > "$ORIGIN/waiting" && sync
+        exit 1
+    fi
+fi
+ORIGINAL="$(sha256sum < /etc/config/aurora)" || exit 1
+if [ ! -f "$ORIGIN/ready" ]; then
     printf '%s\n' "$ORIGINAL" > "$ORIGIN/sha256" || exit 1
     if [ -s "$LIVE" ]; then
         effective_hash > "$ORIGIN/effective" || exit 1
     fi
     sync && : > "$ORIGIN/ready" && sync || exit 1
-else
-    ORIGINAL="$(sha256sum < /etc/config/aurora)" || exit 1
 fi
+# Freeze nonempty input before even the first schema read can fail.
+THEME="$(uci -q get aurora.theme)" && [ "$THEME" = aurora ] || exit 1
 
 # Boot commits even when a defaults script fails. Like the main defaults,
 # stage changes privately with -P, which still reads earlier defaults' deltas.

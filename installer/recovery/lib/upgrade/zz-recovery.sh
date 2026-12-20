@@ -5,12 +5,32 @@ nand_attach_ubi() {
 	[ "$1" = ubi ] && nand_find_ubi "$1"
 }
 
+# Native lookup cannot distinguish a missing volume from a failed name read.
+recovery_inventory() {
+	local dir name count=0 fit='' root='' data=''
+	for dir in "/sys/class/ubi/${1}_"*; do
+		[ -d "$dir" ] || continue
+		name="$(cat "$dir/name")" && [ -n "$name" ] || return 1
+		count=$((count + 1))
+		case "$name" in
+			fit) fit="${dir##*/}" ;;
+			"$CI_ROOTPART") root="${dir##*/}" ;;
+			rootfs_data) data="${dir##*/}" ;;
+		esac
+	done
+	[ "$fit" = "$2" ] && [ "$root" = "$3" ] && [ "$data" = "$4" ] && echo "$count"
+}
+
 # Called by nand.sh for the exact volumes it is about to replace. UBI
 # charges the rounded FIT size; UBIFS needs at least 17 LEBs for rootfs_data.
 recovery_check_space() {
 	local ubi="$1" bytes="$2" data_max="$3" provision=0 max_volumes slot vol
-	local dev="/sys/class/ubi/$1"
+	local dev="/sys/class/ubi/$1" count
 	shift 3
+	count="$(recovery_inventory "$ubi" "$@")" || {
+		echo 'Recovery: cannot confirm UBI volume names' >&2
+		return 1
+	}
 	max_volumes="$(cat "$dev/max_vol_count")" || return 1
 	case "$max_volumes" in ''|0*|*[!0-9]*|????*) return 1;; esac
 	if [ "${UPGRADE_OPT_ADD_PROVISIONING:-0}" -gt 0 ] &&
@@ -28,10 +48,10 @@ recovery_check_space() {
 		shift
 		[ -n "$vol" ] && set -- "$@" "/sys/class/ubi/$vol/reserved_ebs"
 	done
-	awk -v bytes="$bytes" -v data_max="$data_max" -v provision="$provision" -v slots="$max_volumes" '
+	awk -v bytes="$bytes" -v data_max="$data_max" -v provision="$provision" -v slots="$max_volumes" -v count="$count" '
 		FNR != 1 || $0 !~ /^(0|[1-9][0-9]*)$/ || length($0) > 9 { exit 1 }
 		NR == 1 { leb = $0 + 0; next }
-		NR == 2 { if ($0 + 0 > slots) exit 1; slots -= $0; next }
+		NR == 2 { if ($0 + 0 != count || count > slots) exit 1; slots -= count; next }
 		NR == 3 { total -= $0; next }
 		{ total += $0 }
 		END {

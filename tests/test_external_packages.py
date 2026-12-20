@@ -21,6 +21,28 @@ def helper():
 
 
 class ExternalPackageTests(unittest.TestCase):
+    def test_snapshot_uses_only_the_vendor_key_before_assembly(self):
+        module = helper()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / '.config').write_text(f'CONFIG_USE_APK=y\nCONFIG_TARGET_ARCH_PACKAGES="{module.ARCH}"\n')
+            (root / 'build.pem').write_text('build')
+            (root / 'vendor.pem.txt').write_text('vendor')
+            (root / 'packages.adb').write_text('fixture')
+            repo = dict(url=root.as_uri(), key=(root / 'vendor.pem.txt').as_uri(),
+                        key_sha256=hashlib.sha256(b'vendor').hexdigest(), packages=[])
+            apk = root / 'apk'
+            apk.write_text('''#!/bin/sh
+while [ "$1" != --keys-dir ]; do shift; done
+for key in "$2"/*; do [ "$(cat "$key")" = vendor ] || exit 23; done
+[ -f "$2/eamonxg.pem" ] || exit 24
+echo '{"packages":[]}'
+''')
+            apk.chmod(0o755)
+            module.snapshot(root, apk, {'eamonxg': repo})
+            keys = root / '.external-packages/keys'
+            self.assertEqual({p.name for p in keys.iterdir()}, {'build.pem', 'eamonxg.pem'})
+
     def test_root_gate_requires_complete_provenance_and_active_runtime_feed(self):
         module = helper()
         tag = 'eamonxg'

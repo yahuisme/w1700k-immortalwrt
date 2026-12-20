@@ -103,12 +103,6 @@ check_mtd() {
   name="$(cat "$node/name")" || die "Unsupported MTD layout: $1"
   size="$(cat "$node/size")" || die "Unsupported MTD layout: $1"
   offset="$(cat "$node/offset")" || die "Unsupported MTD layout: $1"
-  case "$size" in
-    ''|*[!0-9]*) die "Unsupported MTD layout: $1";;
-  esac
-  case "$offset" in
-    ''|*[!0-9]*) die "Unsupported MTD layout: $1";;
-  esac
   # Sysfs and the expected constants are canonical decimal strings. Numeric
   # tests can overflow in BusyBox and fail open inside this OR condition.
   if [ "$name" != "$2" ] || [ "$size" != "$3" ] || [ "$offset" != "$4" ]; then
@@ -427,6 +421,14 @@ load_upgrade_helpers() {
   . /lib/upgrade/nand.sh
   command -v nand_upgrade_fit >/dev/null || die "Missing upgrade helper: nand_upgrade_fit"
   command -v nand_find_volume >/dev/null || die "Missing upgrade helper: nand_find_volume"
+  # The Installer attaches ubi0 itself. Never let nand.sh reformat it
+  # after factory and recovery have been written.
+  # shellcheck disable=SC2317 # Called by nand_upgrade_fit.
+  nand_attach_ubi() {
+    local mtd
+    [ "$1" = ubi ] && mtd="$(cat /sys/class/ubi/ubi0/mtd_num)" &&
+      [ "$mtd" = 2 ] && echo ubi0
+  }
 }
 
 install_write_fit() {

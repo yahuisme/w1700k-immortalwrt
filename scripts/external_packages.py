@@ -102,13 +102,15 @@ def snapshot(root, apk, repositories=None):
         keys = stage / 'keys'
         keys.mkdir()
         (stage / 'resolver').mkdir()
-        # Include the native build key; foreign kernel repositories are never used.
+        # Only rootfs assembly needs the native build key.
         for key in root.glob('*.pem'):
             if 'PRIVATE KEY' not in key.read_text():
                 shutil.copyfile(key, keys / key.name)
         rows, feeds = [], []
         for tag, repo in repositories.items():
-            key = keys / (tag + '.pem')
+            vendor = stage / ('keys-' + tag)
+            vendor.mkdir()
+            key = vendor / (tag + '.pem')
             download(repo['key'], key)
             if digest(key) != repo['key_sha256']:
                 raise ValueError('Upstream signing key changed: ' + tag)
@@ -116,7 +118,7 @@ def snapshot(root, apk, repositories=None):
             mirror.mkdir()
             index = mirror / 'packages.adb'
             download(repo['url'] + '/packages.adb', index)
-            command = [apk, '--root', str(stage / 'resolver'), '--keys-dir', str(keys),
+            command = [apk, '--root', str(stage / 'resolver'), '--keys-dir', str(vendor),
                        '--arch', ARCH, '--repositories-file', '/dev/null', '--no-cache', '--no-logfile']
             subprocess.run(command + ['verify', str(index)], check=True)
             data = json.loads(subprocess.check_output(command + ['adbdump', '--format', 'json', str(index)], text=True))
@@ -143,6 +145,7 @@ def snapshot(root, apk, repositories=None):
                 if digest(verified / row['filename']) != row['sha256']:
                     raise ValueError('APK byte verification failed: ' + row['name'])
             rows.extend(selected)
+            shutil.copyfile(key, keys / key.name)
             feeds.append(dict(name=tag, url=repo['url'], index_sha256=digest(index),
                               key_sha256=digest(key)))
         record = dict(version=1, architecture=ARCH, repositories=feeds, packages=rows)

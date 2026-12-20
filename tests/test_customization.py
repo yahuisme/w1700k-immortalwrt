@@ -65,7 +65,7 @@ exec /bin/busybox mv "$@"
 ''',
                 'sbin/uci': '''#!/bin/sh
 printf '%s\\n' "$*" >> /calls
-# Fail just the targeted set; all real changes (and native boot's commit)
+# Fail just the targeted operation; all real changes (and native boot's commit)
 # otherwise go through the installed UCI binary and its delta directories.
 if [ "$FAULT" = commit-aurora ]; then
     case "$*" in
@@ -141,9 +141,12 @@ exec /sbin/uci-real "$@"
             if initialize_later:
                 self.assertTrue(exists, calls)
                 self.assertEqual(after, before)
-                sh("uci set aurora.theme=aurora && uci commit aurora")
+                sh('uci set aurora.theme=aurora')
+                if edit_after_failure:
+                    sh(f"uci set {RADIUS}='0.75rem'")
+                sh('uci commit aurora')
                 sh('. /boot-caller')
-                self.assertEqual(sh(f'uci get {RADIUS}').strip(), '0.125rem')
+                self.assertEqual(sh(f'uci get {RADIUS}').strip(), '0.75rem' if edit_after_failure else '0.125rem')
                 self.assertFalse((scripts / AURORA).exists())
                 return
             if early_reboot is not None:
@@ -153,9 +156,9 @@ exec /sbin/uci-real "$@"
                     events = 'fault-events' if fault in ('origin-sync', 'origin-mkdir') else 'faults'
                     self.assertEqual((root / events).read_text().splitlines(), [fault])
                 if fault == 'origin-sync':
-                    self.assertEqual(calls, ['-q get aurora.theme', '-q -N export aurora', 'commit'])
+                    self.assertEqual(calls, ['-q -N export aurora', 'commit'])
                 if fault == 'origin-mkdir':
-                    self.assertEqual(calls, ['-q get aurora.theme', 'commit'])
+                    self.assertEqual(calls, ['commit'])
                 shutil.rmtree(root / 'tmp/.uci')
                 (root / 'tmp/.uci').mkdir()
                 env['FAULT'] = ''
@@ -242,6 +245,7 @@ exec /sbin/uci-real "$@"
 
     def test_early_failure_retries_only_untouched_aurora(self):
         for fault, state in (('', 'committed'), (RADIUS, 'committed'), (RADIUS, 'unchanged'),
+                             ('aurora.theme', 'committed'), ('aurora.theme', 'unchanged'),
                              ('publish', 'committed'), ('publish', 'unchanged'), (RADIUS, 'live'),
                              ('origin-sync', 'incomplete'), ('origin-mkdir', 'committed')):
             with self.subTest(fault=fault, state=state):
@@ -249,6 +253,8 @@ exec /sbin/uci-real "$@"
 
     def test_uninitialized_aurora_can_initialize_on_later_boot(self):
         self.run_boot(section='', initialize_later=True)
+        self.run_boot(section='', initialize_later=True, edit_after_failure=True)
+        self.run_boot(section='unknown', initialize_later=True, edit_after_failure=True)
 
     def test_failed_aurora_commit_retains_defaults_for_retry(self):
         for edited in (False, True):

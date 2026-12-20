@@ -272,9 +272,10 @@ class RecordContract(unittest.TestCase):
                         return self
                     def __exit__(self, *args): self.stdout.close()
                     def wait(self): return 17 if fault == 'download-failure' else 0
+                responses = [json.dumps(release).encode()] * (2 if fault == 'download' else 1)
+                responses.append(json.dumps(dict(ref='refs/tags/tag/a', object=dict(type='commit', sha='a' * 40))).encode())
                 with patch.dict(os.environ, GITHUB_REPOSITORY='fixture/repo', GITHUB_SHA='a' * 40), \
-                     patch.object(helper.subprocess, 'check_output', side_effect=[json.dumps(release).encode(),
-                         json.dumps(dict(ref='refs/tags/tag/a', object=dict(type='commit', sha='a' * 40))).encode()]) as api, \
+                     patch.object(helper.subprocess, 'check_output', side_effect=responses) as api, \
                      patch.object(helper.subprocess, 'Popen', side_effect=lambda *a, **k: Download()) as download, \
                      contextlib.redirect_stdout(io.StringIO()):
                     if fault in ('ok', 'download'):
@@ -306,7 +307,8 @@ class RecordContract(unittest.TestCase):
                                 'invalid-workflow-sha': 'g' * 40}.get(case, 'a' * 40)
                 tag_count = 10 if case == 'ten-tags' else 11 if case == 'eleven-tags' else 1
                 reads = []
-                def api(command):
+                def api(command, *, timeout):
+                    self.assertEqual(timeout, helper.API_TIMEOUT)
                     endpoint = command[-1]
                     reads.append(endpoint)
                     if endpoint.endswith('/releases/1000'):

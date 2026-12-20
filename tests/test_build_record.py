@@ -148,7 +148,7 @@ class BuildRecordTests(unittest.TestCase):
         modes = ('tag-commit', 'tag-ref-failure', 'annotated', 'title', 'missing', 'extra',
                  'name', 'size', 'state', 'digest', 'digest-installer', 'digest-chainloader',
                  'already-public', 'bad-json', 'api-failure', 'download', 'download-wrong',
-                 'download-failure', 'ok')
+                 'download-failure', 'download-stalled', 'download-replaced', 'ok')
         for mode in modes:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
@@ -160,6 +160,10 @@ class BuildRecordTests(unittest.TestCase):
                 staged_images(base)
                 (base / 'gh').write_text(GH)
                 (base / 'gh').chmod(0o755)
+                if mode == 'download-stalled':
+                    timer = base / 'timeout'
+                    timer.write_text('#!/bin/bash\nexec /usr/bin/timeout "$1" 0.5s "${@:3}"\n')
+                    timer.chmod(0o755)
                 (base / 'git').write_text(GIT)
                 (base / 'git').chmod(0o755)
                 (base / 'pages.json').write_text(json.dumps([[release(CURRENT, 3),
@@ -177,7 +181,11 @@ class BuildRecordTests(unittest.TestCase):
                 calls = [json.loads(line) for line in (base / 'calls').read_text().splitlines()]
                 self.assertEqual(sum(c[:2] == ['release', 'create'] for c in calls),
                                  int(mode not in ('tag-commit', 'tag-ref-failure')))
-                self.assertEqual(calls.count(PUBLIC), int(good))
+                self.assertEqual(calls.count(PUBLIC), int(good or mode == 'download-replaced'))
+                if mode == 'download-replaced':
+                    self.assertIn('Release assets changed during verification', result.stderr)
+                if mode == 'download-stalled':
+                    self.assertIn('Release asset download timed out', result.stderr)
                 deletes = [c for c in calls if c[:2] == ['release', 'delete'] or c[0] == 'api' and 'DELETE' in c]
                 expected = [['api', '--method', 'DELETE', f'repos/fixture/repo/releases/{old_id}']
                             for old_id in (2, 1)] if good else []
