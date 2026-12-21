@@ -21,7 +21,7 @@ env:
   GH_TOKEN: ${{ github.token }}
 jobs:
   immortalwrt:
-    name: ImmortalWrt build firmware
+    name: Firmware
     runs-on: ubuntu-24.04-arm
     env:
       SYSTEM: immortalwrt
@@ -254,96 +254,18 @@ jobs:
         python3 scripts/validate_firmware.py final.config openwrt_bin/targets "$SYSTEM"
 
     # Go may add downloads during world; cache-only faults must not block staging.
-    - name: Check download cache changes
-      id: dl_changed
+    - name: Save and maintain caches
+      uses: ./.github/actions/maintain-caches
       env:
-        RESTORED_DL_KEY: ${{ steps.download.outputs.matched-key }}
-      run: |
-        if ! change=$(sudo python3 scripts/dlcache.py check dlcache "$RUNNER_TEMP/dlcache-before.json" --restored "${RESTORED_DL_KEY:-}"); then
-          echo '::warning::Download cache comparison failed; skipping its save.'
-          change=save=false
-        fi
-        printf '%s\n' "$change" >> "$GITHUB_OUTPUT"
-
-    # One standard writer: total 10 GB including legacy entries and margin.
-    # Count all own generations and unknown/legacy entries on each admission.
-    # Save/readback/cleanup precedes the next admission in each writer.
-    - name: Prepare build caches
-      id: cc_budget
-      run: |
-        pack_cache() {
-          local kind=$1 root=$2 dir=$3 key=$4 status
-          docker_exec DK python3 /cache-scripts/cache.py "$kind" "$root" "/$dir" "$key" && return 0
-          status=$?
-          # The packer returns 42 only after removing the unusable candidate.
-          # Unexpected Docker, filesystem and cleanup failures remain fatal.
-          [ "$status" -eq 42 ] || return "$status"
-          case "$kind" in
-            toolchain) sudo rm -f -- "$dir/toolchain.tar.zst" "$dir/toolchain.tar.gz" "$dir/key" ;;
-            ccache|dl) sudo rm -f -- "$dir/$kind.tar.zst" "$dir/$kind.tar.gz" ;;
-          esac || return
-          echo "::warning::${kind} cache archive unavailable; skipping its save."
-        }
-        pack_cache ccache /ghcache ccarchive unused
-        if [ '${{ steps.tc_restore.outputs.hit }}' != true ] && [ '${{ steps.tc_restore.outputs.poisoned }}' != true ]; then
-          pack_cache toolchain "$DK_OPENWRT" tcarchive '${{ steps.inputs.outputs.key }}'
-        fi
-        if [ '${{ steps.dl_changed.outputs.save }}' = true ]; then
-          pack_cache dl /dlcache dlarchive unused
-        fi
-        sudo chown -R "$(id -u):$(id -g)" tcarchive ccarchive dlarchive
-        # Retire confirmed rolling compiler generations before admitting toolchain.
-        python3 scripts/cache_helper.py admit '${{ env.CC_PREFIX }}' ccarchive/ccache.tar.zst '${{ steps.gh.outputs.cache-primary-key }}'
-    - name: Save compiler cache
-      uses: actions/cache/save@v6
-      if: steps.cc_budget.outputs.save == 'true'
-      with: {path: ccarchive, key: '${{ steps.gh.outputs.cache-primary-key }}'}
-    - name: Prune old compiler caches
-      if: steps.cc_budget.outputs.save == 'true'
-      run: python3 scripts/cache_helper.py cleanup '${{ env.CC_PREFIX }}' '${{ steps.gh.outputs.cache-primary-key }}' '${{ steps.cc_budget.outputs.before-ids }}'
-    - name: Check toolchain cache budget
-      id: tc_budget
-      if: steps.tc_restore.outputs.hit != 'true' && steps.tc_restore.outputs.poisoned != 'true'
-      run: python3 scripts/cache_helper.py admit '${{ env.TC_PREFIX }}' tcarchive/toolchain.tar.zst '${{ steps.inputs.outputs.key }}'
-    - name: Save toolchain cache
-      uses: actions/cache/save@v6
-      if: steps.tc_budget.outputs.save == 'true'
-      with: {path: tcarchive, key: '${{ steps.inputs.outputs.key }}'}
-    - name: Prune old toolchain caches
-      if: steps.tc_budget.outputs.save == 'true'
-      run: python3 scripts/cache_helper.py cleanup '${{ env.TC_PREFIX }}' '${{ steps.inputs.outputs.key }}' '${{ steps.tc_budget.outputs.before-ids }}'
-    - name: Check bootstrap cache budget
-      id: tb_budget
-      if: steps.tc_restore.outputs.hit != 'true' && steps.tb_restore.outputs.hit != 'true' && steps.tb_restore.outputs.poisoned != 'true'
-      env:
-        BOOTSTRAP_KEY: ${{ steps.tb_inputs.outputs.key }}
-      run: |
-        if [ ! -s tbarchive/bootstrap.tar.gz ]; then
-          echo 'save=false' >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        sudo chown -R "$(id -u):$(id -g)" tbarchive
-        python3 scripts/cache_helper.py admit '${{ env.TB_PREFIX }}' tbarchive/bootstrap.tar.gz "$BOOTSTRAP_KEY"
-    - name: Save compiler bootstrap
-      uses: actions/cache/save@v6
-      if: steps.tb_budget.outputs.save == 'true'
-      with: {path: tbarchive, key: '${{ steps.tb_inputs.outputs.key }}'}
-    - name: Prune old bootstrap caches
-      if: steps.tb_budget.outputs.save == 'true'
-      env:
-        BOOTSTRAP_KEY: ${{ steps.tb_inputs.outputs.key }}
-      run: python3 scripts/cache_helper.py cleanup '${{ env.TB_PREFIX }}' "$BOOTSTRAP_KEY" '${{ steps.tb_budget.outputs.before-ids }}'
-    - name: Check download cache budget
-      id: dl_budget
-      if: steps.dl_changed.outputs.save == 'true'
-      run: python3 scripts/cache_helper.py admit '${{ env.DL_PREFIX }}' dlarchive/dl.tar.zst '${{ steps.dl.outputs.cache-primary-key }}' --replace-download
-    - name: Save download cache
-      uses: actions/cache/save@v6
-      if: steps.dl_budget.outputs.save == 'true'
-      with: {path: dlarchive, key: '${{ steps.dl.outputs.cache-primary-key }}'}
-    - name: Prune old download caches
-      if: steps.dl_budget.outputs.save == 'true'
-      run: python3 scripts/cache_helper.py cleanup '${{ env.DL_PREFIX }}' '${{ steps.dl.outputs.cache-primary-key }}' '${{ steps.dl_budget.outputs.before-ids }}'
+        CC_KEY: ${{ steps.gh.outputs.cache-primary-key }}
+        DL_KEY: ${{ steps.dl.outputs.cache-primary-key }}
+        TC_KEY: ${{ steps.inputs.outputs.key }}
+        TC_HIT: ${{ steps.tc_restore.outputs.hit }}
+        TB_KEY: ${{ steps.tb_inputs.outputs.key }}
+        TB_HIT: ${{ steps.tb_restore.outputs.hit }}
+        TC_POISONED: ${{ steps.tc_restore.outputs.poisoned }}
+        TB_POISONED: ${{ steps.tb_restore.outputs.poisoned }}
+        MATCHED_DL_KEY: ${{ steps.download.outputs.matched-key }}
 
     - name: Build installer
       id: installer
@@ -405,7 +327,7 @@ jobs:
       if: ${{ !cancelled() && steps.record.outcome != 'skipped' }}
       uses: actions/upload-artifact@v7
       with:
-        name: build-record-${{ env.SYSTEM }}-${{ github.run_id }}-${{ github.run_attempt }}
+        name: build-record-${{ github.run_attempt }}
         path: build-record/
         retention-days: 30
         if-no-files-found: error
@@ -414,112 +336,4 @@ jobs:
       if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.stage.outcome == 'success' }}
       env:
         GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-      run: |
-        # Read-only freshness gate; API errors/malformed replies fail closed.
-        # Ref checks and Release writes are separate operations, not atomic.
-        current_main() {
-          local head
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha') || return 1
-          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
-          if [ "$head" != "$GITHUB_SHA" ]; then
-            echo '::notice::Obsolete build: skipping release mutations; caches may continue.'
-            exit 0
-          fi
-        }
-        current_main
-        # Independent native acceptance remains mandatory even if record upload failed.
-        acceptance='${{ steps.stage.outputs.acceptance }}'
-        proof=firmware/accepted-images.json
-        verified=$(python3 scripts/verify_staged.py firmware "$proof" "$acceptance")
-        mapfile -t images <<< "$verified"
-        VERSION="$(cat firmware/version.txt)"
-        missing_tag=$(python3 scripts/verify_release.py --check-tag "$VERSION")
-        if [ -n "$missing_tag" ]; then
-          current_main
-          # Create only: an intervening tag creation fails; never update a ref.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" --silent
-        fi
-        python3 scripts/verify_release.py --require-tag "$VERSION"
-        current_main
-        draft_url=$(gh release create "$VERSION" "${images[@]}" --target "$GITHUB_SHA" \
-          --verify-tag --title "$VERSION" --notes-file firmware/release-notes.md --prerelease=false --draft)
-        printf 'Uploaded draft: %s\n' "$draft_url"
-        # The Release list can omit drafts. Resolve the returned URL directly.
-        draft_id=$(python3 scripts/verify_release.py --find-draft "$draft_url" "$VERSION")
-        python3 scripts/verify_release.py --draft-id "$draft_id" "$VERSION" "$proof" "$acceptance"
-        current_main
-        gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" \
-          -F draft=false -f make_latest=true -f target_commitish="$GITHUB_SHA" --silent
-        release_id=$(python3 scripts/verify_release.py --public-id "$draft_id" "$VERSION" "$proof" "$acceptance")
-        # Recheck before pruning, before removing older standard releases.
-        current_main
-        # The REST list can omit newly published releases even after exact
-        # readback succeeds. Require a complete GraphQL inventory instead.
-        deleted_ids=()
-        refresh_releases() {
-          releases=$(python3 scripts/release_inventory.py) &&
-            eligible=$(python3 scripts/release_retention.py "$SYSTEM" "$VERSION" "$release_id" "${deleted_ids[@]}" <<< "$releases")
-        }
-        if refresh_releases; then
-          older=$eligible
-          while IFS=$'\t' read -r old_id tag publication; do
-            [ -n "$old_id" ] || continue
-            endpoint="repos/$GITHUB_REPOSITORY/releases/$old_id"
-            if ! old_release=$(gh api "$endpoint") ||
-              ! python3 scripts/release_retention.py --check-candidate "$old_id" "$tag" "$publication" <<< "$old_release"; then
-              echo "::warning::Skipping release $tag (ID $old_id): could not confirm selected identity and state"
-              continue
-            fi
-            # Save the raw ref SHA, not the peeled commit of an annotated tag.
-            if ! tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha') ||
-              [[ ! "$tag_sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
-              echo "::warning::Skipping tag $tag: could not read its ref SHA"
-              tag_sha=''
-            fi
-            if ! refresh_releases; then
-              echo '::warning::Release inventory unavailable or inconsistent; stopping cleanup'
-              break
-            fi
-            candidate="$old_id"$'\t'"$tag"$'\t'"$publication"
-            if [[ $'\n'"$eligible"$'\n' != *$'\n'"$candidate"$'\n'* ]]; then
-              echo "::warning::Release $tag (ID $old_id) is no longer eligible; retaining it"
-              continue
-            fi
-            current_main
-            # Bind deletion to the same ID even if the tag now points to a replacement Release.
-            if ! gh api --method DELETE "$endpoint"; then
-              echo "::warning::Failed to delete release $tag (ID $old_id)"
-              continue
-            fi
-            # A previously deleted ID under any tag contradicts DELETE; a
-            # different ID reusing this tag only protects this ref.
-            deleted_ids+=("$old_id")
-            if ! refresh_releases ||
-              ! tag_unused=$(jq -r --arg tag "$tag" 'all(.[][]; .tag_name != $tag)' <<< "$releases"); then
-              echo "::warning::Keeping tag $tag: Release inventory unavailable or inconsistent; stopping cleanup"
-              break
-            fi
-            [ -n "$tag_sha" ] || continue
-            if [ "$tag_unused" != true ]; then
-              echo "::warning::Keeping tag $tag: a Release still uses it"
-              continue
-            fi
-            # A count-preserving change between pages can hide a reused tag.
-            # Require two matching reads; the Release and Git APIs are not atomic.
-            post_delete_releases=$releases
-            if ! refresh_releases || [[ "$releases" != "$post_delete_releases" ]]; then
-              echo "::warning::Keeping tag $tag: Release inventory changed before tag deletion or could not be confirmed; stopping cleanup"
-              break
-            fi
-            if ! current_main; then
-              echo "::warning::Keeping tag $tag: could not verify main"
-              continue
-            fi
-            # The lease protects the ref SHA, not Release writes after the snapshot.
-            git push --no-follow-tags "--force-with-lease=refs/tags/$tag:$tag_sha" origin ":refs/tags/$tag" ||
-              echo "::warning::Failed to delete tag $tag"
-          done <<< "$older"
-        else
-          echo "::warning::Release inventory unavailable; retaining all releases"
-        fi
+      run: bash scripts/publish.sh '${{ steps.stage.outputs.acceptance }}'

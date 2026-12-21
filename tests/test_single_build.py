@@ -19,7 +19,7 @@ class SingleBuildTests(unittest.TestCase):
             self.assertNotIn(field, job)
         self.assertEqual(job['env']['SYSTEM'], 'immortalwrt')
         self.assertEqual(job['env']['DISTRO_TITLE'], 'ImmortalWrt')
-        self.assertEqual(job['name'], 'ImmortalWrt build firmware')
+        self.assertEqual(job['name'], 'Firmware')
         self.assertEqual(job['runs-on'], 'ubuntu-24.04-arm')
         self.assertEqual(job['steps'][0]['uses'], 'actions/checkout@v7')
         self.assertNotIn('ref', job['steps'][0].get('with', {}))
@@ -52,7 +52,7 @@ class SingleBuildTests(unittest.TestCase):
         self.assertEqual(document['env']['DK_PROFILE'], '/bld/user/default')
         steps = {step.get('id'): step for step in build_job(document)['steps']}
         upload = steps['record_upload']
-        self.assertIn('env.SYSTEM', upload['with']['name'])
+        self.assertEqual(upload['with']['name'], 'build-record-${{ github.run_attempt }}')
         self.assertEqual(upload['with']['retention-days'], 30)
         for step_id in ('formal', 'stage'):
             self.assertIn('openwrt_bin/targets "$SYSTEM"', steps[step_id]['run'])

@@ -10,7 +10,7 @@ from typing import Any
 import unittest
 import yaml
 
-from workflow_fixture import ENTRY, WORKFLOW, build_job, selected_inputs, workflow
+from workflow_fixture import ENTRY, WORKFLOW, build_job, expand_caches, selected_inputs, workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENT = workflow()
@@ -32,7 +32,7 @@ def resolve_production_env(value: Any) -> Any:
     return value
 
 
-STEPS = resolve_production_env(JOB['steps'])
+STEPS = resolve_production_env(expand_caches(JOB['steps']))
 
 
 def step(name):
@@ -63,6 +63,17 @@ def render_env(item, values):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_firmware_summary(self):
+        job = yaml.safe_load(WORKFLOW.read_text())['jobs']['immortalwrt']
+        self.assertEqual(job['name'], 'Firmware')
+        steps = job['steps']
+        record, = (s for s in steps if s['name'] == 'Upload build record')
+        self.assertEqual(record['with']['name'], 'build-record-${{ github.run_attempt }}')
+        self.assertEqual(record['with']['retention-days'], 30)
+        cache, = (s for s in steps if s.get('uses') == './.github/actions/maintain-caches')
+        self.assertEqual(set(cache), {'name', 'uses', 'env'})
+        self.assertLess(steps.index(cache), steps.index(record))
+
     def test_production_env_is_resolved_without_consuming_step_mocks(self):
         self.assertEqual(JOB['env']['SYSTEM'], MATRIX['system'])
         for name, tier in (('TC_PREFIX', 'tc'), ('CC_PREFIX', 'cc'),

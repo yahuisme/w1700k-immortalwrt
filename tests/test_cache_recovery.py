@@ -166,7 +166,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertFalse((self.root / 'staging_dir/host').exists())
 
     def test_workflow_consumers_use_health_not_raw_action_hits(self):
-        steps = build_job()['steps']
+        from test_cache_workflow import STEPS as steps
         by_id = {s['id']: s for s in steps if 'id' in s}
         for tier in ('gh', 'dl', 'tc', 'tb'):
             self.assertTrue(by_id[tier].get('continue-on-error'), tier)

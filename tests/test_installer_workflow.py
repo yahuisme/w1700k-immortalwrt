@@ -15,7 +15,7 @@ class InstallerWorkflow(unittest.TestCase):
         steps = build_job()['steps']
         names = [s['name'] for s in steps]
         self.assertLess(names.index('Compile firmware'), names.index('Build installer'))
-        self.assertLess(names.index('Prepare build caches'), names.index('Build installer'))
+        self.assertLess(names.index('Save and maintain caches'), names.index('Build installer'))
         self.assertLess(names.index('Build installer'), names.index('Validate and stage firmware'))
         self.assertLess(names.index('Validate and stage firmware'), names.index('Collect build record'))
         build = next(s['run'] for s in steps if s['name'] == 'Build installer')
@@ -24,6 +24,8 @@ class InstallerWorkflow(unittest.TestCase):
         prepare = next(s['run'] for s in steps if s['name'] == 'Prepare build environment')
         self.assertIn('$PWD/installer:/installer:ro', prepare)
         publish = next(s['run'] for s in steps if s['name'] == 'Publish firmware and prune releases')
+        self.assertEqual(publish, "bash scripts/publish.sh '${{ steps.stage.outputs.acceptance }}'")
+        publish = (ROOT / 'scripts/publish.sh').read_text()
         self.assertIn('mapfile -t images <<< "$verified"', publish)
         self.assertIn('gh release create "$VERSION" "${images[@]}"', publish)
         self.assertNotIn('firmware/*', publish)
