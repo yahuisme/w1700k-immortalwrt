@@ -60,6 +60,9 @@ class InstallerDocsTest(unittest.TestCase):
         downloads, originals = preparation.split('<details>', 1)
         self.assertIn(r'`C:\tftp`，只放这两个文件', downloads)
         self.assertIn('同一次发布', downloads)
+        self.assertIn('断网前核对两个文件的 SHA-256', downloads)
+        self.assertIn(r'Get-FileHash -Algorithm SHA256 C:\tftp\*.itb', originals)
+        self.assertIn('`sha256:` 后 64 位', originals)
         for name in ('chainload-uboot.itb', 'initramfs-installer.itb'):
             self.assertIn(f'`…-{name}` | `{name}`', downloads)
             self.assertIn(f'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-{name}', originals)
@@ -121,6 +124,7 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertIn('## 硬件要求\n', installer_readme)
         self.assertIn('擦除块为 128 KiB、页大小为 2 KiB', installer_readme)
         self.assertIn('规格不符或不明时，不要写入 Chainloader', installer_readme)
+        self.assertIn('本机 NAND 的完整芯片型号', installer_readme)
         retired_guide = 'w1700k-openwrt-first-flash.md'
         self.assertFalse((ROOT / retired_guide).exists())
         self.assertNotIn(retired_guide, readme + installer_readme)

@@ -36,8 +36,20 @@
 | 引导 | `…-chainload-uboot.itb` | `chainload-uboot.itb` |
 | 安装包（含系统和救援） | `…-initramfs-installer.itb` | `initramfs-installer.itb` |
 
+4. **断网前核对两个文件的 SHA-256。** 任一摘要不符或无法核对，先不要刷写。
+
 <details>
-<summary>核对完整文件名</summary>
+<summary>在 Windows 上核对 SHA-256 和完整文件名</summary>
+
+在电脑的 PowerShell 中执行（不要粘贴到串口）：
+
+```powershell
+Get-FileHash -Algorithm SHA256 C:\tftp\*.itb | Format-List Path, Hash
+```
+
+按文件名将两条 `Hash` 分别与同次发布页 **Assets** 中对应原文件的 `sha256:` 后 64 位逐一比对，大小写不限。改名不影响摘要，传输字节数相同也不能代替此检查。
+
+原文件名：
 
 ```text
 immortalwrt-airoha-an7581-gemtek_w1700k-ubi-chainload-uboot.itb

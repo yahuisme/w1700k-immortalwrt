@@ -224,9 +224,7 @@ get_factory_eeprom() {
   local found
   local magic_read
 
-  [ -d "$FACTORY_TMP" ] || mkdir -p "$FACTORY_TMP"
-
-  ebs="$(cat "/sys/class/mtd/$(basename /dev/mtd0)/erasesize")" || die "Invalid erase size"
+  ebs="$(cat /sys/class/mtd/mtd0/erasesize)" || die "Invalid erase size"
   # Bound canonical decimal before multiplication; ash arithmetic can wrap.
   case "$ebs" in ""|0*|*[!0-9]*|????????*) die "Invalid erase size";; esac
   [ "$ebs" -le $((0x600000)) ] || die "Invalid erase size"
@@ -258,8 +256,6 @@ get_factory_eeprom() {
 get_factory_macs() {
   local dsd_off="$1"
   local dsd_len="$2"
-
-  [ -d "$FACTORY_TMP" ] || mkdir -p "$FACTORY_TMP"
 
   dd if=/dev/mtd0 of="$DSD_BIN" iflag=skip_bytes,fullblock bs="$dsd_len" skip="$dsd_off" count=1 2>/dev/null ||
     factory_read_failed "$?" "DSD data" "$dsd_off"
@@ -464,6 +460,7 @@ fi
 
 stage "read factory data"
 log "Generating factory.bin on device..."
+mkdir -p "$FACTORY_TMP" || die "Cannot prepare factory workspace"
 # A successful NAND read can still return bytes with uncorrectable ECC.
 ecc_before="$(read_factory_ecc_failures)"
 get_factory_eeprom "$EEPROM_ABS_OFF" "$EEPROM_LEN" "9079" "$EEPROM_DUMP"

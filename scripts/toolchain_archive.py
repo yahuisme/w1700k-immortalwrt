@@ -1,4 +1,4 @@
-"""Exact TC member-graph policy, adapted from bootstrap's reviewed validator."""
+"""Shared host and toolchain archive validation; toolchain extraction."""
 from contextlib import contextmanager
 import gzip
 import os
@@ -20,9 +20,9 @@ def candidate(directory):
 
 
 @contextmanager
-def headers(archive):
+def headers(archive, bootstrap):
     # tarfile stops at the tar end marker, before codec integrity checks may run.
-    if archive.name == LEGACY:
+    if bootstrap or archive.name == LEGACY:
         with gzip.GzipFile(archive, 'rb') as stream:
             with tarfile.open(fileobj=stream, mode='r:') as tf:
                 yield tf
@@ -83,7 +83,7 @@ def validate_roots(roots):
                          f'staging_dir={sorted(staging.keys() - {"host"})}')
 
 
-def _link_target(name, entry, root):
+def _link_target(name, entry, root, allowed, bootstrap):
     target = Path(entry.linkname)
     if entry.islnk():
         resolved = Path(os.path.normpath(root / target))
@@ -99,7 +99,8 @@ def _link_target(name, entry, root):
                 script = {'staging_dir/host/bin/xxd': 'scripts/xxdi.pl',
                           'staging_dir/host/bin/ldconfig': 'scripts/noop.sh'}.get(name)
                 # Native autoreconf supplies this input to host build trees.
-                if (name.startswith('build_dir/host/') and len(Path(name).parts) >= 4
+                if (not bootstrap and name.startswith('build_dir/host/')
+                        and len(Path(name).parts) >= 4
                         and Path(name).name == 'config.rpath'):
                     script = 'scripts/config.rpath'
                 if script is None or entry.linkname != str(root / script):
@@ -134,23 +135,10 @@ def _link_target(name, entry, root):
     return resolved
 
 
-def _link_chain(resolved, members, root, seen):
-    if not resolved.is_relative_to(root):
-        return
-    relative = resolved.relative_to(root)
-    item = members.get(relative.as_posix())
-    if not item or not (item.issym() or item.islnk()):
-        return
-    if relative.as_posix() in seen:
-        raise ValueError('archive link cycle')
-    seen.add(relative.as_posix())
-    _link_chain(_link_target(relative.as_posix(), item, root), members, root, seen)
-
-
-def validate_archive(archive, root):
+def validate_members(archive, root, allowed, *, bootstrap):
     """Validate all headers before extraction; never follow archive link parents."""
     members = {}
-    with headers(archive) as tf:
+    with headers(archive, bootstrap) as tf:
         for entry in tf:
             name = entry.name.rstrip('/')
             if (not allowed(name)
@@ -162,11 +150,7 @@ def validate_archive(archive, root):
             if entry.mode & 0o7000:
                 raise ValueError('privileged archive mode: ' + name)
             members[name] = entry
-    roots = {'build_dir': {}, 'staging_dir': {}}
     for name, entry in members.items():
-        base, basename, *_ = name.split('/', 2)
-        top = members.get(base + '/' + basename)
-        roots[base][basename] = top is not None and top.isdir()
         # Header validation already requires canonical slash-separated paths.
         parent = name.rpartition('/')[0]
         while parent:
@@ -189,9 +173,28 @@ def validate_archive(archive, root):
                     linked = members.get(prefix.as_posix())
                     if linked and (linked.issym() or linked.islnk()):
                         raise ValueError('archive link target traverses another link')
-            target = _link_target(name, entry, root)
-            _link_chain(target, members, root, {name})
+            target = _link_target(name, entry, root, allowed, bootstrap)
             if entry.islnk() and (target.relative_to(root).as_posix() not in members
                                   or not members[target.relative_to(root).as_posix()].isfile()):
                 raise ValueError('invalid archive hardlink')
+            seen = {name}
+            while target.is_relative_to(root):
+                link = target.relative_to(root).as_posix()
+                item = members.get(link)
+                if not item or not (item.issym() or item.islnk()):
+                    break
+                if link in seen:
+                    raise ValueError('archive link cycle')
+                seen.add(link)
+                target = _link_target(link, item, root, allowed, bootstrap)
+    return members
+
+
+def validate_archive(archive, root):
+    members = validate_members(archive, root, allowed, bootstrap=False)
+    roots = {'build_dir': {}, 'staging_dir': {}}
+    for name in members:
+        base, basename, *_ = name.split('/', 2)
+        top = members.get(base + '/' + basename)
+        roots[base][basename] = top is not None and top.isdir()
     validate_roots(roots)

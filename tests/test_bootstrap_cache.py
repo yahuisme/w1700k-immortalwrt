@@ -207,6 +207,7 @@ class BootstrapTests(unittest.TestCase):
         m = self.module()
         self.artifacts()
         self.prereq_scripts()
+        shutil.copy2(self.root / 'scripts/noop.sh', self.root / 'scripts/config.rpath')
         (self.root / 'scripts/other.sh').write_text('#!/bin/sh\nexit 0\n')
         (self.root / 'scripts/other.sh').chmod(0o755)
         self.cache.mkdir()
@@ -216,6 +217,7 @@ class BootstrapTests(unittest.TestCase):
                 ('staging_dir/host/bin/ldconfig', 'scripts/xxdi.pl', tarfile.SYMTYPE),
                 ('staging_dir/host/bin/xxd', 'scripts/other.sh', tarfile.SYMTYPE),
                 ('staging_dir/host/bin/other', 'scripts/xxdi.pl', tarfile.SYMTYPE),
+                ('build_dir/host/gmp/config.rpath', 'scripts/config.rpath', tarfile.SYMTYPE),
                 ('build_dir/host/xxd', 'scripts/xxdi.pl', tarfile.SYMTYPE),
                 ('staging_dir/host/xxd', 'scripts/xxdi.pl', tarfile.SYMTYPE),
                 ('staging_dir/host/bin/xxd', 'scripts/../scripts/xxdi.pl', tarfile.SYMTYPE),

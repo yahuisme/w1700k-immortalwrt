@@ -166,6 +166,11 @@ class FinalConfigTests(unittest.TestCase):
         helper.write_bytes(helper.read_bytes() + b'\n# changed shared policy\n')
         for old, new in zip(before, cli_keys()):
             self.assertNotEqual(old, new)
+        # Bootstrap used to fingerprint its own member checks inline.
+        before = cli_keys()
+        archive = mount / 'toolchain_archive.py'
+        archive.write_bytes(archive.read_bytes() + b'\n# changed member policy\n')
+        self.assertNotEqual(before[1], cli_keys()[1])
         # importlib absolute-path callers (including temporary baseline modules)
         # still work from the runner with Docker-only DK_PROFILE.
         code = (

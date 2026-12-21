@@ -1009,6 +1009,13 @@ exec /bin/busybox dd "$@"
                          [('65536', '1', 'fullblock'), ('7680', '1', 'fullblock')])
         self.assertEqual((self.root / 'dev/ubi0_2').stat().st_size, 65536)
 
+    def test_factory_workspace_failure_stops_before_ubi(self):
+        self.put('tmp/factory-build', b'not a directory')
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn('Cannot prepare factory workspace', result.stdout)
+        self.assertEqual(self.calls, '')
+
     def test_wrong_layout_stops_before_raw_read(self):
         self.put("sys/class/mtd/mtd2/name", "firmware\n")
         p = self.run_installer()

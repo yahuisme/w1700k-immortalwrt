@@ -12,6 +12,7 @@
 | 原生升级 | `006` | W1700K 与同平台机型共用 `fit_check_image`；本项目 |
 | 原生升级 | `007` | 限时重试移除 W1700K FIT 块设备，等待异步释放；本项目 |
 | 原生升级 | `008`、`941` | Recovery 删卷前检查容量、坏块储备缺口和 provisioning 卷号，删卷失败立即停止；本项目 |
+| curl | `009` | 仅在启用独立 GnuTLS 变体时引入该变体的固定编译依赖；[上游配方](https://github.com/immortalwrt/packages/blob/1b1c520da8b5249c6c902e42bf6685c21c5e4d55/net/curl/Makefile#L111-L119)，本项目修正 |
 | Chainloader | [U-Boot `999`](../default/999-w1700k-recovery.patch) | 改编自 Stepan Mazurov 的 [w1700k-boot `0002`](https://github.com/smazurov/w1700k-boot/blob/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda/patches/0002-uboot-airoha-align-the-Gemtek-W1700K-chainloader-wit.patch)：Reset 直启本机 Recovery，不自动修复或写入 UBI；本项目的 TFTP 安装菜单默认请求 `initramfs-installer.itb` |
 | mt76 | `911` | 刷新发射功率限制；适配 Yanghan Ye 的 OpenW1700k `0011` |
 | mt76 | `913`、`914` | 截断 TX-free 仍完成已处理项的回收；归还 RRO 丢弃路径的缓冲区；[OpenW1700k 原修复][C] / [后续修正][D]（`913`）、本项目（`914`） |

@@ -10,7 +10,8 @@
 
 仅支持擦除块为 128 KiB、页大小为 2 KiB 的 NAND。规格不符或不明时，不要写入 Chainloader；Installer 的预检在此之后才运行。
 
-如果本机已有可登录的 Linux，且能确认要刷写的 NAND 对应哪个 MTD 设备或分区，可从 `/proc/mtd` 查对应的 `mtdX` 编号，再只读查看 [`/sys/class/mtd/mtdX/erasesize` 和 `/sys/class/mtd/mtdX/writesize`](https://github.com/torvalds/linux/blob/v6.18/Documentation/ABI/testing/sysfs-class-mtd)。本项目预检要求两项分别为 `131072` 和 `2048`（字节）。不要照搬其他设备的编号；无法确认对应 NAND 或读不到这两个值时，仍按规格不明处理。
+- **只有原厂串口**：先看本机上电日志。若未明确列出擦除块和页大小，须根据本机 NAND 的完整芯片型号核对厂商规格书。仅凭总容量或其他机器的日志不能判断。
+- **能登录本机 Linux**：确认要刷写的 NAND 对应哪个 MTD 设备或分区，从 `/proc/mtd` 查对应的 `mtdX` 编号，再只读查看 [`/sys/class/mtd/mtdX/erasesize` 和 `/sys/class/mtd/mtdX/writesize`](https://github.com/torvalds/linux/blob/v6.18/Documentation/ABI/testing/sysfs-class-mtd)。本项目预检要求两项分别为 `131072` 和 `2048`（字节）。不要照搬其他设备的编号；无法确认对应 NAND 或读不到这两个值时，仍按规格不明处理。
 
 ## 镜像与安装
 

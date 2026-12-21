@@ -76,7 +76,7 @@ echo() { if [ "$*" = 2 ] && [ "$RESTORE" = no ]; then return 1; fi; command echo
     def test_complete_customization_and_invalid_payloads(self):
         source = Path(os.environ['TXPOWER_SOURCE'])
         payloads = sorted(p.relative_to(PATCHES) for p in PATCHES.rglob('*.patch'))
-        self.assertEqual(len(payloads), 22, 'update the full production payload matrix')
+        self.assertEqual(len(payloads), 23, 'update the full production payload matrix')
         cases = [(None, None)] + [(kind, name) for name in payloads
                                   for kind in ('missing', 'empty')]
         for kind, broken in cases:
@@ -103,6 +103,7 @@ echo() { if [ "$*" = 2 ] && [ "$RESTORE" = no ]; then return 1; fi; command echo
                              'package/network/services/hostapd/files/hostapd.uc',
                              'target/linux/airoha/dts/an7581-w1700k-ubi.dts',
                              'target/linux/airoha/an7581/config-6.18', FAN, PLATFORM,
+                             'feeds/packages/net/curl/Makefile',
                              'package/base-files/files/lib/upgrade/nand.sh'):
                     destination = work / name
                     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -185,6 +186,13 @@ export -f git python3
                                  'packages\naurora-prepare\n' if reached_aurora else 'packages\n')
                 if broken is None:
                     self.assertIn('Custom commands completed', result.stdout)
+                    curl = Path('feeds/packages/net/curl/Makefile')
+                    before_deps = 'DEPENDS:=+libgnutls +libidn2 +zlib'
+                    gated = 'DEPENDS:=' + ' '.join('+PACKAGE_libcurl-gnutls:' + dep
+                                                  for dep in ('libgnutls', 'libidn2', 'zlib'))
+                    original = (source / curl).read_text()
+                    self.assertEqual(original.count(before_deps), 1)
+                    self.assertEqual((work / curl).read_text(), original.replace(before_deps, gated))
                     native_check = (work / PLATFORM).read_text().split('platform_check_image() {', 1)[1].split('\n}', 1)[0]
                     self.assertIn('\tgemtek,w1700k-ubi|\\\n\tgemtek,xr1710g-ubi|', native_check)
                     self.check_fan_boot(work / FAN, base / 'fan-runtime')

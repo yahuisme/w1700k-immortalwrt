@@ -196,12 +196,12 @@ class NativeDefaults(unittest.TestCase):
                 root = Path(directory)
                 for name in ('bin', 'lib/functions', 'lib/config'):
                     shutil.copytree(release / name, root / name, symlinks=True)
-                for name in ('etc/config', 'tmp/.uci', 'dev', 'sbin'):
+                for name in ('etc/config', 'tmp/.uci', 'dev', 'sbin', 'usr/bin'):
                     (root / name).mkdir(parents=True, exist_ok=True)
                 for lib in release.glob('lib/*.so*'):
                     shutil.copy2(lib, root / 'lib' / lib.name, follow_symlinks=True)
-                for name in ('sbin/uci', 'lib/functions.sh'):
-                    shutil.copy2(release / name, root / name)
+                for name in ('sbin/uci', 'lib/functions.sh', 'usr/bin/sha256sum'):
+                    shutil.copy2(release / name, root / name, follow_symlinks=False)
                 (root / 'dev/null').touch()
                 for name, text in {
                     'system': "config system 'main'\n option hostname 'operator'\n",

@@ -66,6 +66,7 @@ for file in \
     patches/006-w1700k-native-fit-check.patch \
     patches/007-w1700k-fit-release-retry.patch \
     patches/008-w1700k-recovery-volume-guard.patch \
+    patches/009-curl-variant-deps.patch \
     patches/920-wifi-non-mlo-ap-txpower.patch \
     patches/921-wifi-fractional-txpower.patch \
     patches/610-w1700k-power-30.patch \
@@ -178,6 +179,7 @@ patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$CBC_PATCH"
 cp -a --no-preserve=ownership "$PATCH_DIR/tree/." .
 patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/002-w1700k-cpufreq-resources.patch"
 patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/003-airoha-fan-init.patch"
+patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/009-curl-variant-deps.patch"
 # wifi-scripts installs directly from source; its Build/Prepare is empty.
 patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/921-wifi-fractional-txpower.patch"
 patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/920-wifi-non-mlo-ap-txpower.patch"
