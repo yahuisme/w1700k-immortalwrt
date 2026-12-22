@@ -81,6 +81,7 @@ class FetchFailureTests(unittest.TestCase):
             (upstream / 'tracked').write_text('upstream')
             git(upstream, 'commit', '-am', 'new fixture')
             git(upstream, 'tag', 'unused')
+            git(upstream, 'config', 'uploadpack.allowFilter', 'true')
             git(checkout, 'branch', '--unset-upstream')
             git(checkout, 'config', 'branch.autoSetupMerge', 'false')
             (checkout / 'tracked').write_text('staged local input')
@@ -96,6 +97,9 @@ class FetchFailureTests(unittest.TestCase):
             self.assertEqual(git(checkout, 'rev-parse', '--symbolic-full-name', '@{upstream}'),
                              'refs/remotes/origin/main')
             self.assertEqual(git(checkout, 'tag', '--list'), '')
+            self.assertEqual(git(checkout, 'rev-parse', '--is-shallow-repository'), 'false')
+            self.assertEqual(git(checkout, 'rev-list', '--count', 'HEAD'), '2')
+            self.assertEqual(git(checkout, 'config', '--get', 'remote.origin.partialclonefilter'), 'blob:none')
             self.assertEqual((checkout / 'tracked').read_text(), 'upstream')
             self.assertEqual(git(checkout, 'status', '--porcelain'), '')
             self.assertFalse((checkout / 'build_dir').exists())

@@ -40,10 +40,11 @@ class TxpowerTests(unittest.TestCase):
         cls.baseline = bool(os.environ.get('TXPOWER_BASELINE'))
         if not cls.baseline:
             custom = (ROOT / 'user/default/custom.sh').read_text()
-            lines = [line for line in custom.splitlines() if 'patch -p1 --fuzz=0' in line
+            helper = custom[custom.index('apply_patch() {'):].split('\n}', 1)[0] + '\n}'
+            lines = [line for line in custom.splitlines() if line.startswith('apply_patch ')
                      and any(name in line for name in (FRACTIONAL, PATCH.name))]
             assert len(lines) == 2, lines
-            subprocess.run(['bash', '-ec', '\n'.join(lines)], cwd=cls.tree,
+            subprocess.run(['bash', '-ec', '\n'.join([helper, *lines])], cwd=cls.tree,
                            env=dict(os.environ, DK_PROFILE=str(ROOT/'user/default'), PATCH_DIR=str(PATCHES)),
                            check=True, capture_output=True)
         cls.mac, cls.gen, cls.host = [(cls.tree / n).read_text() for n in (MAC, GEN, HOST)]

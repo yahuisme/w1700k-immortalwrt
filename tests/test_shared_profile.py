@@ -58,7 +58,9 @@ class SharedProfileTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'unsupported build system/device'):
                         helper.load()
             for field, value in [('system', 'other'), ('device', 'other'),
-                                 ('target', '../outside'), ('images', []),
+                                 ('target', '../outside'), ('target', 'other/board'), ('images', []),
+                                 ('images', data['images'][:-1]), ('images', data['images'][::-1]),
+                                 ('images', data['images'][:2] + ['immortalwrt-other.itb']),
                                  ('images', [data['images'][0]] * 2),
                                  ('images', ['../outside']), ('cache_prefix', {})]:
                 with self.subTest(field=field, value=value):

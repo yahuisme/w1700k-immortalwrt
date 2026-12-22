@@ -56,7 +56,7 @@ class ImmortalWrtRegdb(unittest.TestCase):
             # Exercise the actual guard and copy, using the pinned native bytes.
             custom = CUSTOM.read_text()
             start = custom.index('REGDB_NATIVE=')
-            end = custom.index('\necho "=============================================="', start)
+            end = custom.index('# Refresh the ImmortalWrt FullCone patch', start)
             def customize():
                 return subprocess.run(['bash', '-ec', custom[start:end]], cwd=work,
                                       env=dict(os.environ, PATCH_DIR=str(ROOT)), text=True, capture_output=True)

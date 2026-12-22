@@ -31,6 +31,13 @@ class SingleBuildTests(unittest.TestCase):
         self.assertFalse((ROOT / 'scripts/select_distribution.py').exists())
         self.assertFalse((ROOT / 'user/immortalwrt').exists())
 
+    def test_patch_inventory_blocks_before_cache_restore(self):
+        steps = build_job()['steps']
+        check = steps[1]
+        self.assertEqual(check.get('run'), 'python3 user/w1700k-patches/tests/test_patch_integrity.py')
+        self.assertNotIn('if', check)
+        self.assertFalse(check.get('continue-on-error'))
+
     def test_default_profile_and_installer_payload_names_agree(self):
         profile = ROOT / 'user/default'
         metadata = json.loads((profile / 'build.json').read_text())

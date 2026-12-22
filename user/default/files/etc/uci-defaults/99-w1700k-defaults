@@ -178,100 +178,55 @@ done
 wuci() { uci -P "$STAGE" "$@" || exit 1; }
 PACKAGES='system network dhcp luci firewall'
 
-# ------------------------------------------------------------
-# System timezone
-# ------------------------------------------------------------
-
+# System and LAN defaults. Set the address before deleting it so an absent
+# option is not mistaken for a failed delete.
 wuci -q set system.@system[0].zonename='Asia/Hong_Kong'
 wuci -q set system.@system[0].timezone='HKT-8'
 wuci -q set system.@system[0].hostname='W1700K'
-
-
-# ------------------------------------------------------------
-# Default LAN network
-# ------------------------------------------------------------
-
-# Default management address: 192.168.8.1/24.
-# Replace the address option first so deleting it has no "not found" exception.
 wuci -q set network.lan.ipaddr='192.168.8.1/24'
 wuci -q delete network.lan.ipaddr
 wuci -q add_list network.lan.ipaddr='192.168.8.1/24'
-
-# IPv6: RA server mode, DHCPv6 disabled.
 wuci -q set dhcp.lan.dhcpv6='disabled'
 wuci -q set dhcp.lan.ra='server'
-
-
-# ------------------------------------------------------------
-# LuCI language / theme
-# ------------------------------------------------------------
-
 wuci -q set luci.main.lang='zh-cn'
 wuci -q set luci.main.mediaurlbase='/luci-static/aurora'
-
-# Enable software and hardware flow offloading by default for the PPPoE router.
 wuci -q set firewall.@defaults[0].flow_offloading='1'
 wuci -q set firewall.@defaults[0].flow_offloading_hw='1'
 
+set_radio() {
+    local radio="wireless.$1"
+    wuci -q set "$radio.disabled=$2"
+    wuci -q set "$radio.country=US"
+    wuci -q set "$radio.channel=$3"
+    wuci -q set "$radio.htmode=$4"
+    wuci -q set "$radio.txpower=$5"
+}
 
-# ------------------------------------------------------------
-# Wi-Fi first-boot defaults
-# ------------------------------------------------------------
-
+set_ap() {
+    local iface="wireless.$1"
+    wuci set "$iface=wifi-iface"
+    wuci set "$iface.device=$2"
+    wuci set "$iface.mode=ap"
+    wuci set "$iface.network=lan"
+    wuci set "$iface.ssid=$3"
+    wuci set "$iface.encryption=$4"
+    wuci set "$iface.key=12345678"
+}
 
 if read_wireless; then
     PACKAGES="$PACKAGES wireless"
-    # 2.4 GHz
-    wuci -q set wireless.${RADIO_2G}.disabled='0'
-    wuci -q set wireless.${RADIO_2G}.country='US'
-    wuci -q set wireless.${RADIO_2G}.channel='1'
-    wuci -q set wireless.${RADIO_2G}.htmode='EHT20'
-    wuci -q set wireless.${RADIO_2G}.txpower='23'
-
-    # 5 GHz
-    wuci -q set wireless.${RADIO_5G}.disabled='0'
-    wuci -q set wireless.${RADIO_5G}.country='US'
-    wuci -q set wireless.${RADIO_5G}.channel='36'
-    wuci -q set wireless.${RADIO_5G}.htmode='EHT160'
-    wuci -q set wireless.${RADIO_5G}.txpower='25'
-
-    # 6 GHz: configured but disabled until manually enabled in LuCI.
-    wuci -q set wireless.${RADIO_6G}.disabled='1'
-    wuci -q set wireless.${RADIO_6G}.country='US'
-    wuci -q set wireless.${RADIO_6G}.channel='37'
-    wuci -q set wireless.${RADIO_6G}.htmode='EHT320'
-    wuci -q set wireless.${RADIO_6G}.txpower='25'
+    # Radio, disabled, channel, mode, dBm. Leave 6 GHz off until enabled in LuCI.
+    set_radio "$RADIO_2G" 0 1 EHT20 23
+    set_radio "$RADIO_5G" 0 36 EHT160 25
+    set_radio "$RADIO_6G" 1 37 EHT320 25
 
     for IFACE in $IFACES; do
         wuci -q delete wireless.${IFACE}
     done
 
-    IFACE_2G="wifinet2g"
-    wuci set wireless.${IFACE_2G}=wifi-iface
-    wuci set wireless.${IFACE_2G}.device="${RADIO_2G}"
-    wuci set wireless.${IFACE_2G}.mode='ap'
-    wuci set wireless.${IFACE_2G}.network='lan'
-    wuci set wireless.${IFACE_2G}.ssid='W1700K'
-    wuci set wireless.${IFACE_2G}.encryption='psk2+ccmp'
-    wuci set wireless.${IFACE_2G}.key='12345678'
-
-    IFACE_5G="wifinet5g"
-    wuci set wireless.${IFACE_5G}=wifi-iface
-    wuci set wireless.${IFACE_5G}.device="${RADIO_5G}"
-    wuci set wireless.${IFACE_5G}.mode='ap'
-    wuci set wireless.${IFACE_5G}.network='lan'
-    wuci set wireless.${IFACE_5G}.ssid='W1700K'
-    wuci set wireless.${IFACE_5G}.encryption='psk2+ccmp'
-    wuci set wireless.${IFACE_5G}.key='12345678'
-
-    IFACE_6G="wifinet6g"
-    wuci set wireless.${IFACE_6G}=wifi-iface
-    wuci set wireless.${IFACE_6G}.device="${RADIO_6G}"
-    wuci set wireless.${IFACE_6G}.mode='ap'
-    wuci set wireless.${IFACE_6G}.network='lan'
-    wuci set wireless.${IFACE_6G}.ssid='W1700K-6G'
-    wuci set wireless.${IFACE_6G}.encryption='sae+ccmp'
-    wuci set wireless.${IFACE_6G}.key='12345678'
+    set_ap wifinet2g "$RADIO_2G" W1700K psk2+ccmp
+    set_ap wifinet5g "$RADIO_5G" W1700K psk2+ccmp
+    set_ap wifinet6g "$RADIO_6G" W1700K-6G sae+ccmp
 else
     # Publish the non-wireless presets and let boot retire this script. A later
     # radio recovery cannot tell native defaults from operator-edited Wi-Fi.

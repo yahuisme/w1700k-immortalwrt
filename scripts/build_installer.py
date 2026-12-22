@@ -126,10 +126,8 @@ def rebuild(source, packages, phase, runtime):
 def build(source, installer, profile):
     source, installer = Path(source).resolve(), Path(installer).resolve()
     directory = source / 'bin/targets' / profile['target']
-    prefix = profile['system'] + '-airoha-an7581-gemtek_w1700k-ubi-'
-    upgrade, recovery, chain = [prefix + suffix + '.itb' for suffix in (
-        'squashfs-sysupgrade', 'initramfs-recovery', 'chainload-uboot')]
-    output = prefix + 'initramfs-installer.itb'
+    upgrade, output, chain = profile['images']
+    recovery = output.removesuffix('installer.itb') + 'recovery.itb'
     image_path = directory / output
     proof_path = directory / 'installer.json'
     if proof_path.exists() or proof_path.is_symlink() or image_path.is_symlink():

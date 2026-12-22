@@ -33,6 +33,7 @@ class ChainloaderProfile(unittest.TestCase):
             result = customize(work, profile)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(target.is_file(), 'chainloader patch not installed')
+            self.assertTrue(result.stdout.rstrip().endswith('Custom commands completed'))
             self.assertEqual(target.read_bytes(), (PROFILE / LOCAL).read_bytes())
             self.assertNotEqual(customize(work, profile).returncode, 0)
             target.unlink()
@@ -44,6 +45,7 @@ class ChainloaderProfile(unittest.TestCase):
                 result = customize(work, profile)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('W1700K chainloader', result.stderr)
+                self.assertNotIn('Custom commands completed', result.stdout)
                 self.assertFalse(target.exists())
 
 

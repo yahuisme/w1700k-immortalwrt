@@ -139,6 +139,7 @@ class InstallerDocsTest(unittest.TestCase):
                       'squashfs-sysupgrade.itb', '不保留配置', '普通升级不会更新', 'provisioning'):
             self.assertIn(value, rescue)
         self.assertNotIn('flash erase', rescue)
+        self.assertIn('SHA-256', rescue)
 
     def test_from_openwrt_route_depends_on_layout_not_distribution(self):
         readme = (ROOT / 'README.md').read_text()
@@ -150,6 +151,7 @@ class InstallerDocsTest(unittest.TestCase):
             self.assertIn(f'](#{anchor})', routing)
         self.assertIn(f']({GUIDE}#升级与迁移)', readme)
         for value in ('修正版 Chainloader', '`gemtek,w1700k-ubi`', 'UBI2 兼容版本为 2.0',
+                      'cat /tmp/sysinfo/board_name', "uci -q get 'system.@system[0].compat_version'", 'SHA-256',
                       '旧布局或布局不明', '从 OpenWrt 迁移时不保留配置，也不要整包恢复旧配置',
                       '`sysupgrade -T -n <镜像路径>`', '仅校验，不刷写', '校验失败时不要强制刷写'):
             self.assertIn(value, upgrade)

@@ -75,7 +75,7 @@ class NativeFixes(unittest.TestCase):
     def production(self, source, recipe):
         script = (recipe / 'user/default/custom.sh').read_text()
         start = script.index('# Required patches')
-        stop = script.index('patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/002-')
+        stop = script.index('apply_patch 002-')
         # This is the verbatim production block, including preflight, guards,
         # native repairs, ttyd and overlay copy. No patch logic is mocked.
         result = subprocess.run(['bash', '-ec', script[start:stop]], cwd=source,

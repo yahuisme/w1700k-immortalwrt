@@ -19,6 +19,7 @@
 > [!WARNING]
 > **首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。**
 > 先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
+> 如有本机原厂分区或校准数据备份，请妥善保存。其他设备的备份不能替代本机数据。
 
 - 硬件：Windows 电脑、网线、3.3V USB-TTL 转接器。
 - 工具：[PuTTY 中文版](https://github.com/larryli/putty)（串口）和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)（传文件）。
@@ -249,7 +250,7 @@ reset
 
 1. 保持电脑直连黄色 1G LAN 口，网卡改回**自动获取 IP 和 DNS**。
 2. 打开 `192.168.8.1`，用户名 `root`，初始密码：留空。
-3. 立即设置管理员密码，再配置上网和 Wi-Fi。
+3. 立即设置管理员密码并修改 Wi-Fi 密码，再配置上网。
 
 ---
 
@@ -258,6 +259,8 @@ reset
 仅限已装 Reset 引导和网页救援系统的 UBI2 2.0 设备。普通升级不会更新这两项。
 
 [下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)（文件名以 `squashfs-sysupgrade.itb` 结尾）。
+
+断网前核对升级包的 SHA-256，与发布页对应文件的摘要不符或无法核对时不要刷写。
 
 救援系统免密。**拔掉其他网线**，电脑直连黄色 1G LAN 口，自动获取 IP 和 DNS。
 
@@ -283,10 +286,24 @@ reset
 - 设备标识为 `gemtek,w1700k-ubi`
 - UBI2 兼容版本为 2.0
 
-旧布局或布局不明，请[完整重装](#1-准备)。
+<details>
+<summary>如何确认能否直接升级？</summary>
+
+在当前系统的网页终端或 SSH 中执行以下只读命令：
+
+```sh
+cat /tmp/sysinfo/board_name
+uci -q get 'system.@system[0].compat_version'
+```
+
+两行应依次显示 `gemtek,w1700k-ubi` 和 `2.0`。这只能核对当前系统报告的型号和兼容版本，**不能证明已刷入修正版 Chainloader**。请对照当初的刷机记录确认引导版本，普通升级不会更新引导。
+
+</details>
+
+旧布局或布局不明、任一项不符或无法确认时，不要直接升级，请[完整重装](#1-准备)。
 
 1. 备份配置，[下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)（文件名以 `squashfs-sysupgrade.itb` 结尾）。
-2. 在 **系统 → 备份与更新** 上传，建议取消「保留配置」。从 OpenWrt 迁移时不保留配置，也不要整包恢复旧配置。
+2. 核对升级包的 SHA-256 与发布页对应文件一致后，在 **系统 → 备份与更新** 上传，建议取消「保留配置」。从 OpenWrt 迁移时不保留配置，也不要整包恢复旧配置。
 3. **校验失败时不要强制刷写。** 通过后确认，等待自动重启，期间不要断电。
 
 可选：SSH 执行 `sysupgrade -T -n <镜像路径>`，仅校验，不刷写。

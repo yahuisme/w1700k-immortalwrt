@@ -34,6 +34,9 @@ jobs:
     - name: Check out repository
       uses: actions/checkout@v7
 
+    - name: Verify patch inventory
+      run: python3 user/w1700k-patches/tests/test_patch_integrity.py
+
     # Rolling caches contain no staging or build stamps.
     - name: Restore compiler cache
       id: gh
@@ -93,7 +96,8 @@ jobs:
           cd $DK_OPENWRT
           if [ ! -d .git ]; then git init; fi
           git remote set-url origin $REPO_URL 2>&- || git remote add origin $REPO_URL
-          git fetch --no-tags origin "+refs/heads/$REPO_BRANCH:refs/remotes/origin/$REPO_BRANCH"
+          # Keep commit history for scripts/getver.sh; fetch file contents at checkout.
+          git fetch --no-tags --filter=blob:none origin "+refs/heads/$REPO_BRANCH:refs/remotes/origin/$REPO_BRANCH"
           git checkout -f -B "$REPO_BRANCH" --track "origin/$REPO_BRANCH"
           # Remove ALL builder-preseeded patches, feeds, overlays and ABI files.
           git clean -ffdx
@@ -281,9 +285,10 @@ jobs:
         docker_exec DK cat "$DK_OPENWRT/.config" > final.config
         python3 scripts/validate_firmware.py final.config openwrt_bin/targets "$SYSTEM" --installer accepted-images.json
         mkdir firmware
-        for suffix in squashfs-sysupgrade initramfs-installer chainload-uboot; do
-          install -t firmware "openwrt_bin/targets/airoha/an7581/${SYSTEM}-airoha-an7581-gemtek_w1700k-ubi-${suffix}.itb"
-        done
+        images=$(jq -er '.images[].name' accepted-images.json)
+        while IFS= read -r image; do
+          install -m 0644 -t firmware "openwrt_bin/targets/airoha/an7581/$image"
+        done <<< "$images"
         install -m 0644 accepted-images.json firmware/accepted-images.json
         acceptance=$(sha256sum firmware/accepted-images.json)
         revision=$(jq -er '.version_code | capture("^(?<revision>r[0-9]+)-[0-9a-f]+$").revision' openwrt_bin/targets/airoha/an7581/profiles.json)

@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import re
 
 
 def load(profile=None):
@@ -16,13 +15,12 @@ def load(profile=None):
     data = json.loads((profile / 'build.json').read_text())
     if (data['system'], data['device']) != ('immortalwrt', 'W1700K'):
         raise ValueError('unsupported build system/device')
-    if not re.fullmatch(r'[a-z0-9_]+/[a-z0-9_]+', data['target']):
+    if data['target'] != 'airoha/an7581':
         raise ValueError('invalid target')
-    if not data['images'] or len(set(data['images'])) != len(data['images']):
-        raise ValueError('missing or duplicate release images')
-    for name in data['images']:
-        if Path(name).name != name or not name.startswith(data['system'] + '-'):
-            raise ValueError('invalid release image name')
+    # The installer unpacks these roles in profile order, never by a loose glob.
+    roles = ('squashfs-sysupgrade', 'initramfs-installer', 'chainload-uboot')
+    if data['images'] != [f'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-{role}.itb' for role in roles]:
+        raise ValueError('unexpected release image names or order')
     if set(data['cache_prefix']) != {'tc', 'cc', 'dl'} or any(not v for v in data['cache_prefix'].values()):
         raise ValueError('incomplete cache namespaces')
     return data

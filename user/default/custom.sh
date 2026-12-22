@@ -162,31 +162,28 @@ if [ "$EIP93_SHA" != '7e9de5195ddd98c8112f82ce4f8c18d697e503adf951b33de9cb747a8e
     echo 'ERROR: unreviewed EIP93 package; review CBC dependency absorption' >&2
     exit 1
 fi
-CBC_PATCH="$PATCH_DIR/patches/005-eip93-cbc-dependency.patch"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$CBC_PATCH"
-# Extend the native AN7581 FIT check used by the formal system and Recovery.
-FIT_PATCH="$PATCH_DIR/patches/006-w1700k-native-fit-check.patch"
-FIT_RELEASE="$PATCH_DIR/patches/007-w1700k-fit-release-retry.patch"
-RECOVERY_GUARD="$PATCH_DIR/patches/008-w1700k-recovery-volume-guard.patch"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$FIT_PATCH"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$FIT_RELEASE"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch --dry-run < "$RECOVERY_GUARD"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$FIT_PATCH"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$FIT_RELEASE"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$RECOVERY_GUARD"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$CBC_PATCH"
+apply_patch() {
+    local name=$1
+    shift
+    patch -p1 --fuzz=0 --batch --forward --no-backup-if-mismatch "$@" < "$PATCH_DIR/patches/$name"
+}
+# Check all four native changes before writing any of them.
+native_patches=(
+    006-w1700k-native-fit-check.patch
+    007-w1700k-fit-release-retry.patch
+    008-w1700k-recovery-volume-guard.patch
+    005-eip93-cbc-dependency.patch
+)
+for file in "${native_patches[@]}"; do apply_patch "$file" --dry-run; done
+for file in "${native_patches[@]}"; do apply_patch "$file"; done
 # Preserve buildroot ownership when copying the patch overlay.
 cp -a --no-preserve=ownership "$PATCH_DIR/tree/." .
-patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/002-w1700k-cpufreq-resources.patch"
-patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/003-airoha-fan-init.patch"
-patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/009-curl-variant-deps.patch"
+apply_patch 002-w1700k-cpufreq-resources.patch
+apply_patch 003-airoha-fan-init.patch
+apply_patch 009-curl-variant-deps.patch
 # wifi-scripts installs directly from source; its Build/Prepare is empty.
-patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/921-wifi-fractional-txpower.patch"
-patch -p1 --fuzz=0 --no-backup-if-mismatch < "$PATCH_DIR/patches/920-wifi-non-mlo-ap-txpower.patch"
-
-# -------------------------------------------------
-# Existing W1700K custom files
-# -------------------------------------------------
+apply_patch 921-wifi-fractional-txpower.patch
+apply_patch 920-wifi-non-mlo-ap-txpower.patch
 
 mkdir -p feeds/luci/modules/luci-mod-status/patches
 cp -f "$PATCH_DIR/patches/998-single-wiphy.patch" \
@@ -280,9 +277,6 @@ mkdir -p package/firmware/wireless-regdb/patches
 cp -f "$PATCH_DIR/patches/610-w1700k-power-30.patch" package/firmware/wireless-regdb/patches/
 echo "regdb patch: 610-w1700k-power-30.patch"
 
-echo "=============================================="
-echo "Custom commands completed"
-
 # Refresh the ImmortalWrt FullCone patch for firewall4 3722eadc.
 FW4_RECIPE=package/network/config/firewall4
 FW4_TARGET="$FW4_RECIPE/patches/001-firewall4-add-support-for-fullcone-nat.patch"
@@ -310,3 +304,5 @@ if [[ ! -s $DK_PROFILE/$UBOOT_PATCH || -L $DK_PROFILE/$UBOOT_PATCH ||
     exit 1
 fi
 install -Dm644 "$DK_PROFILE/$UBOOT_PATCH" "$UBOOT_DIR/$UBOOT_PATCH"
+
+echo "Custom commands completed"
