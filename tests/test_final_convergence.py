@@ -1,10 +1,10 @@
 """Keep official NAND timing and user-visible profile settings."""
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from patch_source import PATCHES
+from source_requirements import prepared_source
 from test_native_leds import BOARD, COMMON, DTS_DIR, INCLUDE, expected_status_dts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,9 +22,8 @@ class ConvergenceTests(unittest.TestCase):
             if path.is_file() and path.suffix in ('.sh', '.patch'):
                 self.assertNotIn('33000000', path.read_text(), str(path))
 
-    @unittest.skipUnless(os.environ.get('OPENWRT_SOURCE'), 'requires prepared official source')
     def test_prepared_profile(self):
-        source = Path(os.environ['OPENWRT_SOURCE'])
+        source = prepared_source()
         config = set((source / '.config').read_text().splitlines())
         for app in ('wifi7', 'airoha-npu', 'airoha-flowsense', 'airoha-fancontrol',
                     'wol', 'ttyd'):
@@ -39,9 +38,8 @@ class ConvergenceTests(unittest.TestCase):
             for state in ('y', 'm'):
                 self.assertNotIn(f'CONFIG_PACKAGE_{package}={state}', config)
 
-    @unittest.skipUnless(os.environ.get('OPENWRT_SOURCE'), 'requires prepared official source')
     def test_prepared_dts(self):
-        source = Path(os.environ['OPENWRT_SOURCE'])
+        source = prepared_source()
         path = 'target/linux/airoha/dts/an7581.dtsi'
         self.assertEqual((source / path).read_bytes(), subprocess.check_output(
             ['git', 'show', 'HEAD:' + path], cwd=source))

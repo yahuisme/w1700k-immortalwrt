@@ -15,14 +15,22 @@ END = '# End firewall4 patch refresh.\n'
 
 
 class ImmortalFirewall4(unittest.TestCase):
+    def copy_source(self, tree):
+        source = os.environ.get('FIREWALL4_SOURCE')
+        if not source:
+            self.skipTest('set FIREWALL4_SOURCE to standalone firewall4 3722eadc')
+        # Only the package payload is patched, not ImmortalWrt's build tree.
+        payload = Path(source) / 'root'
+        self.assertTrue((payload / 'usr/share/ucode/fw4.uc').is_file(),
+                        f'FIREWALL4_SOURCE must be standalone firewall4, not the build tree: {source}')
+        shutil.copytree(payload, tree / 'root')
+
     def test_refresh_reads_the_checked_in_default_profile(self):
         custom = (PROFILE / 'custom.sh').read_text()
         self.assertEqual(custom.count(START), 1)
         self.assertEqual(custom.count(END), 1)
         self.assertTrue((PROFILE / REPLACEMENT).is_file())
 
-    @unittest.skipUnless(os.environ.get('FIREWALL4_SOURCE'),
-                         'set FIREWALL4_SOURCE to exact firewall4 3722eadc source')
     def test_refresh_applies_without_fuzz_and_preserves_fullcone(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -33,10 +41,12 @@ class ImmortalFirewall4(unittest.TestCase):
             self.assertIn(START, custom)
             refresh = custom[custom.index(START):custom.index(END) + len(END)]
             tree = root / 'firewall4'
-            shutil.copytree(os.environ['FIREWALL4_SOURCE'], tree)
+            self.copy_source(tree)
             destination = tree / PATCH
             destination.parent.mkdir(parents=True)
             recipe = destination.parent.parent / 'Makefile'
+            for key in ('FIREWALL4_NATIVE_PATCH', 'FIREWALL4_NATIVE_RECIPE'):
+                self.assertTrue(os.environ.get(key), f'set {key} from pristine ImmortalWrt')
             native = Path(os.environ['FIREWALL4_NATIVE_PATCH']).read_bytes()
             recipe_text = Path(os.environ['FIREWALL4_NATIVE_RECIPE']).read_text()
             replacement = profile / REPLACEMENT
@@ -88,12 +98,10 @@ class ImmortalFirewall4(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse((tree / 'reached').exists())
 
-    @unittest.skipUnless(os.environ.get('FIREWALL4_SOURCE'),
-                         'set FIREWALL4_SOURCE to exact firewall4 3722eadc source')
     def test_fullcone_probe_and_fallback_for_both_families(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp) / 'firewall4'
-            shutil.copytree(os.environ['FIREWALL4_SOURCE'], tree)
+            self.copy_source(tree)
             result = subprocess.run(['patch', '-p1', '--fuzz=0', '--batch', '--no-backup-if-mismatch',
                                      '-i', str(PROFILE / REPLACEMENT)],
                                     cwd=tree, capture_output=True, text=True)
@@ -129,12 +137,10 @@ for (let flags in [["0", "0"], ["1", "0"], ["0", "1"], ["1", "1"]]) {
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-
-    @unittest.skipUnless(os.environ.get('FIREWALL4_SOURCE'), 'requires exact firewall4 source')
     def test_restricted_zones_use_masquerade_and_keep_native_helpers(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp) / 'firewall4'
-            shutil.copytree(os.environ['FIREWALL4_SOURCE'], tree)
+            self.copy_source(tree)
             subprocess.run(['patch', '-p1', '--fuzz=0', '--batch', '--no-backup-if-mismatch',
                             '-i', str(PROFILE / REPLACEMENT)], cwd=tree, check=True)
             templates = tree / 'root/usr/share/firewall4/templates'

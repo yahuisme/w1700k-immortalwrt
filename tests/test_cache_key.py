@@ -8,6 +8,11 @@ import subprocess
 import tempfile
 import unittest
 
+if __package__:
+    from .source_requirements import prepared_source
+else:
+    from source_requirements import prepared_source
+
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/cache.py'
 
 
@@ -257,11 +262,10 @@ class KeyTests(unittest.TestCase):
             self.key()
 
 
-@unittest.skipUnless(os.environ.get('OPENWRT_SOURCE'), 'requires prepared official source')
 class PreparedKernelKeyTests(unittest.TestCase):
     def test_real_tree_same_path_kernel_inputs(self):
+        source = prepared_source()
         cache = load(SCRIPT)
-        source = Path(os.environ['OPENWRT_SOURCE'])
         with tempfile.TemporaryDirectory() as tmp:
             # Copy only the actual fingerprint domain, preserving links. No
             # build, feeds or compilation prerequisites are needed for hashing.

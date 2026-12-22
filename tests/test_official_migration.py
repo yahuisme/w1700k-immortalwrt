@@ -1,13 +1,13 @@
 """Official-source migration contract; optional real prepared-tree checks."""
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from patch_source import PATCHES
+from source_requirements import prepared_source
 from workflow_fixture import WORKFLOW
 
 ROOT = Path(__file__).resolve().parents[1]
-from patch_source import PATCHES
 
 
 class OfficialMigrationTests(unittest.TestCase):
@@ -45,9 +45,8 @@ class OfficialMigrationTests(unittest.TestCase):
         self.assertNotIn('CONFIG_PACKAGE_kmod-phy-rtl8261ce=',
                          (profile / 'config.diff').read_text())
 
-    @unittest.skipUnless(os.environ.get('OPENWRT_SOURCE'), 'set OPENWRT_SOURCE to real prepared official tree')
     def test_real_defconfig_and_clean_removes_preseeded_inputs(self):
-        source = Path(os.environ['OPENWRT_SOURCE'])
+        source = prepared_source()
         config = set((source / '.config').read_text().splitlines())
         for line in (ROOT / 'user/default/config.diff').read_text().splitlines():
             if line.startswith('CONFIG_PACKAGE_') and line.endswith('=y'):

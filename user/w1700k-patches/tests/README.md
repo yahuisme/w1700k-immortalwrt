@@ -38,4 +38,9 @@
 
 ## 构建路径回归
 
-在仓库根目录直接测试已签入的 `user/default`；不需要发行版选择器。`tests/test_native_fixes.py` 和 `tests/test_mt76_payloads.py` 用固定源码回放平台修复与 mt76 前置补丁和本地补丁链。`tests/test_shared_patch_source.py` 检查实际 customization 路径；完整源码回放需按测试提供的源码输入。`tests/test_immortal_firewall4.py` 检查 `user/default/firewall4-fullcone.patch`，零 fuzz 与模板回放需精确 firewall4 源码、原生配方和补丁及 `ucode`。各测试的输入说明见其代码。源码及夹具验证不替代固件构建或实机验收。
+在仓库根目录直接测试已签入的 `user/default`。`test_native_fixes.py` 和 `test_mt76_payloads.py` 用固定夹具回放平台与 mt76 补丁；`test_shared_patch_source.py` 检查完整定制流程。仓库 `tests/` 下的可选源码回放需区分两类输入：
+
+- 配置、DTS、迁移和缓存键：`W1700K_PREPARED_SOURCE` 指向已定制、含 `.config` 的 ImmortalWrt Git 工作树，`HEAD` 为定制前的官方提交。不要使用启动器提供的通用运行时目录。
+- FullCone：`FIREWALL4_SOURCE` 指向独立的 firewall4 `3722eadc` 源码根目录（含 `root/`），模板回放需要 `ucode`。刷新测试另需从未定制的 ImmortalWrt `package/network/config/firewall4/` 指定 `FIREWALL4_NATIVE_RECIPE`（`Makefile`）和 `FIREWALL4_NATIVE_PATCH`（`patches/001-firewall4-add-support-for-fullcone-nat.patch`）。
+
+跳过的测试不计入通过数。源码与夹具验证不替代固件构建或实机验收。

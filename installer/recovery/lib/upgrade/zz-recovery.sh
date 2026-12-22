@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Recovery runs from the existing UBI layout. Never let nand.sh format it
 # on an attach failure. Loaded after nand.sh, also in sysupgrade stage 2.
 # shellcheck disable=SC3043 # BusyBox ash supports local variables.
