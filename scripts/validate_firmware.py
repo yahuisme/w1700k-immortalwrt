@@ -63,7 +63,7 @@ def _native_profile(lines, targets, distro, *, installer=False):
     devices = [line for line in lines if re.match(r'CONFIG_TARGET_.*_DEVICE_.*=[ym]$', line)]
     if devices != [f'CONFIG_TARGET_airoha_an7581_DEVICE_{DEVICE}=y']:
         raise ValueError('final.config must select exactly the W1700K UBI device')
-    images = sorted(targets.rglob('*sysupgrade*'))
+    images = list(targets.rglob('*sysupgrade*'))
     image = targets / 'airoha/an7581' / image_name
     profiles = targets / 'airoha/an7581/profiles.json'
     manifest = image.with_name(image_name.removesuffix('-squashfs-sysupgrade.itb') + '.manifest')
@@ -83,7 +83,7 @@ def _native_profile(lines, targets, distro, *, installer=False):
             raise ValueError('missing required manifest package: ' + package)
     if images != [image] or not image.is_file() or image.is_symlink() or image.stat().st_size == 0:
         raise ValueError('expected exactly one nonempty W1700K sysupgrade image')
-    if sorted(targets.rglob('profiles.json')) != [profiles] or not profiles.is_file():
+    if profiles.is_symlink() or not profiles.is_file() or list(targets.rglob('profiles.json')) != [profiles]:
         raise ValueError('expected exactly one profiles.json for airoha/an7581')
     data = json.loads(profiles.read_text())
     if data['target'] != 'airoha/an7581' or set(data['profiles']) != {DEVICE}:
@@ -108,7 +108,7 @@ def _native_profile(lines, targets, distro, *, installer=False):
 
 
 def _check_native_upgrade(measured, native):
-    if native.get('size') != measured['size']:
+    if type(native.get('size')) is not int or native['size'] != measured['size']:
         raise ValueError('image size differs from profiles.json')
     digest = native.get('sha256')
     if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', digest):
@@ -159,7 +159,9 @@ def finalize(config, targets, distro):
     record = json.loads(metadata.read_text())
     if (not isinstance(record, dict) or type(record.get('version')) is not int
             or record['version'] != 1 or record.get('images') != [accepted[names[1]]]
-            or record.get('payload') != upgrade):
+            or record.get('payload') != upgrade
+            # Python equality alone also accepts matching floats and booleans.
+            or type(record['images'][0]['size']) is not int or type(record['payload']['size']) is not int):
         raise ValueError('installer metadata image/payload differs from accepted bytes')
     # Both records identify the firmware source, not the runner's recipe checkout.
     installer_commit = record.get('source')

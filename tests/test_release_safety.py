@@ -347,7 +347,7 @@ class ReleaseTests(unittest.TestCase):
                     self.assertFalse((base / 'firmware').exists())
 
     def test_native_digest_required_and_equal_size_corruption_rejected(self):
-        for case in ('missing', 'malformed', 'corrupt'):
+        for case in ('missing', 'malformed', 'corrupt', 'float-size', 'linked-profile'):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 output, data = self.fixture(base)
@@ -357,9 +357,14 @@ class ReleaseTests(unittest.TestCase):
                     del row['sha256']
                 elif case == 'malformed':
                     row['sha256'] = '0' * 63
-                else:
+                elif case == 'float-size':
+                    row['size'] = float(row['size'])
+                elif case == 'corrupt':
                     image.write_bytes(b'fixture-not-firmwarE')
-                (output / 'profiles.json').write_text(json.dumps(data))
+                profiles = output / 'profiles.json'
+                profiles.write_text(json.dumps(data))
+                if case == 'linked-profile':
+                    profiles.symlink_to(profiles.rename(base / 'other.json'))
                 result = self.stage(base)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse((base / 'firmware').exists())

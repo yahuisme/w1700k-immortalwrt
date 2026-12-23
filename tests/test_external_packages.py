@@ -122,6 +122,26 @@ echo '{"packages":[]}'
                 with self.assertRaisesRegex(ValueError, 'requires APK'):
                     module.snapshot(root, 'unused')
                 self.assertFalse((root / '.external-packages').exists())
+                previous = root / '.external-packages/provenance.json'
+                previous.parent.mkdir()
+                previous.write_text('{}')
+                with self.assertRaisesRegex(ValueError, 'requires APK'):
+                    module.snapshot(root, 'unused')
+                self.assertFalse(previous.exists())
+
+    def test_snapshot_rejects_replaced_provenance_directory(self):
+        module = helper()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'root'
+            outside = Path(tmp) / 'outside'
+            root.mkdir()
+            outside.mkdir()
+            (root / '.config').write_text(
+                f'CONFIG_USE_APK=y\nCONFIG_TARGET_ARCH_PACKAGES="{module.ARCH}"\n')
+            (root / '.external-packages').symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, 'provenance directory'):
+                module.snapshot(root, 'unused')
+            self.assertEqual(list(outside.iterdir()), [])
 
     def test_official_snapshot_and_updatable_rootfs(self):
         fixture = os.environ.get('AURORA_APK_FIXTURE')

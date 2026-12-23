@@ -157,6 +157,7 @@ class InstallerAcceptance(unittest.TestCase):
                  'chain-corrupt', 'installer-corrupt', 'sysupgrade-corrupt',
                  'record-missing', 'record-symlink', 'record-json', 'record-version',
                  'record-image', 'record-duplicate', 'record-payload', 'record-source',
+                 'record-image-size', 'record-payload-size',
                  'record-recovery', 'record-recovery-name', 'record-recovery-size',
                  'extra-installer', 'extra-chainloader')
         for case in cases:
@@ -187,6 +188,9 @@ class InstallerAcceptance(unittest.TestCase):
                 if case == 'record-version': record['version'] = True
                 if case == 'record-image': record['images'][0]['digest'] = 'sha256:' + '0' * 64
                 if case == 'record-duplicate': record['images'] *= 2
+                if case in ('record-image-size', 'record-payload-size'):
+                    row = record['payload'] if case == 'record-payload-size' else record['images'][0]
+                    row['size'] = float(row['size'])
                 if case == 'record-payload': record['payload']['digest'] = 'sha256:' + '0' * 64
                 if case == 'record-source': record['source'] = '0' * 39
                 if case == 'record-recovery': record.pop('recovery')

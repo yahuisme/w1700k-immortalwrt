@@ -88,15 +88,19 @@ def digest(path):
 def snapshot(root, apk, repositories=None):
     root, apk = Path(root).resolve(), str(Path(apk).resolve())
     repositories = repositories or REPOSITORIES
+    destination = root / '.external-packages'
+    # Even an early config failure must invalidate the previous build record.
+    # Never follow a replaced/symlinked provenance directory while doing so.
+    if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+        raise ValueError('Invalid external package provenance directory')
+    if destination.is_dir():
+        (destination / 'provenance.json').unlink(missing_ok=True)
     config = (root / '.config').read_text()
     for symbol, expected in (('USE_APK', 'y'), ('TARGET_ARCH_PACKAGES', f'"{ARCH}"')):
         values = re.findall(rf'^(?:CONFIG_{symbol}=(.*)|# CONFIG_{symbol} is not set)$', config, re.M)
         if values != [expected]:
             raise ValueError('Aurora APK feed requires APK and ' + ARCH)
-    destination = root / '.external-packages'
     destination.mkdir(exist_ok=True)
-    # No valid provenance survives a failed refresh or a truncated download.
-    (destination / 'provenance.json').unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix='external-apk-', dir=root) as directory:
         stage = Path(directory)
         keys = stage / 'keys'
@@ -112,7 +116,8 @@ def snapshot(root, apk, repositories=None):
             vendor.mkdir()
             key = vendor / (tag + '.pem')
             download(repo['key'], key)
-            if digest(key) != repo['key_sha256']:
+            key_sha256 = digest(key)
+            if key_sha256 != repo['key_sha256']:
                 raise ValueError('Upstream signing key changed: ' + tag)
             mirror = stage / tag
             mirror.mkdir()
@@ -147,7 +152,7 @@ def snapshot(root, apk, repositories=None):
             rows.extend(selected)
             shutil.copyfile(key, keys / key.name)
             feeds.append(dict(name=tag, url=repo['url'], index_sha256=digest(index),
-                              key_sha256=digest(key)))
+                              key_sha256=key_sha256))
         record = dict(version=1, architecture=ARCH, repositories=feeds, packages=rows)
         # Publish only a complete, verified snapshot. Every device uses these bytes.
         for name in [*repositories, 'keys']:

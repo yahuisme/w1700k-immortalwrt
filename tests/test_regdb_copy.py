@@ -14,7 +14,7 @@ class RegdbCopyTests(unittest.TestCase):
     def fragment(self):
         source = (ROOT / 'user/default/custom.sh').read_text()
         start = source.index('mkdir -p package/firmware/wireless-regdb/patches')
-        return source[start:source.index('\necho "=============================================="', start)]
+        return source[start:source.index('\n\n', start)]
 
     def test_copy_is_direct(self):
         # The mandatory cp already checks source existence and destination errors.
@@ -38,7 +38,7 @@ class RegdbCopyTests(unittest.TestCase):
                                         text=True, capture_output=True)
                 if case == 'success':
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn('CONTINUED', result.stdout)
+                    self.assertIn(f'regdb patch: {NAME}\nCONTINUED', result.stdout)
                     self.assertEqual((root / 'package/firmware/wireless-regdb/patches' / NAME).read_bytes(), payload)
                 else:
                     self.assertNotEqual(result.returncode, 0)
