@@ -83,6 +83,17 @@ def validate_roots(roots):
                          f'staging_dir={sorted(staging.keys() - {"host"})}')
 
 
+def _check_script(root, target, name):
+    if any(p.is_symlink() for p in (target, *target.parents)):
+        raise ValueError('linked prerequisite script/ancestor: ' + name)
+    if any(not p.is_dir() or stat.S_IMODE(p.stat().st_mode) & 0o7022
+           for p in (root, root / 'scripts')):
+        raise ValueError('unsafe prerequisite script ancestor: ' + name)
+    if (not target.is_file() or not target.stat().st_size
+            or not os.access(target, os.X_OK) or target.stat().st_mode & 0o7022):
+        raise ValueError('unsafe/empty/nonexecutable prerequisite script: ' + name)
+
+
 def _link_target(name, entry, root, allowed, bootstrap):
     target = Path(entry.linkname)
     if entry.islnk():
@@ -90,6 +101,13 @@ def _link_target(name, entry, root, allowed, bootstrap):
         if not resolved.is_relative_to(root) or not allowed(resolved.relative_to(root).as_posix()):
             raise ValueError('archive hardlink escapes host pair: ' + name)
         return resolved
+    # tools/rust installs both names as relative links to one keyed script.
+    if (not bootstrap
+            and name in ('staging_dir/host/bin/rust-cc-wrapper', 'staging_dir/host/bin/rust-cxx-wrapper')
+            and entry.linkname == '../../../scripts/rust-cc-wrapper.sh'):
+        target = root / 'scripts/rust-cc-wrapper.sh'
+        _check_script(root, target, name)
+        return target
     if target.is_absolute():
         target = Path(os.path.normpath(target))
         if target.is_relative_to(root):
@@ -105,14 +123,7 @@ def _link_target(name, entry, root, allowed, bootstrap):
                     script = 'scripts/config.rpath'
                 if script is None or entry.linkname != str(root / script):
                     raise ValueError('archive link escapes host pair: ' + name)
-                if any(p.is_symlink() for p in (target, *target.parents)):
-                    raise ValueError('linked prerequisite script/ancestor: ' + name)
-                if any(not p.is_dir() or stat.S_IMODE(p.stat().st_mode) & 0o7022
-                       for p in (root, root / 'scripts')):
-                    raise ValueError('unsafe prerequisite script ancestor: ' + name)
-                if (not target.is_file() or not target.stat().st_size
-                        or not os.access(target, os.X_OK) or target.stat().st_mode & 0o7022):
-                    raise ValueError('unsafe/empty/nonexecutable prerequisite script: ' + name)
+                _check_script(root, target, name)
             return target
         # Prerequisite compiler/tools links may intentionally reference builder OS files.
         # They are never dereferenced into the archive and are accepted only in the

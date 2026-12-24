@@ -44,7 +44,7 @@ class PublishOrderTests(unittest.TestCase):
         self.assertLess(STEPS.index(cache_tail[-1]), STEPS.index(step('Build installer')))
         self.assertLess(STEPS.index(step('Build installer')), STEPS.index(stage))
         self.assertLess(STEPS.index(cache_tail[-1]), STEPS.index(publish))
-        self.assertEqual(publish['env'], {'GH_TOKEN': '${{ secrets.RELEASE_TOKEN }}'})
+        self.assertEqual(publish['env'], {'GH_TOKEN': '${{ github.token }}'})
         cases = ['', 'other-branch', 'tag-ref', 'environment', 'Validate formal firmware', 'Build installer', 'Download sources', 'Compile firmware', stage['name'], publish['name'], 'cancel_before_compile',
                  'cancel_after_stage', 'Collect build record', 'Upload build record'] + [s['name'] for s in cache_tail]
         for fault in cases:
@@ -107,7 +107,7 @@ export -f sudo nproc make python3 docker_exec git
                            IMAGE_ID='sha256:'+'a'*64, BUILDER_FINGERPRINT='b'*64,
                            BOOTSTRAP_KEY=MATRIX['tb'] + 'new',
                            PATH=str(base / 'bin') + ':' + os.environ['PATH'], FAULT=fault)
-                values = {'secrets.RELEASE_TOKEN': 'fixture-token',
+                values = {'github.token': 'fixture-token',
                           'steps.tc_restore.outputs.hit': 'false',
                           'steps.environment.outcome': 'failure' if fault == 'environment' else 'success',
                           'steps.tb_restore.outputs.hit': 'false',
@@ -205,7 +205,7 @@ class CachePublicationIntegrationTests(unittest.TestCase):
         publish = step('Publish firmware and prune releases')
         self.assertEqual(step('Validate and stage firmware').get('id'), 'stage')
         self.assertEqual(publish.get('if'), PUBLISH_GATE)
-        self.assertEqual(publish['env'], {'GH_TOKEN': '${{ secrets.RELEASE_TOKEN }}'})
+        self.assertEqual(publish['env'], {'GH_TOKEN': '${{ github.token }}'})
         self.assertEqual(STEPS[-1], publish)
         self.assertLess(STEPS.index(step('Prune old download caches')), STEPS.index(publish))
         for item in STEPS[STEPS.index(step('Prepare build caches')):STEPS.index(step('Prune old download caches')) + 1]:
@@ -319,7 +319,7 @@ export -f make docker_exec sudo git
             (base/'dlcache/new-download').write_bytes(b'fixture download')
             if fault == 'fingerprint':
                 (base / 'dlcache/broken').symlink_to('missing')
-            values = {'secrets.RELEASE_TOKEN': 'fixture-token',
+            values = {'github.token': 'fixture-token',
                       'steps.tc_restore.outputs.hit': tc_hit,
                       'steps.environment.outcome': 'success',
                       'steps.tb_restore.outputs.hit': tb_hit,

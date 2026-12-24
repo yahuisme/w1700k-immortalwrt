@@ -232,6 +232,45 @@ exit "$TAR_STATUS"
                 self.assertFalse((self.root / 'staging_dir').exists())
                 self.assertEqual(list(self.archive.iterdir()), [])
 
+    def test_native_rust_wrappers_round_trip(self):
+        root = self.root / 'rust-tree'
+        for parent in ('build_dir', 'staging_dir'):
+            (root / parent / 'host').mkdir(parents=True)
+            (root / parent / 'toolchain-test').mkdir()
+        tools = root / 'staging_dir/host/bin'
+        tools.mkdir()
+        (tools / 'ccache').write_bytes(b'fixture')
+        (tools / 'ccache').chmod(0o755)
+        script = root / 'scripts/rust-cc-wrapper.sh'
+        script.parent.mkdir(mode=0o755)
+        script.write_text('#!/bin/sh\nexit 0\n')
+        script.chmod(0o755)
+        target = '../../../scripts/rust-cc-wrapper.sh'
+        links = [tools / name for name in ('rust-cc-wrapper', 'rust-cxx-wrapper')]
+        for link in links:
+            link.symlink_to(target)
+        out = self.root / 'rust-cache'
+        cache.pack(root, out, 'toolchain', 'matched')
+        self.assertTrue(cache.restore(root, out, 'matched'))
+        for link in links:
+            self.assertEqual(str(link.readlink()), target)
+            self.assertEqual(link.resolve(strict=True), script)
+
+        script.chmod(0o777)
+        with self.assertRaisesRegex(ValueError, 'prerequisite script'):
+            cache.pack(root, out, 'toolchain', 'matched')
+        script.chmod(0o755)
+        link = links[0]
+        link.unlink()
+        for name, dest in ((link.name, str(script)), (link.name, '../../../scripts/noop.sh'),
+                           ('rust-other-wrapper', target), (link.name, '../../../scripts/./rust-cc-wrapper.sh')):
+            with self.subTest(name=name, dest=dest):
+                (tools / name).symlink_to(dest)
+                with self.assertRaisesRegex(ValueError, 'archive link escapes host pair'):
+                    cache.pack(root, out, 'toolchain', 'matched')
+                self.assertFalse(list(out.iterdir()))
+                (tools / name).unlink()
+
     def test_native_prerequisite_internal_and_system_links(self):
         scripts = self.root / 'scripts'
         scripts.mkdir(mode=0o755)

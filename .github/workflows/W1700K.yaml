@@ -340,5 +340,5 @@ jobs:
     - name: Publish firmware and prune releases
       if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.stage.outcome == 'success' }}
       env:
-        GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        GH_TOKEN: ${{ github.token }}
       run: bash scripts/publish.sh '${{ steps.stage.outputs.acceptance }}'
