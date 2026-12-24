@@ -114,7 +114,7 @@ class DownloadReplacementTests(unittest.TestCase):
                 patch.object(h, 'inv', side_effect=[[seed, protected], [protected, exact]]), \
                 patch.object(h.subprocess, 'run') as delete:
             self.assertFalse(h.admit(DL, self.archive, DL + 'new', replace=True))
-        delete.assert_called_once_with(['gh', 'cache', 'delete', '1'], check=True)
+        delete.assert_called_once_with(['gh', 'cache', 'delete', '1'], check=True, timeout=30)
         self.assertEqual(self.out.read_text(), 'save=false\n')
 
     def test_inventory_failure_or_malformed_pages_never_deletes(self):
@@ -157,7 +157,7 @@ class DownloadReplacementTests(unittest.TestCase):
         with patch.object(h, 'inv', return_value=after), patch.object(h.subprocess, 'run') as delete:
             with self.assertRaisesRegex(ValueError, 'budget changed'):
                 h.replace_download(before, DL, DL+'new', safety.REF, reserve)
-            delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True)
+            delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True, timeout=30)
 
     def test_production_download_step_opts_in_without_changing_other_tiers(self):
         self.assertEqual(step('Check download cache budget')['run'].strip(),

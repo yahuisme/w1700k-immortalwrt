@@ -27,7 +27,7 @@ class ReadbackTests(unittest.TestCase):
                 patch.object(h.time, 'sleep') as sleep, \
                 contextlib.redirect_stdout(io.StringIO()) as log:
             self.assertEqual(h.cleanup(TC, TC + 'new', '[2,3,4,5]'), expected)
-        delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True)
+        delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True, timeout=30)
         self.assertEqual(api.call_count, 1 + len(replies))
         self.assertEqual([c.args[0] for c in sleep.call_args_list], delays)
         self.assertEqual('cleanup verified:' in log.getvalue(), expected)
@@ -123,7 +123,7 @@ class ReadbackTests(unittest.TestCase):
                 else:
                     self.assertEqual(h.replace_download(
                         before, DL, DL + 'new', REF, 4_100_000_000), after)
-                delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True)
+                delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True, timeout=30)
                 self.assertEqual(api.call_count, 3)
                 self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4])
 
@@ -148,7 +148,7 @@ class ReadbackTests(unittest.TestCase):
                     patch.object(h.time, 'sleep') as sleep:
                 with self.assertRaises((ValueError, h.subprocess.SubprocessError)):
                     h.replace_download(before, DL, DL + 'new', REF, 4_100_000_000)
-                delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True)
+                delete.assert_called_once_with(['gh', 'cache', 'delete', '2'], check=True, timeout=30)
                 self.assertEqual(api.call_count, 2)
                 self.assertEqual([c.args[0] for c in sleep.call_args_list], [2])
 

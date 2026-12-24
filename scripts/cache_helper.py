@@ -35,6 +35,9 @@ def archive_reserve(size):
     return size + max(HEADROOM, (size + 99) // 100)
 
 
+API_TIMEOUT = 30
+
+
 class InventoryChanged(ValueError):
     """A cache snapshot is inconsistent or still shows a deleted ID."""
 
@@ -54,9 +57,17 @@ def readback(check):
     return snapshot()
 
 
+def delete_cache(cache_id):
+    try:
+        subprocess.run(['gh', 'cache', 'delete', str(cache_id)], check=True, timeout=API_TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as exc:
+        # The server may have applied the deletion before the client failed.
+        raise ValueError(f'unconfirmed deletion of cache {cache_id}: {exc}') from exc
+
+
 def inv():
     raw = subprocess.check_output(['gh', 'api', '--paginate', '--slurp',
-                                  'repos/{owner}/{repo}/actions/caches?per_page=100'], text=True)
+                                  'repos/{owner}/{repo}/actions/caches?per_page=100'], text=True, timeout=API_TIMEOUT)
     pages = json.loads(raw)
     if not isinstance(pages, list) or not pages:
         raise ValueError('missing cache inventory pages')
@@ -147,7 +158,7 @@ def replace_download(entries, prefix, key, ref, reserve):
     removed = {e['id'] for e in selected}
     protected = {e['id'] for e in entries} - removed
     for entry in selected:
-        subprocess.run(['gh', 'cache', 'delete', str(entry['id'])], check=True)
+        delete_cache(entry['id'])
 
     def check_replacement(after):
         remaining = {e['id'] for e in after}
@@ -205,13 +216,20 @@ def admit(prefix, archive, key, replace=False):
     return ok
 
 
-def saved_ids(entries, keep, ref):
-    return {e['id'] for e in entries if e['key'] == keep
-            and e['ref'] == ref and e['size_in_bytes'] > 0}
+def saved_id(entries, keep, ref, before_ids):
+    matches = [e for e in entries if e['key'] == keep and e['ref'] == ref
+               and e['id'] not in before_ids]
+    # Versions can share a key. Do not guess which one the action saved.
+    if len(matches) > 1:
+        raise ValueError('cache retention readback failed: ambiguous saved key on the current ref')
+    if matches and matches[0]['size_in_bytes'] > 0:
+        return matches[0]['id']
+    return None
 
 
 def cleanup(prefix, keep, before):
     deleted = []
+    attempted = False
     try:
         ref = validate(prefix, keep)
         before_ids = json.loads(before)
@@ -223,7 +241,7 @@ def cleanup(prefix, keep, before):
             if delay:
                 time.sleep(delay)
             entries = inv()
-            confirmed = saved_ids(entries, keep, ref) - before_ids
+            confirmed = saved_id(entries, keep, ref, before_ids)
             if confirmed:
                 break
         else:
@@ -237,12 +255,13 @@ def cleanup(prefix, keep, before):
             return True
         protected = owned.difference(old)
         for cache_id in old:
-            subprocess.run(['gh', 'cache', 'delete', str(cache_id)], check=True)
+            attempted = True
+            delete_cache(cache_id)
             deleted.append(cache_id)
 
         def check_cleanup(after):
             remaining = {e['id'] for e in after}
-            if not confirmed & saved_ids(after, keep, ref) or not protected <= remaining:
+            if confirmed != saved_id(after, keep, ref, before_ids) or not protected <= remaining:
                 raise ValueError('new/protected cache retention readback failed')
             if not remaining.isdisjoint(deleted):
                 raise InventoryChanged('old generation deletion not confirmed')
@@ -252,7 +271,7 @@ def cleanup(prefix, keep, before):
         return True
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         state = ('no further deletion; already deleted IDs=' + repr(deleted)
-                 if deleted else 'retaining old caches')
+                 if attempted else 'retaining old caches')
         warn(f'cleanup unverified; {state}: {exc}')
         return False
 
