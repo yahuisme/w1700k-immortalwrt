@@ -61,7 +61,8 @@ echo '{"packages":[]}'
             key = b'test signing key\n'
             (keys / f'{tag}.pem').write_bytes(key)
             rows = [dict(name=name, repository=tag, version='1') for name in packages]
-            repositories = [dict(name=tag, key_sha256=hashlib.sha256(key).hexdigest())]
+            repo['key_sha256'] = hashlib.sha256(key).hexdigest()
+            repositories = [dict(name=tag, key_sha256=repo['key_sha256'])]
             provenance = root / 'provenance.json'
             valid_feed = f'@{tag} {url}\n'
             for package_rows, repo_rows, feed, error in (
@@ -84,6 +85,10 @@ echo '{"packages":[]}'
                             module.verify_root(root, provenance)
                     else:
                         self.assertEqual(set(module.verify_root(root, provenance)), set(packages))
+            feeds.write_text(valid_feed)
+            repo['key_sha256'] = '0' * 64
+            with self.assertRaisesRegex(ValueError, 'runtime signing key'):
+                module.verify_root(root, provenance)
 
     def test_snapshot_precedes_cache_key_and_covers_shared_device_resolver(self):
         fixture = os.environ.get('AURORA_SOURCE_FIXTURE')

@@ -103,7 +103,7 @@ def prepare(base):
 
 DRAFT_SLUG = 'untagged-17f572b6a54d80e6ef59'
 DRAFT_URL = 'https://github.com/fixture/repo/releases/tag/' + DRAFT_SLUG
-DISCOVER_DRAFT = ['api', 'repos/fixture/repo/releases/tags/' + DRAFT_SLUG]
+DISCOVER_DRAFT = ['api', 'repos/fixture/repo/releases/tags/' + DRAFT_SLUG, '--include']
 CURRENT_ID = 1000
 API = GRAPHQL_API
 PUBLIC = ['api', '--method', 'PATCH', 'repos/fixture/repo/releases/1000',
@@ -131,7 +131,7 @@ def current_release_call(args, fault):
     uploaded = state.get('uploads', {}).get(draft_key)
     commit = os.environ['GITHUB_SHA']
     endpoint = repo + '/git/ref/tags/' + tag
-    lookup = ['api', repo + '/releases/tags/' + tag] if fault == 'tag-url' else DISCOVER_DRAFT
+    lookup = ['api', repo + '/releases/tags/' + tag, '--include'] if fault == 'tag-url' else DISCOVER_DRAFT
     draft_url = DRAFT_URL.rsplit('/', 1)[0] + '/' + tag if fault == 'tag-url' else DRAFT_URL
 
     def save():
@@ -199,6 +199,11 @@ def current_release_call(args, fault):
     if args == API and uploaded and not state.get('public'):
         sys.exit('Unexpected inventory read before publication')
     if args == lookup and uploaded and not state.get('public'):
+        if fault == 'draft-lag' and not state.get('lag'):
+            state['lag'] = True; save()
+            print('HTTP/2.0 404 Not Found\r\n\r\n{"message":"Not Found"}')
+            sys.exit(1)
+        print('HTTP/2.0 200 OK\r\n\r\n', end='')
         row = dict(id=CURRENT_ID, tag_name=tag, draft=True, html_url=draft_url)
         changes = {'wrong-draft-url': {'html_url': draft_url + '-different'},
                    'wrong-discovery-tag': {'tag_name': 'another-tag'},
@@ -211,7 +216,7 @@ def current_release_call(args, fault):
     if args == PUBLIC and uploaded and not state.get('public'):
         if fault == 'patch-error':
             sys.exit(17)
-        state['public'] = True; save(); sys.exit(0)
+        state['public'] = True; save(); sys.exit(17 if fault == 'patch-lost' else 0)
     assets_endpoint = repo + '/releases/assets/'
     if len(args) >= 2 and args[0] == 'api' and args[1].startswith(assets_endpoint):
         asset_id = args[1].removeprefix(assets_endpoint)

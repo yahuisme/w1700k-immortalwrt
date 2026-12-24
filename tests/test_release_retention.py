@@ -214,8 +214,7 @@ class RetentionTests(unittest.TestCase):
                 current_read = ['api', RELEASES + '1000']
                 publish_index = calls.index(PUBLIC)
                 self.assertEqual(calls[:publish_index].count(current_read), 2)
-                if fault != 'patch-error':
-                    self.assertEqual(calls[publish_index+1], current_read)
+                self.assertEqual(calls[publish_index+1], current_read)
                 self.assertEqual(calls[publish_index-1], MAIN)
             if success and PUBLIC in calls:
                 self.assertEqual(calls.count(API), 1 + raw_ref_reads + post_lists)
@@ -231,11 +230,18 @@ class RetentionTests(unittest.TestCase):
     def test_zero_releases(self):
         self.assertIn('retaining all releases', self.replay([[]]).stdout)
 
+    def test_delayed_draft_and_lost_publish_response(self):
+        for fault in ('draft-lag', 'patch-lost'):
+            with self.subTest(fault=fault):
+                _, calls = self.replay([[release(CURRENT, 3)]], fault=fault, with_calls=True)
+                self.assertEqual(calls.count(DISCOVER_DRAFT), 2 if fault == 'draft-lag' else 1)
+                self.assertEqual(calls.count(PUBLIC), 1)
+
     def test_one_release(self):
         self.replay([[release(CURRENT, 3)]])
 
     def test_publish_draft_omitted_from_rest_list(self):
-        for fault, lookup in (('', DISCOVER_DRAFT), ('tag-url', ['api', RELEASES + 'tags/' + CURRENT])):
+        for fault, lookup in (('', DISCOVER_DRAFT), ('tag-url', ['api', RELEASES + 'tags/' + CURRENT, '--include'])):
             with self.subTest(fault=fault):
                 _, calls = self.replay([[release(CURRENT, 3)]], fault=fault, with_calls=True)
                 self.assertEqual(calls.count(lookup), 1)
@@ -303,11 +309,11 @@ class RetentionTests(unittest.TestCase):
             ('', ''), ('annotated', ''), ('missing-tag', ''),
             ('tag-create-race', 'fixture: tag already exists'), ('tag-lag', ''),
             ('missing-tag-recheck', 'Created tag not visible'),
-            ('created-forbidden', 'Cannot determine exact release tag ref'),
+            ('created-forbidden', 'Cannot read GitHub object'),
             ('created-mismatch', 'tag commit does not match'),
             ('tag-commit', 'tag commit does not match'), ('wrong-ref-name', 'unexpected exact release tag'),
-            ('ref-forbidden', 'Cannot determine exact release tag ref'),
-            ('bad-ref-json', 'Malformed exact release tag ref'),
+            ('ref-forbidden', 'Cannot read GitHub object'),
+            ('bad-ref-json', 'Malformed GitHub object'),
         ):
             with self.subTest(fault=fault):
                 result, calls = self.replay(pages, [1] if not diagnostic else [], fault=fault,
@@ -370,9 +376,8 @@ class RetentionTests(unittest.TestCase):
                 result, calls = self.replay(pages, fault=fault, success=False, with_calls=True)
                 self.assertIn(PUBLIC, calls)
                 self.assertNotIn(API, calls, 'no retention inventory before public readback')
-                if fault != 'patch-error':
-                    self.assertIn('Release asset digest mismatch' if fault == 'public-digest'
-                                  else 'Unexpected release identity/state', result.stderr)
+                self.assertIn('Release asset digest mismatch' if fault == 'public-digest'
+                              else 'Unexpected release identity/state', result.stderr)
 
     def test_missing_or_unusable_old_tag_ref_does_not_block_release_delete(self):
         for fault in ('old-ref-error', 'invalid-old-ref'):

@@ -66,7 +66,7 @@ class ReleaseTests(unittest.TestCase):
         # With no explicit shell, GitHub runs bash -e (without pipefail).
         return subprocess.run(['bash', '-e', '-c', block], cwd=base,
                               env=dict(os.environ, DK_OPENWRT=str(base), GITHUB_OUTPUT=str(base / 'output'),
-                                       GITHUB_REPOSITORY=repository, GITHUB_SHA='a' * 40),
+                                       GITHUB_REPOSITORY=repository, GITHUB_RUN_ID='123', GITHUB_SHA='a' * 40),
                               text=True, capture_output=True)
 
     def test_stage_reports_only_a_complete_acceptance(self):
@@ -89,6 +89,8 @@ class ReleaseTests(unittest.TestCase):
                     self.assertEqual(output.read_text(), 'acceptance=' + hashlib.sha256(proof).hexdigest() + '\n')
                     self.assertEqual((base / 'firmware/version.txt').read_text(),
                                      f'W1700K-{MATRIX["title"]}-r123-26.11.27_05.59.59\n')
+                    self.assertIn('https://github.com/fixture/repo/actions/runs/123',
+                                  (base / 'firmware/release-notes.md').read_text())
                     self.assertIn('构建时间：2026-11-27 05:59:59 HKT',
                                   (base / 'firmware/release-notes.md').read_text())
                     self.assertEqual((base / 'date-calls').read_text(), 'read\n')
@@ -340,7 +342,7 @@ class ReleaseTests(unittest.TestCase):
                     expected = json.loads((ROOT / 'user/default/build.json').read_text())['images']
                     self.assertEqual({p.name for p in (base / 'firmware').glob('*.itb')}, set(expected))
                     notes = (base / 'firmware/release-notes.md').read_text()
-                    self.assertIn('[ImmortalWrt master](https://github.com/immortalwrt/immortalwrt/tree/master)', notes)
+                    self.assertIn(f"[ImmortalWrt master](https://github.com/immortalwrt/immortalwrt/tree/{data['git_commit']})", notes)
                     self.assertNotIn('ubi2', notes)
                 else:
                     self.assertNotEqual(result.returncode, 0, case)

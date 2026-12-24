@@ -196,7 +196,8 @@ def verify_root(root, provenance):
         raise ValueError('Missing runtime repository or noncanonical generated feed')
     for feed in record['repositories']:
         tag = feed['name']
-        if digest(root / 'etc/apk/keys' / (tag + '.pem')) != feed['key_sha256']:
+        installed_key = digest(root / 'etc/apk/keys' / (tag + '.pem'))
+        if not (installed_key == feed['key_sha256'] == REPOSITORIES[tag]['key_sha256']):
             raise ValueError('Missing or wrong runtime signing key: ' + tag)
     return installed
 

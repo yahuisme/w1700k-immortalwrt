@@ -28,7 +28,7 @@ def expected_commit():
     return workflow_sha
 
 
-def tag_ref(endpoint, allow_missing):
+def lookup(endpoint, allow_missing=False):
     args = ['gh', 'api', endpoint]
     if not allow_missing:
         return json.loads(subprocess.check_output(args, timeout=API_TIMEOUT))
@@ -43,15 +43,25 @@ def tag_ref(endpoint, allow_missing):
         if isinstance(error, dict) and error.get('message') == 'Not Found':
             return None
     if response.returncode or not separator or not status or status[1] != b'200':
-        raise ValueError('Cannot determine exact release tag ref: ' + endpoint)
-    ref = json.loads(body)
-    if not isinstance(ref, dict):
-        raise ValueError('Malformed exact release tag ref: ' + endpoint)
-    return ref
+        raise ValueError('Cannot read GitHub object: ' + endpoint)
+    obj = json.loads(body)
+    if not isinstance(obj, dict):
+        raise ValueError('Malformed GitHub object: ' + endpoint)
+    return obj
+
+
+def creation_attempts(kind, name):
+    # Only continue on a confirmed 404 immediately after creation. Never retry writes.
+    for delay in (0, 1, 2, 4, 8):
+        if delay:
+            print(f'Waiting {delay}s for created {kind}: {name}', file=sys.stderr)
+            time.sleep(delay)
+        yield
+    raise ValueError(f'Created {kind} not visible: {name}')
 
 
 def verify_tag(tag, repository, workflow_sha, *, allow_missing=False):
-    ref = tag_ref(f'repos/{repository}/git/ref/tags/{quote(tag, safe="")}', allow_missing)
+    ref = lookup(f'repos/{repository}/git/ref/tags/{quote(tag, safe="")}', allow_missing)
     if ref is None and allow_missing:
         return False
     if not isinstance(ref, dict) or ref.get('ref') != f'refs/tags/{tag}':
@@ -87,8 +97,10 @@ def find_draft(repository, url, tag):
     if not url.startswith(prefix) or not re.fullmatch(r'[A-Za-z0-9._-]+', slug) or (
             slug != tag and not re.fullmatch(r'untagged-[0-9a-f]+', slug)):
         raise ValueError('Unexpected uploaded draft URL for ' + tag)
-    release = json.loads(subprocess.check_output([
-        'gh', 'api', f'repos/{repository}/releases/tags/{slug}'], timeout=API_TIMEOUT))
+    for _ in creation_attempts('draft', tag):
+        release = lookup(f'repos/{repository}/releases/tags/{slug}', allow_missing=True)
+        if release is not None:
+            break
     if (not isinstance(release, dict) or not positive_id(release.get('id'))
             or release.get('tag_name') != tag or release.get('draft') is not True
             or release.get('html_url') != url):
@@ -162,14 +174,9 @@ def main():
         option, tag = sys.argv[1:]
         repository, commit = os.environ['GITHUB_REPOSITORY'], expected_commit()
         if option == '--wait-tag':
-            # Only a just-created ref may be temporarily invisible. Retry exact 404s, never writes.
-            for delay in (0, 1, 2, 4, 8):
-                if delay:
-                    print(f'Waiting {delay}s for created tag: {tag}', file=sys.stderr)
-                    time.sleep(delay)
+            for _ in creation_attempts('tag', tag):
                 if verify_tag(tag, repository, commit, allow_missing=True):
                     return
-            raise ValueError('Created tag not visible: ' + tag)
         if not verify_tag(tag, repository, commit, allow_missing=option == '--check-tag'):
             print(tag)
         return
