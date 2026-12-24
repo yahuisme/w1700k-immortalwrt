@@ -1,16 +1,17 @@
 # ARM64 构建环境
 
-工作流使用此目录构建 Debian ARM64 镜像，并按实际镜像 ID 启动容器。镜像不预装固件源码、工具链或编译缓存。
+工作流从固定摘要的 Debian ARM64 基础镜像构建容器，按实际镜像 ID 启动。镜像不预装固件源码、固件工具链或编译缓存。
 
-- Debian 基础镜像摘要固定，apt 软件包正常接收官方更新。
-- Go 引导工具来自官方 ARM64 归档，校验 SHA256 后安装到 `/usr/lib/go`；最终 Go 编译器仍由 feed 构建。
-- 精确匹配的工具链缓存使用 zstd，兼容恢复旧 gzip 归档；其他 gzip 缓存使用 pigz。工具链兼容性由配方、实际软件包清单和构建输入共同判定。
-- 不提供主机 LLVM；最终配置选择 `CONFIG_USE_LLVM_HOST=y` 时停止构建，避免缺工具后继续执行。
+- **Go**：校验官方 ARM64 归档的 SHA-256 后，将引导工具安装到 `/usr/lib/go`。最终编译器由软件包源中的配方构建。
+- **LLVM**：镜像不提供主机 LLVM。若最终配置启用 `CONFIG_USE_LLVM_HOST=y`，工作流会停止。
+- **缓存**：工具链缓存键包含[构建环境指纹](../scripts/builder_fingerprint.py)，涵盖配方、架构和实际安装的软件包。新工具链归档使用 PAX tar 和 zstd，恢复时兼容旧 gzip 归档。
 
-在空源码容器中运行以下命令可检查依赖、Go、Git 和归档操作，不执行编译：
+## 检查构建环境
+
+将仓库的 `docker/` 目录挂载到新容器的 `/builder-context`，在容器内执行以下命令。脚本检查依赖、Go、Git 和归档工具，不编译固件。
 
 ```sh
 bash /builder-context/smoke.sh
 ```
 
-缓存输入与恢复约定见 [`tests/CACHE_KEY_REVIEW.md`](../tests/CACHE_KEY_REVIEW.md)。
+[构建环境测试](../tests/test_builder_image.py) · [缓存键与恢复规则](../tests/CACHE_KEY_REVIEW.md)

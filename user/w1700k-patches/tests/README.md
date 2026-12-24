@@ -1,13 +1,17 @@
 # W1700K ImmortalWrt 补丁回归测试
 
-从仓库根目录运行，需要 Python 3、Bash、GNU patch 和 Node.js。共享测试环境通过同一个内存硬限不超过 4 GiB、禁用 swap 的 cgroup 串行运行：
+在仓库根目录运行。需要 Python 3、Bash、GNU patch 和 Node.js。以下命令使用共享测试环境的 `/opt/test-tools`，不是仓库自带工具。
+
+## 离线回归
+
+共享环境下，所有测试在同一 cgroup 内串行运行，内存硬限不超过 4 GiB，禁用 swap。
 
 ```sh
 /opt/test-tools/bin/run-bounded-test /opt/test-tools/run-in-repo "$PWD" \
   python3 -m unittest discover -s user/w1700k-patches/tests -v
 ```
 
-除 regdb 完整回放外，以下测试使用仓库内的固定夹具，不需要额外下载：
+下列测试使用仓库内的固定输入，无需下载。未提供源码和归档时，`test_regdb.py` 会跳过[完整回放](#regdb-完整回放)。
 
 | 测试 | 校验范围 |
 | --- | --- |
@@ -15,15 +19,15 @@
 | `test_hostapd_context.py` | `920` 在固定旧、新源码上零 fuzz 应用；增删行和旧版输出不变，保留新版关闭流程。清单中的 OpenWrt 与 ImmortalWrt 修订均为历史源码来源。 |
 | `test_txpower_retry.py` | `911` 每次收到有效 BSS 功率通知都刷新；相同用户设置不一定产生新通知，不做自动重试。 |
 | `test_txfree_cleanup.py` / `test_rro_cleanup.py` | `913` 截断消息时完成已有回收与唤醒；`914` 在丢弃或 skb 分配失败时归还缓冲区。 |
-| `test_iwinfo_scan.py` | 在固定 iwinfo 与官方 `100-multi_radio.patch` 上回放 `998` / `999`，校验 radio 选择、临时 STA 扫描与确切频率的功率列表。 |
-| `test_channel_analysis.py` | 执行实际 LuCI 扫描和 RPC 分批路径，校验本机频率、邻居缓存和 band tab。可用 `LUCI_CHANNEL_SOURCE` 指定与夹具字节匹配的 `modules/luci-mod-status`。 |
+| `test_iwinfo_scan.py` | 在固定 iwinfo 与官方 `100-multi_radio.patch` 上回放 `998` / `999`，校验射频选择、临时 STA 扫描和按实际频率生成的功率列表。 |
+| `test_channel_analysis.py` | 执行实际 LuCI 扫描和 RPC 分批路径，校验本机频率、邻居缓存和频段选项卡。可用 `LUCI_CHANNEL_SOURCE` 指定与夹具字节匹配的 `modules/luci-mod-status`。 |
 | `test_watchdog_timeout.py` | `001` 的 timeout / frequency 协商、挂起定时器、停止/恢复和 last-confirmed 回退。 |
 
-夹具清单保留原始修订和校验和；历史 OpenWrt 输入用于重放已验证的源码差异，不代表继续构建 OpenWrt。测试应用补丁或测试源码契约和模型，不编译或运行内核 C，不进行真实射频扫描、ioctl 或硬件操作。
+夹具清单保留原始修订和校验和；历史 OpenWrt 输入用于重放已验证的源码差异，不代表继续构建 OpenWrt。测试覆盖补丁应用、源码约束和行为模型，不编译或运行内核 C，不进行真实射频扫描、ioctl 或硬件操作。
 
 ## regdb 完整回放
 
-提供未定制的 ImmortalWrt 源码（含 regdb 配方和官方补丁）及配方指定的源码归档；省略两个变量时跳过此项。
+将以下两个路径替换为未定制的 ImmortalWrt 源码目录（含 regdb 配方和官方补丁）和配方指定的源码归档。
 
 ```sh
 /opt/test-tools/bin/run-bounded-test /opt/test-tools/run-in-repo "$PWD" \
