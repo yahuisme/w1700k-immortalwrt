@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from urllib.parse import quote
 
 API_TIMEOUT = 30
@@ -157,10 +158,19 @@ def verify(tag, accepted, binding, release_id, *, draft=False):
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] in ('--check-tag', '--require-tag'):
+    if len(sys.argv) == 3 and sys.argv[1] in ('--check-tag', '--require-tag', '--wait-tag'):
         option, tag = sys.argv[1:]
-        if not verify_tag(tag, os.environ['GITHUB_REPOSITORY'], expected_commit(),
-                          allow_missing=option == '--check-tag'):
+        repository, commit = os.environ['GITHUB_REPOSITORY'], expected_commit()
+        if option == '--wait-tag':
+            # Only a just-created ref may be temporarily invisible. Retry exact 404s, never writes.
+            for delay in (0, 1, 2, 4, 8):
+                if delay:
+                    print(f'Waiting {delay}s for created tag: {tag}', file=sys.stderr)
+                    time.sleep(delay)
+                if verify_tag(tag, repository, commit, allow_missing=True):
+                    return
+            raise ValueError('Created tag not visible: ' + tag)
+        if not verify_tag(tag, repository, commit, allow_missing=option == '--check-tag'):
             print(tag)
         return
     if len(sys.argv) == 4 and sys.argv[1] == '--find-draft':

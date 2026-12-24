@@ -301,7 +301,10 @@ class RetentionTests(unittest.TestCase):
         read_tag = ['api', 'repos/fixture/repo/git/ref/tags/' + CURRENT]
         for fault, diagnostic in (
             ('', ''), ('annotated', ''), ('missing-tag', ''),
-            ('tag-create-race', 'fixture: tag already exists'), ('missing-tag-recheck', 'returned non-zero'),
+            ('tag-create-race', 'fixture: tag already exists'), ('tag-lag', ''),
+            ('missing-tag-recheck', 'Created tag not visible'),
+            ('created-forbidden', 'Cannot determine exact release tag ref'),
+            ('created-mismatch', 'tag commit does not match'),
             ('tag-commit', 'tag commit does not match'), ('wrong-ref-name', 'unexpected exact release tag'),
             ('ref-forbidden', 'Cannot determine exact release tag ref'),
             ('bad-ref-json', 'Malformed exact release tag ref'),
@@ -310,14 +313,25 @@ class RetentionTests(unittest.TestCase):
                 result, calls = self.replay(pages, [1] if not diagnostic else [], fault=fault,
                                             success=not diagnostic, with_calls=True)
                 self.assertEqual(calls.count(create_tag), int(fault in (
-                    'missing-tag', 'tag-create-race', 'missing-tag-recheck')))
+                    'missing-tag', 'tag-create-race', 'missing-tag-recheck', 'tag-lag',
+                    'created-forbidden', 'created-mismatch')))
+                if create_tag in calls and fault != 'tag-create-race':
+                    after = calls[calls.index(create_tag) + 1:]
+                    reads = {'tag-lag': 3, 'missing-tag-recheck': 5}.get(fault, 1)
+                    expected = [read_tag + ['--include']] * reads
+                    if diagnostic:
+                        self.assertEqual(after, expected)
+                    else:
+                        self.assertEqual(after[:reads + 1], expected + [MAIN])
                 self.assertEqual(calls[1], read_tag + ['--include'])
                 if diagnostic:
                     self.assertIn(diagnostic, result.stderr)
                     self.assertFalse(any(c[:2] == ['release', 'create'] for c in calls))
                 else:
                     create = next(c for c in calls if c[:2] == ['release', 'create'])
-                    self.assertLess(calls.index(read_tag), calls.index(create))
+                    if create_tag not in calls:
+                        self.assertLess(calls.index(read_tag), calls.index(create))
+                    self.assertEqual(calls[calls.index(create) - 1], MAIN)
                     self.assertIn(PUBLIC, calls)
 
     def test_draft_identity_assets_and_freshness_block_publication(self):

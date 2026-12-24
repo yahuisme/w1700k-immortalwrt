@@ -138,8 +138,15 @@ def current_release_call(args, fault):
         state_path.write_text(json.dumps(state))
 
     if args in (['api', endpoint], ['api', endpoint, '--include']):
-        missing = fault in ('missing-tag', 'tag-create-race', 'missing-tag-recheck') and not state.get('tag_created')
-        status = 404 if missing else 403 if fault == 'ref-forbidden' else 200
+        created = state.get('tag_created')
+        missing = not created and fault in ('missing-tag', 'tag-create-race', 'missing-tag-recheck',
+                                          'tag-lag', 'created-forbidden', 'created-mismatch')
+        if created and fault == 'tag-lag' and state.get('stale_reads', 0) < 2:
+            state['stale_reads'] = state.get('stale_reads', 0) + 1
+            save()
+            missing = True
+        forbidden = fault == 'ref-forbidden' or (created and fault == 'created-forbidden')
+        status = 404 if missing else 403 if forbidden else 200
         if fault == 'tag-ref-failure':
             sys.exit(17)
         if '--include' in args:
@@ -151,7 +158,8 @@ def current_release_call(args, fault):
             sys.exit(1)
         if fault == 'bad-ref-json':
             print('null'); sys.exit(0)
-        moved = fault == 'tag-moved-before-public' and state.get('draft_reads', 0) >= 2
+        moved = (fault == 'tag-moved-before-public' and state.get('draft_reads', 0) >= 2) or (
+            created and fault == 'created-mismatch')
         annotated = fault == 'annotated'
         print(json.dumps(dict(ref=ref if fault != 'wrong-ref-name' else ref + '-other', object=dict(
             type='tag' if annotated else 'commit', sha='c'*40 if annotated else

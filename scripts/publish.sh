@@ -25,8 +25,10 @@ if [ -n "$missing_tag" ]; then
   # Create only: an intervening tag creation fails; never update a ref.
   gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
     -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" --silent
+  python3 scripts/verify_release.py --wait-tag "$VERSION"
+else
+  python3 scripts/verify_release.py --require-tag "$VERSION"
 fi
-python3 scripts/verify_release.py --require-tag "$VERSION"
 current_main
 draft_url=$(gh release create "$VERSION" "${images[@]}" --target "$GITHUB_SHA" \
   --verify-tag --title "$VERSION" --notes-file firmware/release-notes.md --prerelease=false --draft)
