@@ -38,7 +38,9 @@ install_cc() {
 make() {
     case "$1" in
         download)
-            [ "$*" = 'download -j8 V=s --eval=$(if $(filter 0,$(MAKELEVEL)),download: private .SHELLFLAGS := -ec)' ] || return 97
+            [ "$#" = 5 ] && [ "$1 $2 $3" = 'download -j8 V=s' ] &&
+                [ "$4" = '--eval=$(if $(filter 0,$(MAKELEVEL)),download: private .SHELLFLAGS := -ec)' ] &&
+                [[ "$5" == --eval=* ]] || return 97
             [ "$(umask)" = "$EXPECTED_UMASK" ] || return 96
             if [ "$EXPECTED_UMASK" = 0022 ]; then [ -f "$DK_OPENWRT/tar-umask" ] || return 95; fi
             printf 'download\n' >> "$LOG"
@@ -111,6 +113,25 @@ download:
                                  result.stdout + result.stderr)
                 self.assertEqual((root / 'calls').read_text().splitlines(), expected)
                 self.assertEqual(outputs.read_text(), accepted)
+
+    def test_slow_mirror_policy_only_reaches_kernel_archives(self):
+        block = step('Download sources')['run']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'Makefile').write_text('download:\n\t@$(MAKE) -f child.mk download\n')
+            (root / 'child.mk').write_text(
+                'LINUX_SOURCE := linux-6.18.68.tar.xz\n'
+                'download: $(CURDIR)/dl/$(LINUX_SOURCE) $(CURDIR)/dl/linux-firmware-20261124.tar.xz\n'
+                '$(CURDIR)/dl/%:\n\t@echo "$$CURL_OPTIONS" > $(@F).opts\n')
+            env = dict(os.environ, DK_OPENWRT=tmp, GITHUB_OUTPUT=str(root / 'output'),
+                       RESTORED_DL_KEY='', CURL_OPTIONS='--silent')
+            stubs = 'docker_exec() { shift; "$@"; }; git() { :; }; export -f git\n'
+            result = subprocess.run(['bash', '-e', '-c', stubs + block], cwd=root, env=env,
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((root / 'linux-firmware-20261124.tar.xz.opts').read_text().strip(), '--silent')
+            self.assertEqual((root / 'linux-6.18.68.tar.xz.opts').read_text().split(),
+                             '--silent --speed-limit 262144 --speed-time 30 --retry-max-time 25'.split())
 
     def test_download_is_after_all_restores_before_compile(self):
         source = step('inputs')

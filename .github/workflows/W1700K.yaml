@@ -185,7 +185,10 @@ jobs:
             git config --global tar.umask 0022
             # Native download joins recursive makes with semicolons. Fail on
             # the first child error, without changing its prerequisites or shell.
-            make download -j8 V=s --eval="\$(if \$(filter 0,\$(MAKELEVEL)),download: private .SHELLFLAGS := -ec)"
+            # End curl retries before the 30s low-speed cutoff so download.pl can switch mirrors.
+            slow_mirror="--speed-limit 262144 --speed-time 30 --retry-max-time 25"
+            make download -j8 V=s --eval="\$(if \$(filter 0,\$(MAKELEVEL)),download: private .SHELLFLAGS := -ec)" \
+              --eval="$DK_OPENWRT/dl/linux-%.tar.xz: export CURL_OPTIONS += \$(if \$(filter \$(LINUX_SOURCE),\$(@F)),$slow_mirror)"
           '
         }
         matched=${RESTORED_DL_KEY:-}
