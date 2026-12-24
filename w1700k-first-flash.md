@@ -1,43 +1,43 @@
 # W1700K ImmortalWrt 首次刷机和重装
 
-> [!TIP]
-> **首次拆机接 TTL，后续升级和按键救援无需再次拆机。**
-> 按键救援需先安装支持 Reset 的引导和网页救援系统。
+适用于 Quantum Fiber / Gemtek W1700K。**首次拆机接 TTL，后续升级和按键救援无需再次拆机。** 按键救援须事先安装支持 Reset 的引导和网页救援系统。
 
-## 先选刷机方式
+<a id="先选刷机方式"></a>
 
-| 当前情况 | 操作 | 下载 |
+## 选择刷机方式
+
+| 设备状态 | 操作 | 文件名后缀 |
 | --- | --- | --- |
-| 首次刷机、旧分区布局或布局不明、加装 Reset 救援 | [接 TTL 安装（第 1～4 步）](#1-准备) | 引导和安装包 |
-| 能进后台，已装修正版引导且兼容 UBI2 2.0 | [升级与迁移](#升级与迁移) | 升级包 |
-| 系统无法启动，已装 Reset 救援 | [按键救援](#按键救援) | 升级包 |
+| 原厂系统、旧分区布局或布局不明、需加装按键救援 | [首次刷机和重装](#1-准备) | `chainload-uboot.itb` 和 `initramfs-installer.itb` |
+| 能登录系统，已安装修正版 Chainloader，布局兼容 UBI2 2.0 | [升级与迁移](#升级与迁移) | `squashfs-sysupgrade.itb` |
+| 系统无法启动，已安装按键救援 | [按键救援](#按键救援) | `squashfs-sysupgrade.itb` |
 
 按键救援只重刷系统。重建整个 UBI 分区，仍需接 TTL 完整重装。
 
 ## 1. 准备
 
 > [!WARNING]
-> **首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。**
-> 先确认机型为 Quantum Fiber / Gemtek W1700K，并核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。
-> 如有本机原厂分区或校准数据备份，请妥善保存。其他设备的备份不能替代本机数据。
+> 首次刷机和完整重装会清除原有系统与配置，包括 `provisioning` 卷。请妥善保管本机的原厂分区和校准数据备份，不能用其他设备的备份替代。
+>
+> 写入前必须核对[硬件要求](installer/README.md#硬件要求)。NAND 规格不符或不明时，不要写入 Chainloader。安装程序在写入引导后才检查硬件。
 
-- 硬件：Windows 电脑、网线、3.3V USB-TTL 转接器。
-- 工具：[PuTTY 中文版](https://github.com/larryli/putty)（串口）和 [Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)（传文件）。
+- 硬件：Windows 电脑、网线、3.3V USB-TTL 转接器及驱动。
+- 工具：[PuTTY 中文版](https://github.com/larryli/putty)（串口）、[Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)（传输文件）。
 
-修改网卡前保存本页，方便离线复制命令。
+修改网卡设置前保存本页，方便离线复制命令。
 
 ### 下载引导和安装包
 
-1. 从[固件发布页](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)下载**同一次发布**的引导和安装包。
-2. 在 Windows 中显示文件扩展名，避免改成 `.itb.itb`。
-3. 新建 `C:\tftp`，只放这两个文件，按下表改名：
+从[固件发布页](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)下载**同一次发布**的两个文件。在 Windows 中显示文件扩展名，避免改成 `.itb.itb`。
 
-| 文件 | 下载时认准结尾 | 重命名为 |
+新建 `C:\tftp`，只放这两个文件，按下表改名：
+
+| 文件 | 发布文件名后缀 | TFTP 文件名 |
 | --- | --- | --- |
-| 引导 | `…-chainload-uboot.itb` | `chainload-uboot.itb` |
-| 安装包（含系统和救援） | `…-initramfs-installer.itb` | `initramfs-installer.itb` |
+| 引导（Chainloader） | `…-chainload-uboot.itb` | `chainload-uboot.itb` |
+| 安装包（Installer） | `…-initramfs-installer.itb` | `initramfs-installer.itb` |
 
-4. **断网前核对两个文件的 SHA-256。** 任一摘要不符或无法核对，先不要刷写。
+**断网前核对两个文件的 SHA-256。** 校验值不符或无法核对时，停止操作。
 
 <details>
 <summary>在 Windows 上核对 SHA-256 和完整文件名</summary>
@@ -48,7 +48,7 @@
 Get-FileHash -Algorithm SHA256 C:\tftp\*.itb | Format-List Path, Hash
 ```
 
-按文件名将两条 `Hash` 分别与同次发布页 **Assets** 中对应原文件的 `sha256:` 后 64 位逐一比对，大小写不限。改名不影响摘要，传输字节数相同也不能代替此检查。
+按上表对应关系，将两条 `Hash` 与发布页 **Assets** 中原文件的 `sha256:` 后 64 位逐一比对，忽略大小写。改名不影响校验值。
 
 原文件名：
 
@@ -65,9 +65,9 @@ immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-installer.itb
 
 ### 接线
 
-**路由器先断电。必须使用 3.3V TTL，不接 VCC，不用 RS-232。**
+**先给路由器断电。必须使用 3.3V TTL，不接 VCC，不用 5V TTL 或 RS-232。**
 
-网口朝向自己，排针从左到右：
+将网口朝向自己，排针从左到右排列如下。若无法确认方向，请勿接线。
 
 ```text
 1    2     3     4     5
@@ -82,11 +82,11 @@ W1700K GND → TTL GND
 W1700K RX  → TTL TX
 ```
 
-电脑直连路由器的**黄色 1G LAN 口**，暂不通电。
+拔掉其他网线。电脑直连路由器的 **黄色 1G LAN 口**，暂不通电。
 
 ### 电脑有线网卡
 
-暂时关闭 Wi-Fi、VPN 和虚拟网卡，手动设置有线网卡的 IPv4：
+记下原设置，暂时关闭 Wi-Fi、VPN 和虚拟网卡。手动设置有线网卡的 IPv4：
 
 ```text
 IP 地址：  192.168.1.10
@@ -103,7 +103,7 @@ DNS：      留空
 
 ### PuTTY
 
-在「设备管理器 → 端口」查看 USB-TTL 的 COM 号。
+在「设备管理器 → 端口」查看 USB-TTL 的 COM 号。在 PuTTY 的「会话」中选择串口、填写 COM 号和速度，再到「连接 → 串口」核对其余参数。
 
 ```text
 连接类型：串口（Serial）
@@ -115,7 +115,7 @@ DNS：      留空
 流控：    无（None）
 ```
 
-点击「打开」，保持 PuTTY 和 Tftpd64 运行。
+点「打开」，保持 PuTTY 和 Tftpd64 运行。以下命令在串口中输入，不使用 SSH。
 
 ## 3. 刷入系统
 
@@ -128,11 +128,11 @@ DNS：      留空
 
 **逐条执行，不要整段粘贴。** 复制时不带换行，核对回显后按回车。命令成功、提示符返回后再输下一条。
 
-**① 下载引导**
+#### 下载引导到内存
 
-原厂 TFTP 下载窗口很短，先备好下面三条命令。
+原厂 TFTP 下载窗口很短，通电前请让以下三条命令同时显示在屏幕上。
 
-1. 复制第一条，再给路由器通电。
+1. 只复制第一条命令，再给路由器通电。
 2. 看到 `Hit any key to stop autoboot` 时按回车。
 3. 确认进入原厂 U-Boot（通常为 `ECNT>`），立即逐条输入：
 
@@ -148,15 +148,17 @@ setenv ipaddr 192.168.1.1
 tftpboot 0x89000000 chainload-uboot.itb
 ```
 
-下载完成后核对三项：
+下载完成后核对三项。`#` 只表示传输进度。
 
 - Tftpd64 请求名：`chainload-uboot.itb`
 - 串口加载地址：`0x89000000`
-- `Bytes transferred`：与本地引导文件的字节数一致，且不超过 `0x100000`（1 MiB）
+- `Bytes transferred`：与本地文件属性中「大小」的字节数一致，且不超过 `0x100000`（1 MiB）
 
 **丢字、核对不符或下载失败时不要擦写。** [一直显示 T T T？查看超时处理](#遇到问题)
 
-**② 设置启动命令**（保留反斜杠和英文双引号）
+#### 设置并核对启动命令
+
+保留反斜杠和英文双引号。此时不要保存环境。
 
 ```text
 setenv one flash read 0x600000 0x100000 \$loadaddr
@@ -178,7 +180,7 @@ printenv bootcmd
 
 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
 
-擦写前检查 `cmp.b` 是否可用：
+以下命令只检查 `cmp.b` 是否可用，不验证引导文件：
 
 ```text
 cmp.b 0x89000000 0x89000000 1
@@ -186,26 +188,34 @@ cmp.b 0x89000000 0x89000000 1
 
 应显示 `Total of 1 byte(s) were the same`。**以上任一项不符，不要擦写。**
 
-**③ 写入并读回核对**
+#### 写入并回读 Chainloader
 
 确认 Tftpd64 仍在运行，目录中有 `initramfs-installer.itb`。
 
 > [!WARNING]
 > 核对地址和长度后再回车。擦写期间不要断电。报错、丢字或结果不明时，停止操作并保留串口日志，不要重启或重试。
 
-依次擦除、写入、读回、比对，每条成功后再继续：
+依次执行以下四条命令，**每条成功后再继续**。
+
+**擦除引导区域**
 
 ```text
 flash erase 0x600000 0x100000
 ```
 
+**写入 Chainloader**
+
 ```text
 flash write 0x600000 0x100000 0x89000000
 ```
 
+**读回到另一处内存**
+
 ```text
 flash read 0x600000 0x100000 0x81800000
 ```
+
+**比对整个 1 MiB 引导区域**
 
 ```text
 cmp.b 0x89000000 0x81800000 0x100000
@@ -213,7 +223,7 @@ cmp.b 0x89000000 0x81800000 0x100000
 
 必须显示 **`Total of 1048576 byte(s) were the same`**。否则不要保存、不要重启。
 
-**④ 比对一致后保存并重启**
+#### 保存启动设置并重启
 
 ```text
 saveenv
@@ -227,60 +237,60 @@ reset
 
 ### 启动 Installer
 
-1. 重启后，**不要中断原厂倒计时**。
-2. 出现 Chainloader 菜单后，在约 3 秒内用方向键选 `Boot installer via TFTP.`，按回车。
+1. 这次启动**不要中断原厂倒计时**，等 Chainloader 菜单出现。
+2. 在约 3 秒的菜单倒计时内，用方向键选择 `Boot installer via TFTP.`，按回车。
 
 > [!WARNING]
 > 安装会清空整个 UBI，包括现有系统、配置和 `provisioning` 卷。安装期间不要断电。
 
-看到 `Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)` 时，先核对两项：
+串口出现以下提示时，先核对传输结果：
 
-- Tftpd64 请求名为 `initramfs-installer.itb`。
-- 传输字节数与本地安装包一致。
+`Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)`
 
-**传输失败或核对不符，不要确认安装。** 输入 `no` 取消。
+Tftpd64 请求名应为 `initramfs-installer.itb`，传输字节数应与本地安装包一致。
 
-确认无误且同意清空 UBI，才在串口输入 `yes` 并按 Enter。
+- 传输失败或核对不符：**不要确认安装**。若正在等待回答，输入 `no` 取消。
+- 核对无误且同意清空 UBI：输入 `yes` 并按 Enter。
 
-看到 `[installer] Install complete. Rebooting...` 后，关闭 Tftpd64，等待自动重启，无需再刷升级包。
+看到 `[installer] Install complete. Rebooting...` 后，关闭 Tftpd64，等待自动重启。安装包已包含正式系统，**无需再刷升级包**。
 
-报错或未重启：保持通电，保留串口日志，不要重复确认、格式化或重刷。
+若报错或未自动重启，保持通电，保留串口日志，不要重复确认、格式化或重刷。
 
 ## 4. 登录后台
 
 1. 保持电脑直连黄色 1G LAN 口，网卡改回**自动获取 IP 和 DNS**。
-2. 打开 `192.168.8.1`，用户名 `root`，初始密码：留空。
-3. 立即设置管理员密码并修改 Wi-Fi 密码，再配置上网。
+2. 电脑获取新地址后，打开 `192.168.8.1`。用户名：`root`，初始密码：留空。
+3. 核对机型和版本，立即设置管理员密码并修改 Wi-Fi 密码，再接入外网。
 
 ---
 
 ## 按键救援
 
-仅限已装 Reset 引导和网页救援系统的 UBI2 2.0 设备。普通升级不会更新这两项。
+仅限已安装支持 Reset 的 Chainloader 和网页救援系统的 UBI2 2.0 设备。普通升级不会更新这两项。救援会清除系统和配置，不重建整个 UBI。
 
 [下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)（文件名以 `squashfs-sysupgrade.itb` 结尾）。
 
-断网前核对升级包的 SHA-256，与发布页对应文件的摘要不符或无法核对时不要刷写。
+断网前核对升级包的 SHA-256。与发布页对应文件不符或无法核对时，不要刷写。
 
-救援系统免密。**拔掉其他网线**，电脑直连黄色 1G LAN 口，自动获取 IP 和 DNS。
+救援系统无需密码。**拔掉其他网线**，电脑直连黄色 1G LAN 口，设为自动获取 IP 和 DNS。
 
 | 指示灯 | 操作 |
 | --- | --- |
 | 通电前 | 松开 Reset，给路由器通电 |
-| 第一次亮红灯（3 秒窗口） | 按住 Reset，红灯转蓝时松开 |
+| 第一次亮红灯（3 秒窗口） | 按住 Reset，保持到红灯转蓝再松开 |
 | 蓝灯慢闪 | 打开 `http://192.168.1.1`，用 `root` 登录 |
 
-不要按住 Reset 通电，也不要在正常系统中长按。错过红灯就松开 Reset，重新上电。
+不要按住 Reset 通电，也不要在正常系统中长按。错过红灯时请松手，等下次开机再试。
 
-1. 确认主机名为 `w1700k-rescue`，在 **系统 → 备份与更新** 上传升级包。
-2. **不保留配置，不支持强刷。** 校验通过再确认，期间不要断电。
+1. 确认主机名为 `w1700k-rescue` 后，在 **系统 → 备份与更新** 上传升级包。
+2. **不保留配置。** 救援系统不支持强刷。校验通过后确认，等待自动重启，期间不要断电。
 3. 重启后到 `192.168.8.1` [登录后台](#4-登录后台)。
 
 无法进入救援或校验失败，接 TTL 查日志。[完整重装](#1-准备)会清空 UBI，包括 `provisioning` 卷。
 
 ## 升级与迁移
 
-网页升级或从 OpenWrt 迁移前，须同时满足三项：
+直接升级或从 OpenWrt 迁移，须同时满足以下条件：
 
 - 已安装修正版 Chainloader
 - 设备标识为 `gemtek,w1700k-ubi`
@@ -302,11 +312,12 @@ uci -q get 'system.@system[0].compat_version'
 
 旧布局或布局不明、任一项不符或无法确认时，不要直接升级，请[完整重装](#1-准备)。
 
-1. 备份配置，[下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)（文件名以 `squashfs-sysupgrade.itb` 结尾）。
-2. 核对升级包的 SHA-256 与发布页对应文件一致后，在 **系统 → 备份与更新** 上传，建议取消「保留配置」。从 OpenWrt 迁移时不保留配置，也不要整包恢复旧配置。
-3. **校验失败时不要强制刷写。** 通过后确认，等待自动重启，期间不要断电。
+1. 导出当前配置，[下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) `…-squashfs-sysupgrade.itb`。核对 SHA-256。无法核对或与发布页不符时停止。
+2. 在 **系统 → 备份与更新** 上传升级包。建议取消勾选「保留设置并继续使用当前配置」。**从 OpenWrt 迁移时不保留配置，也不要整包恢复旧配置。**
+3. **校验失败时不要强制刷写。** 校验通过后确认，等待自动重启，期间不要断电。
+4. 若保留配置，用原管理地址登录；否则按[首次登录步骤](#4-登录后台)操作。
 
-可选：SSH 执行 `sysupgrade -T -n <镜像路径>`，仅校验，不刷写。
+可选：在当前系统通过 SSH 执行 `sysupgrade -T -n <镜像路径>`，仅校验，不刷写。校验通过不代表引导和分区布局符合要求。
 
 ## 遇到问题
 
