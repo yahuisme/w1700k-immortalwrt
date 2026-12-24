@@ -4,9 +4,8 @@ Based on OpenWRT-fanboy/OpenW1700k commits
 23df1d78c6476d4a301ecd56aab65f4c6be86542 (0005 txfree overrun) and
 12650fa28dfedccb20d726780c06c8fa45074b18 (0005 partial TX free batches).
 
-Keep the existing WARN_ON_ONCE diagnostic. Leave the descriptor loop on a
-truncated event so the already completed prefix still reaches the existing
-TX wake, worker scheduling and free_list consumption. Validate the fixed
+Keep the native WARN_ON_ONCE and break so the completed prefix still
+reaches TX wake, worker scheduling and free_list consumption. Validate the fixed
 header, complete info words and version 7 pair extension before reading;
 pull fragmented TXFREE skbs into the linear area before parsing. Do not
 change token ownership or reclaim tokens whose completion was not reported.
@@ -39,10 +38,9 @@ Preserve the upstream linear-head bound for TXS.
  		u8 i;
  
 -		if (WARN_ON_ONCE((void *)cur_info >= end))
--			return;
 +		if (WARN_ON_ONCE((void *)cur_info >= end ||
 +				 end - (void *)cur_info < sizeof(*cur_info)))
-+			break;
+ 			break;
  		/* 1'b1: new wcid pair.
  		 * 1'b0: msdu_id with the same 'wcid pair' as above.
  		 */

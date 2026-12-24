@@ -15,7 +15,7 @@
 | curl | `009` | 仅在启用独立 GnuTLS 变体时引入该变体的固定编译依赖；[上游配方](https://github.com/immortalwrt/packages/blob/1b1c520da8b5249c6c902e42bf6685c21c5e4d55/net/curl/Makefile#L111-L119)，本项目修正 |
 | Chainloader | [U-Boot `999`](../default/999-w1700k-recovery.patch) | 改编自 Stepan Mazurov 的 [w1700k-boot `0002`](https://github.com/smazurov/w1700k-boot/blob/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda/patches/0002-uboot-airoha-align-the-Gemtek-W1700K-chainloader-wit.patch)：Reset 直启本机 Recovery，不自动修复或写入 UBI；本项目的 TFTP 安装菜单默认请求 `initramfs-installer.itb` |
 | mt76 | `911` | 刷新发射功率限制；适配 Yanghan Ye 的 OpenW1700k `0011` |
-| mt76 | `913`、`914` | 截断 TX-free 仍完成已处理项的回收；归还 RRO 丢弃路径的缓冲区；[OpenW1700k 原修复][C] / [后续修正][D]（`913`）、本项目（`914`） |
+| mt76 | `913`、`914` | 保留原生 TX-free 截断清理，补齐报文长度及分片检查；归还 RRO 丢弃路径的缓冲区；[OpenW1700k 原修复][C] / [后续修正][D]（`913`）、本项目（`914`） |
 | 无线功率 | `610` | 保留 US 高频 5 GHz 与 6 GHz 的本地规则；[OpenW1700k][A] |
 | 无线功率 | `920`、`921` | 非 MLO AP 按 BSS 设置功率、小数 dBm 向零取整；本项目、[OpenWrt `cf4cc7b`](https://github.com/openwrt/openwrt/commit/cf4cc7b5492a1b4e8b3df9a3377cebfb1e80d1f3) |
 | 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按实际频率列出功率；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |

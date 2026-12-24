@@ -6,6 +6,7 @@ mt7996_mac_tx_free(struct mt7996_dev *dev, void *data, int len)
 	struct mt76_phy *phy2 = mdev->phys[MT_BAND1];
 	struct mt76_phy *phy3 = mdev->phys[MT_BAND2];
 	struct ieee80211_link_sta *link_sta = NULL;
+	struct mt7996_sta *msta = NULL;
 	struct mt76_txwi_cache *txwi;
 	struct mt76_wcid *wcid = NULL;
 	LIST_HEAD(free_list);
@@ -37,7 +38,7 @@ mt7996_mac_tx_free(struct mt7996_dev *dev, void *data, int len)
 		u8 i;
 
 		if (WARN_ON_ONCE((void *)cur_info >= end))
-			return;
+			break;
 		/* 1'b1: new wcid pair.
 		 * 1'b0: msdu_id with the same 'wcid pair' as above.
 		 */
@@ -45,7 +46,6 @@ mt7996_mac_tx_free(struct mt7996_dev *dev, void *data, int len)
 		if (info & MT_TXFREE_INFO_PAIR) {
 			struct ieee80211_sta *sta;
 			unsigned long valid_links;
-			struct mt7996_sta *msta;
 			unsigned int id;
 			u16 idx;
 
@@ -54,14 +54,19 @@ mt7996_mac_tx_free(struct mt7996_dev *dev, void *data, int len)
 			sta = wcid_to_sta(wcid);
 			if (!sta) {
 				link_sta = NULL;
+				msta = NULL;
 				goto next;
 			}
 
+			msta = (struct mt7996_sta *)sta->drv_priv;
 			link_sta = rcu_dereference(sta->link[wcid->link_id]);
+			/* the pair of PEER_MLD keeps the wcid of a removed link */
+			if (!link_sta &&
+			    msta->deflink_id < IEEE80211_MLD_MAX_NUM_LINKS)
+				link_sta = rcu_dereference(sta->link[msta->deflink_id]);
 			if (!link_sta)
 				goto next;
 
-			msta = (struct mt7996_sta *)sta->drv_priv;
 			valid_links = sta->valid_links ?: BIT(0);
 
 			/* For MLD STA, add all link's wcid to sta_poll_list */
@@ -85,7 +90,7 @@ next:
 		} else if (info & MT_TXFREE_INFO_HEADER) {
 			u32 tx_retries = 0, tx_failed = 0, count;
 
-			if (!wcid)
+			if (!msta)
 				continue;
 
 			count = FIELD_GET(MT_TXFREE_INFO_COUNT, info);
@@ -93,8 +98,8 @@ next:
 			tx_failed = tx_retries +
 				!!FIELD_GET(MT_TXFREE_INFO_STAT, info);
 
-			wcid->stats.tx_retries += tx_retries;
-			wcid->stats.tx_failed += tx_failed;
+			atomic_add(tx_retries, &msta->tx_retries);
+			atomic_add(tx_failed, &msta->tx_failed);
 			continue;
 		}
 
@@ -113,8 +118,6 @@ next:
 		}
 	}
 
-	mt7996_mac_sta_poll(dev);
-
 	if (wake)
 		mt76_set_tx_blocked(&dev->mt76, false);
 
@@ -125,4 +128,3 @@ next:
 		napi_consume_skb(skb, 1);
 	}
 }
-

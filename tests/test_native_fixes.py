@@ -192,13 +192,13 @@ class NativeFixes(unittest.TestCase):
     def test_immortalwrt_uses_native_reset_and_rejects_legacy_clock(self):
         prefix = CLOCK_PREFIX
         clock_files = sorted(name.removeprefix(prefix) for name in self.files if name.startswith(prefix))
-        self.assertEqual(len(clock_files), 19)
+        self.assertEqual(len(clock_files), 21)
         native_reset = next(path for path in clock_files if 'PERSTOUT' in path)
         clock_dir = Path(native_reset).parent
         crypto = 'package/kernel/linux/modules/crypto.mk'
         legacy_reset_controller = next(name for name in self.files if name.startswith('legacy-clock/600-12-'))
         for case in ('reviewed', 'legacy', 'missing', 'drift', 'extra', 'series', 'mixed',
-                     'mixed-controller', 'mixed-gzip', 'mixed-bzip2', 'mixed-plaintext',
+                     'spi-drift', 'legacy-610', 'mixed-controller', 'mixed-gzip', 'mixed-bzip2', 'mixed-plaintext',
                      'extra-native-gzip', 'extra-followup-bzip2', 'mixed-symlink', 'cbc-drift'):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
@@ -217,6 +217,11 @@ class NativeFixes(unittest.TestCase):
                     (work / clock_dir / '259-09-unreviewed.patch').write_bytes(b'unreviewed successor\n')
                 elif case == 'series':
                     (work / clock_dir / 'series').write_text(Path(native_reset).name + '\n')
+                elif case == 'spi-drift':
+                    spi, = (work / clock_dir).glob('610-01-spi-*.patch')
+                    spi.write_bytes(spi.read_bytes() + b'\n')
+                elif case == 'legacy-610':
+                    (work / clock_dir / '610-01-legacy.patch').write_bytes(self.files[legacy_reset_controller])
                 elif case == 'mixed-controller':
                     (work / clock_dir / Path(legacy_reset_controller).name).write_bytes(self.files[legacy_reset_controller])
                 elif case in ('mixed-gzip', 'mixed-bzip2', 'mixed-plaintext'):
@@ -326,11 +331,17 @@ platform_check_image "$@"
             self.assertEqual(hashlib.sha256(body.encode()).hexdigest(), identity['sha256'], name)
         self.assertIn('mt76_rx_amsdu_flush(dev, wcid);', mac)
         self.assertIn('mt76_rx_amsdu_flush_phy(phy, NULL);', mac)
-        # Complete official added lines further bind the model to applied C.
-        official = self.files['official/a801adb009f70cde062de22976d4d6c7dc13daa8.patch'].decode()
-        for line in official.splitlines():
-            if line.startswith('+') and not line.startswith('+++') and line[1:].strip():
-                self.assertIn(line[1:], npu + header)
+        # b0df9dce serializes reassembly and defers DMA publication to refill.
+        fill = npu[npu.index('int mt76_npu_fill_rx_queue'):npu.index('void mt76_npu_queue_cleanup')]
+        entry = npu[npu.index('static int mt76_npu_rx_process_entry'):npu.index('error_unlock:')]
+        self.assertLess(fill.index('wmb();'), fill.index('Q_WRITE(q, dma_idx, q->tail);'))
+        self.assertLess(fill.index('Q_WRITE('), fill.index('spin_unlock_bh(&q->lock);'))
+        self.assertNotIn('Q_WRITE(', entry)
+        self.assertLess(entry.index('spin_lock_bh(&q->lock);'), entry.index('nframes = q->pending;'))
+        self.assertLess(entry.index('q->rx_head = NULL;'), entry.index('spin_unlock_bh(&q->lock);'))
+        self.assertLess(entry.index('spin_unlock_bh(&q->lock);'), entry.index('dev->drv->rx_skb('))
+        self.assertEqual(entry.count('ret = -EBUSY;\n\t\t\tgoto error_unlock;'), 2)
+        self.assertIn('error_unlock:\n\tspin_unlock_bh(&q->lock);\n\treturn ret;', npu)
         # Model the official queue ownership rules after full-function binding.
         class Queue:
             def __init__(self, start=0, count=2):
@@ -340,6 +351,12 @@ platform_check_image "$@"
                 self.dma_idx = start
 
             def poll(self, ready, count=2, allocate=True):
+                result = self.process(ready, count, allocate)
+                # Publish the consumed prefix at refill, even after EBUSY.
+                self.dma_idx = self.tail
+                return result
+
+            def process(self, ready, count, allocate):
                 remaining = self.pending
                 while True:
                     if not self.queued or not ready[len(self.consumed)]:
@@ -358,7 +375,6 @@ platform_check_image "$@"
                     if not remaining:
                         self.delivered.append(self.skb)
                         self.skb, self.pending = [], 0
-                        self.dma_idx = self.tail
                         return 'OK'
 
             def cleanup(self):
@@ -379,7 +395,7 @@ platform_check_image "$@"
             self.assertEqual(queue.poll((True, False)), 'EBUSY')
             self.assertEqual((queue.tail, queue.queued, queue.pending, queue.delivered),
                              ((start + 1) % 4, 1, 1, []))
-            self.assertEqual(queue.dma_idx, start)
+            self.assertEqual(queue.dma_idx, (start + 1) % 4)
             self.assertEqual(queue.poll((True, False)), 'EBUSY')
             self.assertEqual(queue.consumed, [0])
             self.assertEqual(queue.poll((True, True)), 'OK')
@@ -396,7 +412,7 @@ platform_check_image "$@"
         queue = Queue(count=1)
         self.assertEqual(queue.poll((True,), count=0), 'OK')
         self.assertEqual(queue.delivered, [[0]])
-        self.assertIn('if (!q->rx_head)\n\t\t\t\treturn -ENOMEM;', npu)
+        self.assertIn('if (!q->rx_head) {\n\t\t\t\tret = -ENOMEM;\n\t\t\t\tgoto error_unlock;', npu)
         cleanup = npu[npu.index('void mt76_npu_queue_cleanup'):npu.index('static int mt76_npu_rx_process_entry')]
         self.assertIn('q->rx_head = NULL;\n\t\tq->pending = 0;', cleanup)
         self.assertIn('return skb_mac_header(skb);', header)

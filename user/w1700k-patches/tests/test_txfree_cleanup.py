@@ -49,7 +49,7 @@ HEADER_DELTAS = (
 )
 WORD_GUARD = ('\t\tif (WARN_ON_ONCE((void *)cur_info >= end ||\n'
               '\t\t\t\t end - (void *)cur_info < sizeof(*cur_info)))\n')
-WORD_DELTA = (GUARD + '\t\t\treturn;', WORD_GUARD + '\t\t\tbreak;')
+WORD_DELTA = (GUARD, WORD_GUARD)
 PAIR_DELTA = (
     '\t\t\tif (ver == 7 && ((void *)(cur_info + 1) < end) &&\n',
     '\t\t\tif (ver == 7 &&\n'
@@ -61,7 +61,7 @@ class TxFreeCleanupTests(unittest.TestCase):
     def patched(self, queue=False, check=False):
         original = FIXTURE.read_text()
         self.assertEqual(hashlib.sha256(FIXTURE.read_bytes()).hexdigest(),
-                         'a22a9a73f3db00e933ee79041dbf41e9d1abe481e1d7c7babffe2ff0d0ec8fbf')
+                         'aa8cec19addb5ca8fee0bd8b178e886dfeb48fb6681381eb68e5dc40a6eb5cf6')
         self.assertEqual(hashlib.sha256(QUEUE_FIXTURE.read_bytes()).hexdigest(),
                          'e1d19981b1aa97e90e94633fa88d002b78b8ab9dd457d77b9117015a06f7dc76')
         self.assertEqual(hashlib.sha256(CHECK_FIXTURE.read_bytes()).hexdigest(),
@@ -132,8 +132,10 @@ class TxFreeCleanupTests(unittest.TestCase):
         expected = self.expected_parser()
         self.assertEqual(self.patched(), expected,
                          'only the explicit header and cleanup deltas are permitted')
+        cleanup = expected[expected.index('if (wake)'):]
+        self.assertLess(expected.index(WORD_GUARD), expected.index('if (wake)'))
         for call in ('mt76_set_tx_blocked', 'mt76_worker_schedule', 'napi_consume_skb'):
-            self.assertIn(call, expected[expected.index('mt7996_mac_sta_poll(dev);'):])
+            self.assertIn(call, cleanup)
 
     def test_invalid_version_and_normal_processing_remain_unchanged(self):
         text = self.patched()

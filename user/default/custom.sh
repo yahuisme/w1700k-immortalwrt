@@ -94,8 +94,8 @@ if [ -e "$MT76_RECIPE/patches/series" ] || [ -L "$MT76_RECIPE/patches/series" ];
     exit 1
 fi
 MT76_VERSION=$(grep -E '^PKG_(SOURCE_VERSION|MIRROR_HASH):=' "$MT76_RECIPE/Makefile") || exit 1
-if [ "$MT76_VERSION" != 'PKG_SOURCE_VERSION:=d51a5f8f10cf69823c7a7711f8b856d868edade4
-PKG_MIRROR_HASH:=5cced3f78fa963a9c3278a0eba8ddf5ec0332209abd507fdee2fc987c0af936f' ]; then
+if [ "$MT76_VERSION" != 'PKG_SOURCE_VERSION:=8ff5a5a13ace9dc7156bd53644243b30d9ef7df9
+PKG_MIRROR_HASH:=0d3830403a1e03c10671eedf0cce4ad17f71132f69377de5bc839f2c2fea5e21' ]; then
     echo 'ERROR: unreviewed mt76 source; review backport absorption' >&2
     exit 1
 fi
@@ -138,19 +138,22 @@ check_native_reset() (
     # patch-kernel.sh reads non-directory entries regardless of suffix.
     local -a clock=()
     local file
-    for file in 25[3-9]-* 600-08-* 600-0[1-57]-* 600-09-* 600-1[0-2]-* \
+    for file in 25[3-9]-* 600-08-* 612-0[34]-* 600-0[1-57]-* 600-09-* 600-1[0-2]-* \
                 609-0[12]-* 610-0[1-3]-* 913-clk-en7523-reset-PCIE-HB-on-init*; do
         [[ ! -L "$file" ]] || return 1
         [[ -d "$file" ]] && continue
         case "$file" in
-            25[3-9]-*|600-08-*) [[ -f "$file" ]] || return 1; clock+=("$file") ;;
+            # This SPI-only patch reuses a legacy clock slot.
+            610-01-spi-airoha-rename-the-upper-DMA-address-register.patch)
+                [[ -f "$file" && $(sha256sum -- "$file") == "8d4904f2c142ee940df9457e5789bb89adac0379d0d663bb976542c04f15bcc9  $file" ]] || return 1 ;;
+            25[3-9]-*|600-08-*|612-0[34]-*) [[ -f "$file" ]] || return 1; clock+=("$file") ;;
             *) return 1 ;;
         esac
     done
-    [[ ${#clock[@]} -eq 19 ]] || return 1
+    [[ ${#clock[@]} -eq 21 ]] || return 1
     local digest
     digest=$(sha256sum -- "${clock[@]}" | sha256sum) || return 1
-    [[ "$digest" == '0ceb37067bc7c69480cb0513dff2320399500c42dda80327143d99f2b2bc6c65  -' ]]
+    [[ "$digest" == '2123dbde6a3657e6078c04400188d6876d108959c9337b92d36c0a596824943b  -' ]]
 )
 if ! check_native_reset; then
     echo 'ERROR: unreviewed Airoha reset source; review native fix absorption' >&2
@@ -278,6 +281,7 @@ cp -f "$PATCH_DIR/patches/610-w1700k-power-30.patch" package/firmware/wireless-r
 echo "regdb patch: 610-w1700k-power-30.patch"
 
 # Refresh the ImmortalWrt FullCone patch for firewall4 3722eadc.
+# Native context now applies; retain the guarded probe and restricted-zone fallback.
 FW4_RECIPE=package/network/config/firewall4
 FW4_TARGET="$FW4_RECIPE/patches/001-firewall4-add-support-for-fullcone-nat.patch"
 FW4_PATCH="$DK_PROFILE/firewall4-fullcone.patch"
@@ -288,7 +292,7 @@ fi
 if [[ ! -f $FW4_TARGET || -L $FW4_TARGET ]] ||
    ! grep -Fxq 'PKG_SOURCE_VERSION:=3722eadc088c3ab81389596ca9796112b436583a' "$FW4_RECIPE/Makefile" ||
    ! grep -Fxq 'PKG_MIRROR_HASH:=a95c6cfe419c7d4e22bda5608aa6e46c67dadc9c7096879702d614cc498759d0' "$FW4_RECIPE/Makefile" ||
-   [[ $(sha256sum "$FW4_TARGET") != "abdbf8cd38e10e0cbbfc7a4656918fb93fa88e4da422ceb06ce08615c9004da4  $FW4_TARGET" ]]; then
+   [[ $(sha256sum "$FW4_TARGET") != "ce720c5a15bcbf200b8706307c268157a550144d33424acf3680cd092aeb0111  $FW4_TARGET" ]]; then
     echo 'ERROR: unreviewed firewall4 source; check FullCone refresh and upstream absorption' >&2
     exit 1
 fi
