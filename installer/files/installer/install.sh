@@ -191,9 +191,7 @@ write_hex() {
 }
 
 get_dsd_value() {
-  local key="$1" src="$2" value
-  value="$(awk -F= -v key="$key" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$src")" || return
-  printf '%s\n' "$value"
+  awk -v prefix="$1=" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }' "$2"
 }
 
 read_factory_ecc_failures() {

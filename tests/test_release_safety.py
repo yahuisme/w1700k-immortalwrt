@@ -262,12 +262,12 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 notes = (base / 'firmware/release-notes.md').read_text()
                 self.assertIn('## 默认设置\n', (ROOT / 'README.md').read_text())
-                self.assertIn(f'[默认设置](https://github.com/{repo}#默认设置)', notes)
-                first_flash = next(line for line in notes.splitlines() if line.startswith('- [首次刷机和重装]'))
-                self.assertIn(f'(https://github.com/{repo}/blob/main/w1700k-first-flash.md)', first_flash)
-                self.assertTrue(first_flash.endswith('：在原厂 U-Boot 刷 `chainload-uboot.itb`，再启动 `initramfs-installer.itb`。'))
-                upgrade = next(line for line in notes.splitlines() if line.startswith('- 日常升级：'))
-                self.assertEqual(upgrade, '- 日常升级：使用同发行版的 `squashfs-sysupgrade.itb`。')
+                docs = f"https://github.com/{repo}/blob/{'a' * 40}"
+                guide = f'{docs}/w1700k-first-flash.md'
+                self.assertIn(f'[默认设置]({docs}/README.md#默认设置)', notes)
+                self.assertIn(f'[补丁与功率定制]({docs}/user/w1700k-patches/SOURCES.md)', notes)
+                self.assertIn(f'- [首次刷机和重装]({guide})：在原厂 U-Boot 刷 `chainload-uboot.itb`，再启动 `initramfs-installer.itb`。', notes)
+                self.assertIn(f'- [日常升级]({guide}#升级与迁移)：使用同发行版的 `squashfs-sysupgrade.itb`。', notes)
                 self.assertNotIn('\n> ', notes)
                 self.assertNotIn('只用 Installer', notes)
                 self.assertNotIn('#默认访问', notes)

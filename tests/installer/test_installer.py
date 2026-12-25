@@ -3,6 +3,7 @@
 Requires root, busybox and its dynamic libraries; never exposes host /dev or
 /sys. Hardware commands, sync, reboot and sleep are scripts, not applets.
 """
+import gzip
 import hashlib
 import os
 from pathlib import Path
@@ -419,6 +420,34 @@ read -r answer
         self.assertNotEqual(self.run_ash(script).returncode, 0)
         self.assertEqual(self.calls, '')
 
+    def test_recovery_requires_successful_fit_length_before_removal(self):
+        self.real_upgrade_helpers()
+        self.patch_native_nand()
+        self.load_recovery()
+        (self.root / 'bin/zcat').symlink_to('busybox')
+        image = b'\xd0\x0d\xfe\xedfixture'
+        script = '. /lib/functions.sh; include /lib/upgrade; CI_KERNPART=fit; '
+        # A plausible count must not mask either producer's nonzero exit.
+        failed_wc = 'wc() { /bin/wc "$@"; return 8; }; '
+        for cmd, fault in (('cat', failed_wc), ('zcat', failed_wc),
+                           ('zcat', 'zcat() { /bin/zcat; return 8; }; '),
+                           ('zcat', '')):
+            with self.subTest(cmd=cmd, fault=fault):
+                self.put('tmp/firmware.bin', image if cmd == 'cat' else gzip.compress(image))
+                for n, name in enumerate(('ubootenv', 'ubootenv2', 'factory', 'recovery', 'fit', 'rootfs_data')):
+                    self.put(f'sys/class/ubi/ubi0_{n}/name', name + '\n')
+                    self.put(f'sys/class/ubi/ubi0_{n}/reserved_ebs', '1\n')
+                self.put('calls', '')
+                result = self.run_ash(script + fault + 'nand_upgrade_fit /tmp/firmware.bin ' + cmd)
+                if fault:
+                    self.assertEqual(self.calls, '')
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn('Recovery: cannot measure FIT image', result.stdout)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(f'ubiupdatevol /dev/ubi0_4 -s {len(image)} -', self.calls)
+                    self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), image)
+
     def test_recovery_preflights_capacity_and_stops_on_failed_removal(self):
         self.real_upgrade_helpers()
         self.patch_native_nand()
@@ -626,6 +655,24 @@ fit_do_upgrade /tmp/firmware.bin''')
         self.assertIn('User aborted', result.stdout)
         self.assertEqual(self.calls, '')
         self.assertEqual(list((self.root / 'tmp').iterdir()), [])
+
+    def test_dsd_requires_key_separator_and_preserves_embedded_equals(self):
+        raw = (self.root / 'dev/mtd0').read_bytes()
+        for key in (b'fan_id', b'serial_number'):
+            with self.subTest(key=key):
+                self.put('dev/mtd0', raw.replace(key + b'=', key + b'\n', 1))
+                self.put('calls', '')
+                result = self.run_installer()
+                self.assertEqual(self.calls, '')
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(f'{key.decode()} missing', result.stdout)
+
+        self.put('dev/mtd0', raw.replace(b'FAN', b'F=N').replace(b'SERIAL', b'SE=I=L'))
+        result = self.run_installer()
+        self.assertIn('Install complete', result.stdout)
+        factory = (self.root / 'dev/ubi0_2').read_bytes()
+        self.assertEqual(factory[0x7000:0x7003], b'F=N')
+        self.assertEqual(factory[0x8000:0x8006], b'SE=I=L')
 
     def test_invalid_factory_mac_stops_before_ubi_mutation(self):
         raw = (self.root / "dev/mtd0").read_bytes()

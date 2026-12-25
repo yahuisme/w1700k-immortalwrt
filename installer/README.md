@@ -24,7 +24,7 @@
 | --- | --- |
 | Chainloader | 由原厂 U-Boot 启动。只读访问 UBI，支持按 Reset 启动救援系统，也可从串口菜单通过 TFTP 加载 Installer。 |
 | Installer | 经串口确认并校验原厂数据后重建 UBI2，按实际镜像大小创建 `recovery` 卷，写入救援镜像和同次构建的完整系统。 |
-| Recovery | 从内存运行，只配置黄色千兆 LAN 口。使用原生 FIT 升级流程，未找到已挂接的 UBI 时停止，不自动格式化。 |
+| Recovery | 从内存运行，只配置黄色千兆 LAN 口。使用原生 FIT 升级流程，无法确定 FIT 长度时不删卷；未找到已挂接的 UBI 时停止，不自动格式化。 |
 
 [按键救援](../w1700k-first-flash.md#按键救援)参考 [smazurov/w1700k-boot](https://github.com/smazurov/w1700k-boot/tree/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda)。普通升级不会更新 Chainloader 或 Recovery。
 

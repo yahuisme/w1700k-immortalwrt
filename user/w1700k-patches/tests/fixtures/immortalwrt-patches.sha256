@@ -10,7 +10,7 @@ d38884274a9e7babc53b9710b22219bcf5ce70c26fdeebbdc732f717d72cb19c  w1700k-patches
 88297af9abcb9dff1356ca3016992c8d786544e99c094f9e33ee9f6a84c99f71  w1700k-patches/patches/005-eip93-cbc-dependency.patch
 5c4f980a46eecda06907fead0667bd369536a5c76a33c4dd47aec53f35ad153e  w1700k-patches/patches/006-w1700k-native-fit-check.patch
 e2cdc26b430828eb70bbcc0bbd15567e320441480fc1d7729555058db70a466b  w1700k-patches/patches/007-w1700k-fit-release-retry.patch
-755f4563cde32a95605973c2e93a185104f2ee2586d6474e68f3582d9194aeeb  w1700k-patches/patches/008-w1700k-recovery-volume-guard.patch
+f983dc01e161f73b5349e043351a61ef5c6655093fcfd5636f9e4049caae21bb  w1700k-patches/patches/008-w1700k-recovery-volume-guard.patch
 ff58b2ff6f830cda5e2bc4a50fd7c58a11bc1bbf962adb2a22f9221677820059  w1700k-patches/patches/009-curl-variant-deps.patch
 d5be1acd56980d3e2c13b77a45fc05ece07fd721390a29e60143ec8850ac0db8  w1700k-patches/patches/610-w1700k-power-30.patch
 1f2226403a444e57c21c268ac5186c7be3525be32da3ba9baa5e57c36f12e945  w1700k-patches/patches/920-wifi-non-mlo-ap-txpower.patch

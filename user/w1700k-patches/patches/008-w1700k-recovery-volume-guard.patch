@@ -26,3 +26,26 @@
  
  	# create provisioning vol with the last volume ID, so the kernel and
  	# rootfs volumes keep their IDs; some devices hardcode them in root=
+@@ -299,9 +311,21 @@
+ nand_upgrade_fit() {
+ 	local fit_file="$1"
+ 	local cmd="$2"
+ 
+-	local fit_length=$( ($cmd < "$fit_file" | wc -c) 2> /dev/null)
++	if command -v recovery_check_space >/dev/null; then
++		local fit_length
++		if [ "$cmd" = cat ]; then
++			fit_length=$(wc -c < "$fit_file")
++		else
++			fit_length=$(set -o pipefail && $cmd < "$fit_file" | wc -c)
++		fi || {
++			echo 'Recovery: cannot measure FIT image' >&2
++			return 1
++		}
++	else
++		local fit_length=$( ($cmd < "$fit_file" | wc -c) 2> /dev/null)
++	fi
+ 
+ 	nand_upgrade_prepare_ubi "" "" "$fit_length" "1" || return 1
+ 
+ 	local fit_ubidev="$(nand_find_ubi "${CI_KERN_UBIPART:-$CI_UBIPART}")"
