@@ -23,7 +23,11 @@ bca64b195f83f50b6ce1177aa21053e769fb35f0ee6812a650f548cebe0c39e4  w1700k-patches
 7fe2aef0269767a3ba95415a373d8c17d0a34aa952039d0ba837861a504de792  w1700k-patches/tree/package/network/utils/iwinfo/patches/999-fix-txpower-list.patch
 16a42226fff4471547b92ceb0e496166a6cdc436035c8a2e26b23d873188c1f6  w1700k-patches/tree/package/system/procd/patches/001-watchdog-reconcile-timeout.patch
 cc0c2b3ca140726c565a4cad83e447940e52d8a083efe7303ea2a90dc6ce77de  w1700k-patches/tree/package/system/uci/patches/100-check-commit-writes.patch
-496613404368116ce59efe5d4d2071e3d8526bafbe1588456c9c5123a84945e4  w1700k-patches/tree/target/linux/airoha/patches-6.18/745-net-pcs-airoha-extend-manual-rx-calib-to-E2-silicon.patch
+453ea3a7239fb3f8524ce8ad4efae8a8d8364d5bba2cea6003ff6e627f3a9591  w1700k-patches/tree/target/linux/airoha/patches-6.18/625-net-pcs-airoha-fix-USXGMII-rate-adaptation-on-speed.patch
+d8e4c932c59932f718f7076b04453a7f4ff3a062e1a09c3d7aae3ffea74b922e  w1700k-patches/tree/target/linux/airoha/patches-6.18/626-net-pcs-airoha-gate-in-band-USXGMII-on-completed-AN.patch
+1022148ea7705cfe032afbff6d9ff3304467217e157e74f9c8a404e5bb7e22db  w1700k-patches/tree/target/linux/airoha/patches-6.18/627-net-pcs-airoha-relink-completed-live-USXGMII-speed-changes.patch
+a86bbae85045ecae7101041b87e30a353e3598efaae7b521c872e3399e7d320a  w1700k-patches/tree/target/linux/airoha/patches-6.18/628-net-pcs-airoha-AN7581-avoid-resetting-TXPCS-on-link-up.patch
+b78d9db8e95b2cbbd1625440e073de60e700fe67ea91bf148e894b142faeeab2  w1700k-patches/tree/target/linux/airoha/patches-6.18/745-net-pcs-airoha-extend-manual-rx-calib-to-E2-silicon.patch
 bcffda9a782122c0c6270319bf8b7bff026a802c29aa5f04520c8ff258e41d59  w1700k-patches/tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch
 0c273105ac905fe3fe5ca5cd4078f83d9fc04cddadae552cea87f6b4033fd23a  w1700k-patches/tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch
 b1653271bdda300d5267e2b644975ad733688aa15093f46565dcdda1e139a195  w1700k-patches/tree/target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch

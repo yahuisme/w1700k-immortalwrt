@@ -72,6 +72,10 @@ for file in \
     patches/921-wifi-fractional-txpower.patch \
     patches/610-w1700k-power-30.patch \
     patches/998-single-wiphy.patch \
+    tree/target/linux/airoha/patches-6.18/625-net-pcs-airoha-fix-USXGMII-rate-adaptation-on-speed.patch \
+    tree/target/linux/airoha/patches-6.18/626-net-pcs-airoha-gate-in-band-USXGMII-on-completed-AN.patch \
+    tree/target/linux/airoha/patches-6.18/627-net-pcs-airoha-relink-completed-live-USXGMII-speed-changes.patch \
+    tree/target/linux/airoha/patches-6.18/628-net-pcs-airoha-AN7581-avoid-resetting-TXPCS-on-link-up.patch \
     tree/target/linux/airoha/patches-6.18/745-net-pcs-airoha-extend-manual-rx-calib-to-E2-silicon.patch \
     tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch \
     tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch \
@@ -116,14 +120,20 @@ if ! (
     echo 'ERROR: unreviewed mt76 native patches; review backport order' >&2
     exit 1
 fi
-NPU_PATCH_DIR=target/linux/airoha/patches-6.18
-NPU_MAILBOX="$NPU_PATCH_DIR/924-net-airoha-npu-use-coherent-mailbox-dma.patch"
+AIROHA_PATCH_DIR=target/linux/airoha/patches-6.18
+for target in "$AIROHA_PATCH_DIR"/62[5-8]-net-pcs-airoha-*; do
+    if [ -e "$target" ] || [ -L "$target" ]; then
+        echo "ERROR: conflicting Airoha PCS backport: $target" >&2
+        exit 1
+    fi
+done
+NPU_MAILBOX="$AIROHA_PATCH_DIR/924-net-airoha-npu-use-coherent-mailbox-dma.patch"
 NPU_MAILBOX_SHA=$(sha256sum "$NPU_MAILBOX") || exit 1
 if [ "$NPU_MAILBOX_SHA" != "8b0d5139616b22c03f43ab4c336cce7747859383dc0fab0ac8208b623385eb8b  $NPU_MAILBOX" ]; then
     echo 'ERROR: unreviewed Airoha NPU mailbox predecessor; review backport absorption' >&2
     exit 1
 fi
-for target in "$NPU_PATCH_DIR"/925-*; do
+for target in "$AIROHA_PATCH_DIR"/925-*; do
     if [ -e "$target" ] || [ -L "$target" ]; then
         echo "ERROR: conflicting Airoha NPU backport: $target" >&2
         exit 1
@@ -134,7 +144,7 @@ check_native_reset() (
     set -o pipefail
     export LC_ALL=C
     shopt -s nullglob
-    cd "$NPU_PATCH_DIR" || return 1
+    cd "$AIROHA_PATCH_DIR" || return 1
     [[ ! -e series && ! -L series ]] || return 1
     # patch-kernel.sh reads non-directory entries regardless of suffix.
     local -a clock=()

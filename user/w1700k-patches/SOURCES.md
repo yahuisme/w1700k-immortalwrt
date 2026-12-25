@@ -5,6 +5,8 @@
 | 组件 | 补丁 | 用途与来源 |
 | --- | --- | --- |
 | Airoha | `002`、`940` | CPUFreq 资源与 PLL 回退，不超频；[OpenW1700k][B] |
+| Airoha | `625`–`627` | WAN 和 LAN2 的 USXGMII 带内协商完成后才报告链路就绪；在线变速时重新建立链路并更新速率适配，可能短暂中断 PPPoE；[OpenWrt #27412](https://github.com/openwrt/openwrt/pull/27412/commits/1a5eb431adaa0377e118b8f5a4c56b273094daef) |
+| Airoha | `628` | 取消 AN7581 链路建立后的额外 TXPCS 复位，保留初始化复位和信号恢复；[OpenWrt #27413](https://github.com/openwrt/openwrt/pull/27413/commits/44fe0e24210567e3a1fbd22fb593d6f781714614) |
 | Airoha | `745`、`746` | E2 PCS 接收校准、PHY 复位顺序；[OpenW1700k][A] / [后续版本][B] |
 | Airoha | `925` | 先写命令再通知 NPU；[OpenWrt #26812 首个提交](https://github.com/openwrt/openwrt/pull/26812/commits/49661833555b360e024950cf0a1466f0cd027cd5) |
 | 风扇 | `003` | 只初始化识别到的 NCT7802，写入失败时尝试恢复自动控制；[OpenWrt #26929](https://github.com/openwrt/openwrt/pull/26929) |

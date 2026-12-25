@@ -461,7 +461,7 @@ platform_check_image "$@"
     def test_source_drift_absorption_and_conflicts_stop_before_copy(self):
         for fault in ('version', 'mirror', 'native-patch', 'native-extra', 'series', 'series-link', 'cbc-absorbed',
                       'collision', 'symlink', 'mailbox-drift', 'mailbox-collision',
-                      'mailbox-symlink', 'patch-reject-cbc'):
+                      'mailbox-symlink', 'pcs-collision', 'pcs-symlink', 'patch-reject-cbc'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 recipe = self.recipe(base)
@@ -487,6 +487,12 @@ platform_check_image "$@"
                 if fault in ('collision', 'symlink'):
                     p = work / MT76 / 'patches/913-upstream.patch'
                     p.symlink_to('/dev/null') if fault == 'symlink' else p.write_text('upstream owner\n')
+                if fault in ('pcs-collision', 'pcs-symlink'):
+                    p = (work / MAILBOX_ORDER).with_name('625-net-pcs-airoha-upstream.patch')
+                    if fault == 'pcs-symlink':
+                        p.symlink_to('absent')
+                    else:
+                        p.write_text('upstream owner\n')
                 if fault == 'mailbox-drift':
                     (work / MAILBOX).write_text('new upstream predecessor\n')
                 if fault in ('mailbox-collision', 'mailbox-symlink'):
@@ -508,6 +514,7 @@ platform_check_image "$@"
                     self.assertIn('FAILED', result.stdout)
                 else:
                     diagnostic = ('conflicting mt76 backport' if fault in ('collision', 'symlink') else
+                                  'conflicting Airoha PCS backport' if fault.startswith('pcs-') else
                                   'unreviewed Airoha NPU mailbox predecessor' if fault == 'mailbox-drift' else
                                   'conflicting Airoha NPU backport' if fault.startswith('mailbox-') else
                                   'unreviewed mt76 source' if fault in ('version', 'mirror') else
