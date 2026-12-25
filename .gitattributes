@@ -2,6 +2,7 @@
 user/default/firewall4-fullcone.patch whitespace=-blank-at-eol,-space-before-tab
 user/w1700k-patches/patches/002-w1700k-cpufreq-resources.patch whitespace=-space-before-tab
 user/w1700k-patches/patches/003-airoha-fan-init.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
+user/w1700k-patches/patches/004-gemtek-disable-rtd2.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof
 user/w1700k-patches/patches/005-eip93-cbc-dependency.patch whitespace=-space-before-tab
 user/w1700k-patches/patches/006-w1700k-native-fit-check.patch whitespace=-blank-at-eol,-space-before-tab
 user/w1700k-patches/patches/007-w1700k-fit-release-retry.patch whitespace=-blank-at-eol,-space-before-tab

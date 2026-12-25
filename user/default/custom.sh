@@ -62,6 +62,7 @@ PATCH_DIR="$DK_USER/w1700k-patches"
 for file in \
     patches/002-w1700k-cpufreq-resources.patch \
     patches/003-airoha-fan-init.patch \
+    patches/004-gemtek-disable-rtd2.patch \
     patches/005-eip93-cbc-dependency.patch \
     patches/006-w1700k-native-fit-check.patch \
     patches/007-w1700k-fit-release-retry.patch \
@@ -183,6 +184,7 @@ for file in "${native_patches[@]}"; do apply_patch "$file"; done
 cp -a --no-preserve=ownership "$PATCH_DIR/tree/." .
 apply_patch 002-w1700k-cpufreq-resources.patch
 apply_patch 003-airoha-fan-init.patch
+apply_patch 004-gemtek-disable-rtd2.patch
 apply_patch 009-curl-variant-deps.patch
 # wifi-scripts installs directly from source; its Build/Prepare is empty.
 apply_patch 921-wifi-fractional-txpower.patch

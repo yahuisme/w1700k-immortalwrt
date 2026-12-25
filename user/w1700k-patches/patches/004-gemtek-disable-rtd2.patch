@@ -1,0 +1,26 @@
+From: Stepan Mazurov
+Subject: [PATCH] airoha: an7581: disable RTD2 on Gemtek boards
+
+Disable the unconnected temperature input, leaving the NCT7802 and
+its automatic fan control enabled. OpenWrt #27037:
+https://github.com/openwrt/openwrt/commit/35e1cca6fef2e92767b0db9509d6e1f08229b586
+
+--- a/target/linux/airoha/dts/an7581-gemtek-common.dtsi
++++ b/target/linux/airoha/dts/an7581-gemtek-common.dtsi
+@@ -188,6 +188,16 @@
+ 	hwmon@2e {
+ 		compatible = "nuvoton,nct7802";
+ 		reg = <0x2e>;
++
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		channel@2 {
++			reg = <2>;
++			sensor-type = "temperature";
++			temperature-mode = "thermal-diode";
++			status = "disabled";
++		};
+ 	};
+ };
+ 

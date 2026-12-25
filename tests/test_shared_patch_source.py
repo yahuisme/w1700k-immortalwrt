@@ -76,7 +76,7 @@ echo() { if [ "$*" = 2 ] && [ "$RESTORE" = no ]; then return 1; fi; command echo
     def test_complete_customization_and_invalid_payloads(self):
         source = Path(os.environ['TXPOWER_SOURCE'])
         payloads = sorted(p.relative_to(PATCHES) for p in PATCHES.rglob('*.patch'))
-        self.assertEqual(len(payloads), 23, 'update the full production payload matrix')
+        self.assertEqual(len(payloads), 24, 'update the full production payload matrix')
         cases = [(None, None)] + [(kind, name) for name in payloads
                                   for kind in ('missing', 'empty')]
         for kind, broken in cases:
@@ -195,6 +195,12 @@ export -f git python3
                     self.assertEqual((work / curl).read_text(), original.replace(before_deps, gated))
                     native_check = (work / PLATFORM).read_text().split('platform_check_image() {', 1)[1].split('\n}', 1)[0]
                     self.assertIn('\tgemtek,w1700k-ubi|\\\n\tgemtek,xr1710g-ubi|', native_check)
+                    # Disable only the unconnected RTD2, not the fan controller.
+                    board = (work / common).read_text().split('hwmon@2e {')[1].split('\n\t};')[0]
+                    self.assertEqual(board.count('channel@2 {'), 1)
+                    rtd2 = board.split('channel@2 {')[1].split('};')[0]
+                    self.assertIn('reg = <2>;', rtd2)
+                    self.assertIn('status = "disabled";', rtd2)
                     self.check_fan_boot(work / FAN, base / 'fan-runtime')
                     self.assertEqual(official_templates, {p: (work / p).read_bytes()
                                                         for p in official_templates})

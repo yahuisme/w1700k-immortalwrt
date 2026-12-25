@@ -8,6 +8,7 @@
 | Airoha | `745`、`746` | E2 PCS 接收校准、PHY 复位顺序；[OpenW1700k][A] / [后续版本][B] |
 | Airoha | `925` | 先写命令再通知 NPU；[OpenWrt #26812 首个提交](https://github.com/openwrt/openwrt/pull/26812/commits/49661833555b360e024950cf0a1466f0cd027cd5) |
 | 风扇 | `003` | 只初始化识别到的 NCT7802，写入失败时尝试恢复自动控制；[OpenWrt #26929](https://github.com/openwrt/openwrt/pull/26929) |
+| 温度监测 | `004` | 停用未接线的 RTD2，避免显示虚假高温，保留自动风扇控制；[OpenWrt #27037](https://github.com/openwrt/openwrt/pull/27037) |
 | EIP93 | `005` | 补 CBC 软件包依赖；[OpenWrt #26863](https://github.com/openwrt/openwrt/pull/26863) |
 | 原生升级 | `006` | W1700K 与同平台机型共用 `fit_check_image`；本项目 |
 | 原生升级 | `007` | 限时重试移除 W1700K FIT 块设备，等待异步释放；本项目 |
