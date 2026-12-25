@@ -178,7 +178,7 @@ class ReadbackTests(unittest.TestCase):
             with self.subTest(fault=label):
                 self.replay([pages([], total=1), fault], False, [2])
 
-    def test_incomplete_preflight_never_retries_or_deletes(self):
+    def test_persistently_incomplete_save_never_deletes(self):
         with patch.dict(os.environ, GITHUB_REF=REF), \
                 patch.object(h.subprocess, 'check_output',
                              return_value=pages([], total=1)) as api, \
@@ -186,9 +186,9 @@ class ReadbackTests(unittest.TestCase):
                 patch.object(h.time, 'sleep') as sleep, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(h.cleanup(TC, TC + 'new', '[2]'))
-        api.assert_called_once()
+        self.assertEqual(api.call_count, 3)
         delete.assert_not_called()
-        sleep.assert_not_called()
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
 
 
 if __name__ == '__main__':

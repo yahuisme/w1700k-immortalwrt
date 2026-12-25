@@ -44,17 +44,12 @@ class InventoryChanged(ValueError):
 
 def readback(check):
     # Share one retry budget for pagination drift and stale IDs. Never re-delete.
-    def snapshot():
-        entries = inv()
-        check(entries)
-        return entries
-
     for delay in (2, 4):
         try:
-            return snapshot()
+            return check(inv())
         except InventoryChanged:
             time.sleep(delay)
-    return snapshot()
+    return check(inv())
 
 
 def delete_cache(cache_id):
@@ -167,6 +162,7 @@ def replace_download(entries, prefix, key, ref, reserve):
         require_unused_key(after, key, ref)
         if removed & remaining:
             raise InventoryChanged('download replacement deletion/protected readback failed')
+        return after
 
     after = readback(check_replacement)
     if sum(e['size_in_bytes'] for e in after) + reserve > BUDGET:
@@ -236,16 +232,14 @@ def cleanup(prefix, keep, before):
         if not isinstance(before_ids, list) or any(type(i) is not int or i <= 0 for i in before_ids):
             raise ValueError('invalid admission cache IDs')
         before_ids = set(before_ids)
-        # Only retry a complete inventory whose upload is not yet visible.
-        for delay in (0, 2, 4):
-            if delay:
-                time.sleep(delay)
-            entries = inv()
+
+        def check_save(entries):
             confirmed = saved_id(entries, keep, ref, before_ids)
-            if confirmed:
-                break
-        else:
-            raise ValueError('no new positive-size cache ID for the saved key and branch')
+            if not confirmed:
+                raise InventoryChanged('no new positive-size cache ID for the saved key and branch')
+            return entries, confirmed
+
+        entries, confirmed = readback(check_save)
         # Only prune IDs seen before the save; a later writer may share this tier.
         owned = {e['id'] for e in entries if owner(e['key']) == prefix}
         old = [e['id'] for e in entries if e['id'] in before_ids and e['id'] in owned

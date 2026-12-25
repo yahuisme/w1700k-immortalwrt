@@ -31,6 +31,17 @@ class CacheApiTests(unittest.TestCase):
                 self.assertFalse(self.cleanup(self.old, self.new, dict(self.new, id=3, size_in_bytes=size)))
                 self.delete.assert_not_called()
 
+    @patch.object(helper.time, 'sleep')
+    def test_partial_save_inventory_retries_reads_only(self, sleep):
+        def page(*entries):
+            return json.dumps([dict(total_count=len(entries), actions_caches=entries)])
+
+        partial = json.dumps([dict(total_count=2, actions_caches=[self.new])])
+        self.api.side_effect = [partial, page(self.old), page(self.old, self.new), page(self.new)]
+        self.assertTrue(self.cleanup())
+        self.assertEqual(sleep.call_count, 2)
+        self.delete.assert_called_once_with(['gh', 'cache', 'delete', '1'], check=True, timeout=30)
+
     def test_inventory_timeout_does_not_delete(self):
         self.api.side_effect = subprocess.TimeoutExpired('gh', 30)
         self.assertFalse(self.cleanup(self.old, self.new))

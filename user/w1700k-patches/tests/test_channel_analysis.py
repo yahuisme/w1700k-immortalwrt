@@ -135,6 +135,7 @@ const flatten = value => value instanceof Node ? value.textContent :
     [key, {data: structuredClone(value.data), hasGraph: !!value.graph,
      hasMain: Object.hasOwn(value.graph || {}, 'main')}])),
    groups: groups.map(n => n.textContent),
+   opacity: groups.map(n => n.style.opacity),
    mainOwners: groups
     .flatMap(n => n.childNodes.filter(c => c.attrs.style === 'fill:url(#GradientVerticalCenteredBlack)')
      .map(() => n.textContent)),
@@ -297,6 +298,25 @@ class RealChannelAnalysisTests(unittest.TestCase):
         self.assertEqual(result['enumerations'], 0)
         self.assertEqual(result['calls'][-2:], [dict(method='scan', name='radio2'),
                                               dict(method='info', name='radio2')])
+
+    def test_foreign_band_cannot_replace_a_stale_neighbor(self):
+        neighbor = dict(bssid='02:00:00:00:06:01', ssid='Neighbor', channel=1, mhz=5955,
+                        band=6, signal=-67, mode='Master')
+        other = dict(neighbor, band=2, mhz=2412)
+        first, *later = self.replay(frames=[{'scan': [neighbor]}, {'scan': [other]}, {}])['snapshots']
+        for frame in later:
+            self.assertEqual(frame['rows'], first['rows'])
+            self.assertEqual(frame['points'], first['points'])
+            self.assertEqual(frame['opacity'], ['0.5'])
+            self.assertEqual(frame['cache'][neighbor['bssid']]['data']['mhz'], 5955)
+
+    def test_six_ghz_channel_two_precedes_one_on_the_graph(self):
+        frames = [{'info': dict(bssid='02:00:00:00:06:01', channel=c, frequency=f,
+                                center_chan1=c, htmode='HE20', mode='Master')}
+                  for c, f in ((2, 5935), (1, 5955), (5, 5975))]
+        positions = [float(s['points'][0].split(',')[0]) for s in self.replay(frames=frames)['snapshots']]
+        self.assertLess(positions[0], positions[1])
+        self.assertLess(positions[1], positions[2])
 
     def test_normal_local_interfaces_keep_native_signal_width_and_graph(self):
         cases = [

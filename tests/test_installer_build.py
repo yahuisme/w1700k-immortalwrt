@@ -55,7 +55,7 @@ def write_installed(root, names):
 
 
 class InstallerBuild(unittest.TestCase):
-    def exercise(self, fail=None, dns='dnsmasq-full', outer_copies=None):
+    def exercise(self, fail=None, dns='dnsmasq-full'):
         script = ROOT / 'scripts/build_installer.py'
         self.assertTrue(script.is_file(), 'missing native incremental installer assembly')
         spec = importlib.util.spec_from_file_location('isolated_build_installer', script)
@@ -144,6 +144,8 @@ class InstallerBuild(unittest.TestCase):
                 return result
 
             def rename(path, target):
+                if fail == 'stage-rename-error' and path == directory / recovery and Path(target).name == output:
+                    raise OSError(errno.EIO, 'injected staging rename failure')
                 if path == source / "files":
                     if fail == "rename-before":
                         injected.append("rename")
@@ -181,14 +183,6 @@ class InstallerBuild(unittest.TestCase):
                 elif data == OUTER_INSTALLER:
                     copied_outer.append((Path(a), Path(b)))
                 return original_copy2(a, b, *args, **kwargs)
-
-            def stage_rename(path, target):
-                if path == directory / recovery and Path(target).name == output:
-                    if outer_copies == 1:
-                        raise OSError(errno.EXDEV, 'injected cross-device rename')
-                    if fail == 'stage-rename-error':
-                        raise OSError(errno.EIO, 'injected staging rename failure')
-                return rename(path, target)
 
             def restore_copy(a, b, *args, **kwargs):
                 if fail == 'restore-failure' and calls and len(calls) == 6 and Path(a).name == 'formal-target':
@@ -310,7 +304,7 @@ class InstallerBuild(unittest.TestCase):
                  patch.object(helper, 'verify_metadata') as metadata_check, \
                  patch.object(helper, 'print', create=True) as printed, \
                  patch.object(helper, 'verify_embedded') as embedded_check, \
-                 patch.object(Path, 'rename', stage_rename), \
+                 patch.object(Path, 'rename', rename), \
                  patch.object(Path, 'replace', replace), \
                  patch.object(Path, 'read_text', read_text), \
                  patch.object(Path, 'write_text', write_text), \
@@ -319,7 +313,10 @@ class InstallerBuild(unittest.TestCase):
                  patch.object(helper.shutil, 'copy2', side_effect=copy2), \
                  patch.object(helper.subprocess, 'check_output', return_value=SOURCE_COMMIT + '\n') as source_check, \
                  patch.object(helper.subprocess, 'run', side_effect=run):
+                if fail == 'mounted-target':
+                    resources.enter_context(patch.object(Path, 'is_mount', return_value=True))
                 errors = {
+                    'mounted-target': (ValueError, 'mount point'),
                     'config-mutated': (ValueError, 'configuration changed'),
                     'overlay-mutated': (ValueError, 'frozen input'),
                     'manifest-mutated': (ValueError, 'frozen input'),
@@ -409,7 +406,7 @@ class InstallerBuild(unittest.TestCase):
                 reached = {'inner-build-failure': 2, 'outer-build-failure': 5,
                            'inner-app-leaked': 3, 'inner-entrypoint': 3, 'stale-inner-image': 3,
                            'missing-flash': 3, 'flash-drift': 1,
-                           'fit-corrupt': 0, 'metadata-corrupt': 0,
+                           'fit-corrupt': 0, 'metadata-corrupt': 0, 'mounted-target': 0,
                            'rename-before': 0, 'rename-error': 0, 'rename-interrupt': 0}
                 self.assertEqual(len(calls), reached.get(fail or '', 6),
                                  'a negative case must reach its intended fault, not fail early')
@@ -433,9 +430,8 @@ class InstallerBuild(unittest.TestCase):
             self.assertEqual(tree_bytes(source / 'files'), formal_overlay)
             self.assertEqual((source / 'bin').readlink(), backing_bin)
             self.assertFalse(list(directory.parent.glob('.installer-publish-*')))
-            if outer_copies is not None:
-                self.assertEqual(len(copied_outer), outer_copies, copied_outer)
-            if fail in ('rename-before', 'rename-error', 'rename-interrupt'):
+            self.assertFalse(copied_outer)
+            if fail in ('mounted-target', 'rename-before', 'rename-error', 'rename-interrupt'):
                 self.assertTrue(os.path.samefile(directory / upgrade, target_handle.fileno()),
                                 'an untouched formal target must not be deleted and recopied')
             if fail in ('restore-failure', 'first-restore-failure', 'multi-restore-failure'):
@@ -477,11 +473,11 @@ class InstallerBuild(unittest.TestCase):
             with self.subTest(dns=dns):
                 self.exercise(dns=dns)
 
-    def test_stages_outer_once_only_when_rename_crosses_filesystems(self):
-        for copies in (0, 1):
-            with self.subTest(copies=copies):
-                self.exercise(outer_copies=copies)
-        self.exercise('stage-rename-error', outer_copies=0)
+    def test_rejects_mounted_target_before_rebuild(self):
+        self.exercise('mounted-target')
+
+    def test_staging_rename_failure_restores_formal_outputs(self):
+        self.exercise('stage-rename-error')
 
     def test_native_failure_at_either_pass_restores_formal_inputs(self):
         for fail in ('inner-build-failure', 'outer-build-failure'):

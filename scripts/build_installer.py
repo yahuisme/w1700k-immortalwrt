@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Reassemble the native recovery with this build's frozen installation payload."""
-import errno
 import hashlib
 import json
 import os
@@ -126,6 +125,9 @@ def rebuild(source, packages, phase, runtime):
 def build(source, installer, profile):
     source, installer = Path(source).resolve(), Path(installer).resolve()
     directory = source / 'bin/targets' / profile['target']
+    # Restoration replaces this directory; mount bin or targets instead.
+    if directory.is_mount() or directory.is_symlink():
+        raise ValueError('Installer target cannot be a mount point or symlink')
     upgrade, output, chain = profile['images']
     recovery = output.removesuffix('installer.itb') + 'recovery.itb'
     image_path = directory / output
@@ -245,12 +247,7 @@ def build(source, installer, profile):
             # Stay beneath the output mount but outside the tree restored below.
             publish = tempfile.TemporaryDirectory(prefix='.installer-publish-', dir=directory.parent)
             staged_image = Path(publish.name) / output
-            try:
-                (directory / recovery).rename(staged_image)
-            except OSError as error:
-                if error.errno != errno.EXDEV:
-                    raise
-                shutil.copy2(directory / recovery, staged_image)
+            (directory / recovery).rename(staged_image)
             proof = dict(version=1, images=[dict(outer, name=output)],
                          payload=payload, recovery=inner, recovery_packages=rescue,
                          source=subprocess.check_output(['git', '-C', str(source), 'rev-parse',

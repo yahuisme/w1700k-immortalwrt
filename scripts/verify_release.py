@@ -108,10 +108,11 @@ def find_draft(repository, url, tag):
     return release['id']
 
 
-def read_release(repository, release_id, tag, draft):
+def read_release(repository, release_id, tag, draft, notes):
     release = json.loads(subprocess.check_output([
         'gh', 'api', f'repos/{repository}/releases/{release_id}'], timeout=API_TIMEOUT))
     if (release.get('tag_name') != tag or release.get('name') != tag
+            or release.get('body') != notes
             or not positive_id(release.get('id')) or release['id'] != release_id
             or release.get('draft') is not draft or release.get('prerelease') is not False):
         raise ValueError('Unexpected release identity/state')
@@ -124,7 +125,8 @@ def verify(tag, accepted, binding, release_id, *, draft=False):
     repository = os.environ['GITHUB_REPOSITORY']
     if not positive_id(release_id):
         raise ValueError('Expected a positive numeric Release ID')
-    release = read_release(repository, release_id, tag, draft)
+    notes = Path(accepted).with_name('release-notes.md').read_text()
+    release = read_release(repository, release_id, tag, draft, notes)
     assets = release['assets']
     if len(assets) != len(expected):
         raise ValueError('Release asset count mismatch')
@@ -160,12 +162,12 @@ def verify(tag, accepted, binding, release_id, *, draft=False):
             keys = ('id', 'name', 'state', 'size', 'digest', 'updated_at')
             return sorted((tuple(row.get(key) for key in keys) for row in rows), key=lambda row: row[1])
 
-        latest = read_release(repository, release_id, tag, draft)
+        latest = read_release(repository, release_id, tag, draft, notes)
         if asset_identity(latest['assets']) != asset_identity(assets):
             kind = 'Draft' if draft else 'Release'
             raise ValueError(f'{kind} assets changed during verification')
     verify_tag(tag, repository, workflow_sha)
-    print('Verified release title, tag commit, image names, count, sizes, uploaded state and SHA-256', file=sys.stderr)
+    print('Verified release title, notes, tag commit, image names, count, sizes, uploaded state and SHA-256', file=sys.stderr)
     return release_id
 
 

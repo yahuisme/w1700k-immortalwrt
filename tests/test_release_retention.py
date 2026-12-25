@@ -355,6 +355,7 @@ class RetentionTests(unittest.TestCase):
             ('wrong-draft-tag', 'Unexpected release identity/state'),
             ('draft-prerelease', 'Unexpected release identity/state'),
             ('draft-replaced-assets', 'Draft assets changed during verification'),
+            ('draft-notes', 'Unexpected release identity/state'),
             ('tag-moved-before-public', 'tag commit does not match'),
             ('advance-before-public', 'Obsolete build'),
         ):
@@ -371,7 +372,7 @@ class RetentionTests(unittest.TestCase):
 
     def test_public_readback_must_still_match_same_id_state_and_assets(self):
         pages = [[release(OLD, 1), release(CURRENT, 3)]]
-        for fault in ('patch-error', 'wrong-public-id', 'public-still-draft', 'public-digest'):
+        for fault in ('patch-error', 'wrong-public-id', 'public-still-draft', 'public-digest', 'public-notes'):
             with self.subTest(fault=fault):
                 result, calls = self.replay(pages, fault=fault, success=False, with_calls=True)
                 self.assertIn(PUBLIC, calls)

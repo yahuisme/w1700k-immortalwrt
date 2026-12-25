@@ -193,6 +193,7 @@ def current_release_call(args, fault):
             raw = image.read_bytes()
             image.write_bytes(bytes([raw[0] ^ 1]) + raw[1:])
         state.setdefault('uploads', {})[draft_key] = names
+        state['notes'] = Path('firmware/release-notes.md').read_text()
         urls = {'foreign-draft-url': draft_url.replace('/fixture/repo/', '/other/repo/'),
                 'malformed-draft-url': draft_url + '?query=1'}
         save(); print(urls.get(fault, draft_url)); sys.exit(0)
@@ -246,7 +247,10 @@ def current_release_call(args, fault):
             data = (snapshot / name).read_bytes()
             assets.append(dict(id=i, name=name, size=len(data), state='uploaded',
                                digest='sha256:' + hashlib.sha256(data).hexdigest()))
-        row = dict(id=CURRENT_ID, tag_name=tag, name=tag, draft=draft, prerelease=False, assets=assets)
+        row = dict(id=CURRENT_ID, tag_name=tag, name=tag, draft=draft, prerelease=False, assets=assets,
+                   body=state['notes'])
+        if fault == ('draft-notes' if draft else 'public-notes'):
+            row['body'] = 'different'
         if draft:
             changes = {'title': ('name', 'wrong-title'), 'already-public': ('draft', False),
                        'wrong-draft-tag': ('tag_name', 'wrong-tag'), 'draft-prerelease': ('prerelease', True),

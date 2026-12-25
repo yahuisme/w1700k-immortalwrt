@@ -142,6 +142,15 @@ Present a valid local BSSID once, even if it also appears in the scan.
  	},
  
  	create_channel_graph(chan_analysis, freq_tbl, band) {
+@@ -162,7 +167,7 @@
+ 				/* Check if we are transitioning to another 5/6Ghz band range */
+ 				if ((next_channel - channel) == 4) {
+ 					for (let j=1; j < 4; j++) {
+-						chan_analysis.offset_tbl[channel+j] = curr_offset+step;
++						chan_analysis.offset_tbl[channel+j] ??= curr_offset+step; /* Keep 5935 MHz channel 2. */
+ 						if (j == 2)
+ 							createGraphHLine(G,curr_offset+step, 0.1, 0);
+ 						else
 @@ -211,6 +216,19 @@
  
  			const rows = [];
@@ -158,7 +167,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
 +				delete scanCache[radio.localBssid];
 +				radio.localBssid = null;
 +			}
-+
++			results = results.filter(res => res.band == band);
  			for (let res of results) {
  				if (scanCache[res.bssid] == null)
  					scanCache[res.bssid] = {};
@@ -223,7 +232,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
 -				/* Skip WiFi not supported by the current band */
 -				if (band != res.band)
 +				/* The valid local BSSID already has its own row and graph. */
-+				if (band != res.band || res.bssid === radio.localBssid)
++				if (res.bssid === radio.localBssid)
  					continue;
  				if (chan_analysis.offset_tbl[res.channel] == null)
  					continue;

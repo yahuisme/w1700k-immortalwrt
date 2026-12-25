@@ -86,6 +86,12 @@ echo '{"packages":[]}'
                     else:
                         self.assertEqual(set(module.verify_root(root, provenance)), set(packages))
             feeds.write_text(valid_feed)
+            valid = installed.read_text()
+            for broken in (valid + valid, 'P:extra\n' + valid, 'V:wrong\n' + valid, 'P:missing-version\n\n' + valid):
+                installed.write_text(broken)
+                with self.assertRaisesRegex(ValueError, 'Invalid package identity'):
+                    module.verify_root(root, provenance)
+            installed.write_text(valid)
             repo['key_sha256'] = '0' * 64
             with self.assertRaisesRegex(ValueError, 'runtime signing key'):
                 module.verify_root(root, provenance)

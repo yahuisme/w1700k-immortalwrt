@@ -178,9 +178,14 @@ def verify_root(root, provenance):
         raise ValueError('Incomplete or ambiguous external APK provenance')
     installed = {}
     for block in (root / 'lib/apk/db/installed').read_text().split('\n\n'):
-        fields = dict(line.split(':', 1) for line in block.splitlines() if ':' in line)
-        if 'P' in fields:
-            installed[fields['P']] = fields.get('V')
+        if not block:
+            continue
+        fields = [line for line in block.splitlines() if line.startswith(('P:', 'V:'))]
+        identity = {line[0]: line[2:] for line in fields}
+        name, version = identity.get('P'), identity.get('V')
+        if len(fields) != 2 or not name or not version or name in installed:
+            raise ValueError('Invalid package identity in installed APK database: ' + str(name))
+        installed[name] = version
     world = (root / 'etc/apk/world').read_text().splitlines()
     for row in record['packages']:
         if installed.get(row['name']) != row['version']:

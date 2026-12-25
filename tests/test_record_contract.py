@@ -232,6 +232,7 @@ class RecordContract(unittest.TestCase):
     @staticmethod
     def freeze_assets(base, assets):
         proof = base / 'accepted-images.json'
+        (base / 'release-notes.md').write_text('fixture')
         raw = json.dumps(dict(version=1, images=[
             {key: asset[key] for key in ('name', 'size', 'digest')} for asset in assets])).encode()
         proof.write_bytes(raw)
@@ -249,7 +250,7 @@ class RecordContract(unittest.TestCase):
                 assets = [dict(id=i, name=p.name, size=p.stat().st_size, state='uploaded', digest=digest)
                           for i, p in enumerate(paths, 1)]
                 proof = self.freeze_assets(base, assets)
-                release = dict(id=1000, tag_name='tag/a', name='tag/a', draft=False, prerelease=False, assets=assets)
+                release = dict(id=1000, tag_name='tag/a', name='tag/a', body='fixture', draft=False, prerelease=False, assets=assets)
                 if fault == 'missing': assets.pop()
                 if fault == 'extra': assets.append(dict(assets[0], name='extra'))
                 if fault == 'duplicate': assets.append(dict(assets[0]))
@@ -295,7 +296,7 @@ class RecordContract(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 _, paths = self.fixture(Path(tmp))
-                release = dict(id=1000, tag_name='tag/a', name='tag/a', draft=False, prerelease=False,
+                release = dict(id=1000, tag_name='tag/a', name='tag/a', body='fixture', draft=False, prerelease=False,
                                target_commitish='b' * 40 if case == 'wrong-target-commitish' else 'a' * 40,
                                assets=[dict(name=p.name, size=p.stat().st_size, state='uploaded',
                                             digest='sha256:' + hashlib.sha256(p.read_bytes()).hexdigest())

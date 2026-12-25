@@ -69,6 +69,7 @@ m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 profile=json.loads(Path('user/default/build.json').read_text())
 with tempfile.TemporaryDirectory() as directory:
  proof=Path(directory)/'proof.json'
+ (proof.parent/'release-notes.md').write_text('fixture')
  raw=json.dumps(dict(version=1,images=[dict(name=name,size=10,digest='sha256:'+'a'*64) for name in profile['images']])).encode()
  proof.write_bytes(raw)
  with patch.object(m.subprocess,'check_output',side_effect=RuntimeError('asset-readback-reached')):
