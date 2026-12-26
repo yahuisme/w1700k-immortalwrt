@@ -31,6 +31,12 @@ class DownloadCacheTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
+    def test_fingerprint_preserves_sorted_snapshot_format(self):
+        for name in ('z', 'a'):
+            (self.dl / name).write_bytes(name.encode())
+        self.assertEqual(dlcache.fingerprint(self.dl), {
+            'digest': '6cb93aa6337aeab54e7c61ae87d02add237df7a1b65f5e4234f9d0e752bcf08c', 'files': 2})
+
     def test_hot_unchanged(self):
         (self.dl / 'source.tar').write_bytes(b'source')
         self.run_helper('snapshot')

@@ -459,6 +459,18 @@ class RecoveryTests(unittest.TestCase):
                 self.assertFalse(list(self.root.iterdir()))
                 self.assertFalse(list(self.archive.iterdir()))
 
+    def test_invalid_compiler_cache_layout_starts_clean(self):
+        for name in ('0', 'tmp'):
+            with self.subTest(name=name):
+                with tarfile.open(self.archive / 'ccache.tar.gz', 'w:gz') as stream:
+                    stream.addfile(tarfile.TarInfo('stale'))
+                    stream.addfile(tarfile.TarInfo(name))
+                result = self.cli('ccache')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('hit=false', result.stdout)
+                self.assertIn('invalid compiler cache', result.stderr)
+                self.assertEqual(list(self.root.iterdir()), [])
+
     def test_hits_leave_only_extracted_data_for_the_next_pack(self):
         for kind in ('dl', 'ccache'):
             with self.subTest(kind=kind):

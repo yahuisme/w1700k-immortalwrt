@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Skip unchanged download archives; never use timestamps as cache evidence."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -36,13 +37,18 @@ def download_files(root):
             yield path
 
 
+def file_hash(path):
+    with path.open('rb') as source:
+        return hashlib.file_digest(source, 'sha256').hexdigest()
+
+
 def fingerprint(root, paths=None):
     paths = sorted(download_files(root) if paths is None else paths)
     digest = hashlib.sha256()
-    for path in paths:
-        with path.open('rb') as source:
-            content = hashlib.file_digest(source, 'sha256')
-        digest.update(json.dumps([str(path.relative_to(root)), content.hexdigest()]).encode())
+    # map preserves path order regardless of which download finishes first.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for path, checksum in zip(paths, pool.map(file_hash, paths)):
+            digest.update(json.dumps([str(path.relative_to(root)), checksum]).encode())
     return {'digest': digest.hexdigest(), 'files': len(paths)}
 
 

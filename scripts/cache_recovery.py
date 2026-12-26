@@ -40,6 +40,13 @@ def clear_restored(kind, root):
         root.mkdir(parents=True, exist_ok=True)
 
 
+def validate_compiler_cache(root):
+    for name in (*'0123456789abcdef', 'tmp'):
+        path = root / name
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise ValueError(f'invalid compiler cache directory: {path}')
+
+
 def extract_rolling(candidate, root):
     # tar can stop at its end marker before the decoder checks the trailer.
     # Drain the same pipe, without extracting a second tar or decoding twice.
@@ -88,6 +95,8 @@ def restore(kind, root, archive, expected, restored, outcome):
                     toolchain.validate_artifacts(root)
             else:
                 extract_rolling(candidate, root)
+                if kind == 'ccache':
+                    validate_compiler_cache(root)
             hit = True
     except (ValueError, EOFError, tarfile.TarError, gzip.BadGzipFile, zlib.error,
             subprocess.CalledProcessError) as exc:
