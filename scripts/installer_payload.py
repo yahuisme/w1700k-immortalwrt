@@ -244,8 +244,8 @@ def verify_embedded(path, expected, *, recovery=False):
             if identity in hardlinks:
                 raise ValueError('Hardlink aliases embedded input: ' + name)
             frozen_identities[identity] = name
-            if name in ('installer/install.sh', 'lib/preinit/00_installer') and not mode & 0o111:
-                raise ValueError('Nonexecutable embedded installer: ' + name)
+            if name in ('installer/install.sh', 'lib/preinit/00_installer', 'www/cgi-bin/luci') and not mode & 0o111:
+                raise ValueError('Nonexecutable embedded entrypoint: ' + name)
             entries[name] = 'sha256:' + hashlib.sha256(memoryview(data)[position:position + size]).hexdigest()
         position = (position + size + 3) & ~3
     if entries != expected:

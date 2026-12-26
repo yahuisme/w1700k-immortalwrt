@@ -26,7 +26,13 @@ recovery_inventory() {
 # charges the rounded FIT size; UBIFS needs at least 17 LEBs for rootfs_data.
 recovery_check_space() {
 	local ubi="$1" bytes="$2" data_max="$3" provision=0 max_volumes slot vol
-	local dev="/sys/class/ubi/$1" count
+	local dev="/sys/class/ubi/$1" count tool
+	for tool in ubirmvol ubimkvol ubiupdatevol; do
+		[ -x "$(command -v "$tool")" ] || {
+			echo "Recovery: missing required tool: $tool" >&2
+			return 1
+		}
+	done
 	shift 3
 	count="$(recovery_inventory "$ubi" "$@")" || {
 		echo 'Recovery: cannot confirm UBI volume names' >&2

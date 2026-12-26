@@ -12,6 +12,15 @@ retire_aurora() {
     sync && rm -f /etc/uci-defaults/99-w1700k-aurora && sync && rm -rf "$RETRY" "$ORIGIN"
 }
 if [ -d "$RETRY" ]; then
+    if [ ! -e /etc/config/aurora ]; then
+        # Keep the retry if the entry still exists or the directory is unreadable.
+        names="$(ls -1 /etc/config/)" || exit 1
+        nl='
+'
+        case "$nl$names$nl" in *"${nl}aurora$nl"*) exit 1 ;; esac
+        retire_aurora
+        exit $?
+    fi
     BEFORE="$(cat "$RETRY/sha256")" && CURRENT="$(sha256sum < /etc/config/aurora)" || exit 1
     if [ "$BEFORE" != "$CURRENT" ] || [ -s "$LIVE" ]; then
         echo 'W1700K Aurora defaults: configuration was committed or edited; skipping pending defaults' >&2

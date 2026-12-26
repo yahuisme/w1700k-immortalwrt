@@ -33,14 +33,26 @@ clear_receipts() {
     [ "$#" -eq 0 ] || { sync && rm -f "$@"; } ||
         echo 'W1700K defaults: could not clear completed commit markers; keeping remaining markers for retry' >&2
 }
+config_hash() {
+    if [ ! -e "/etc/config/$1" ]; then
+        # A failed lookup is not proof of deletion. Check the directory too.
+        names="$(ls -1 /etc/config/)" || return 1
+        nl='
+'
+        case "$nl$names$nl" in *"$nl$1$nl"*) return 1 ;; esac
+        echo absent
+    else
+        sha256sum < "/etc/config/$1"
+    fi
+}
 if [ -d "$RETRY" ]; then
     STATUS=0
     set --
     for PACKAGE in $SCOPE; do
         [ -f "$RETRY/$PACKAGE.sha256" ] || continue
         BEFORE="$(cat "$RETRY/$PACKAGE.sha256")" &&
-            CURRENT="$(sha256sum < "/etc/config/$PACKAGE")" || { STATUS=1; continue; }
-        if [ "$BEFORE" != "$CURRENT" ] || [ -s "/tmp/.uci/$PACKAGE" ]; then
+            CURRENT="$(config_hash "$PACKAGE")" || { STATUS=1; continue; }
+        if [ "$CURRENT" = absent ] || [ "$BEFORE" != "$CURRENT" ] || [ -s "/tmp/.uci/$PACKAGE" ]; then
             echo "W1700K defaults: $PACKAGE was committed or edited; skipping pending defaults" >&2
         elif [ ! -s "$RETRY/delta/$PACKAGE" ] || ! uci -p "$RETRY/delta" commit "$PACKAGE"; then
             echo "W1700K defaults: commit failed for $PACKAGE; retaining it for retry" >&2
@@ -57,13 +69,6 @@ if [ -d "$RETRY" ]; then
     exit 1
 fi
 
-config_hash() {
-    if [ ! -e "/etc/config/$1" ]; then
-        echo absent
-    else
-        sha256sum < "/etc/config/$1"
-    fi
-}
 effective_hash() {
     # Native boot still commits earlier scripts' deltas on our failure.
     EXPORT="$(uci -q -N export "$1")" || return 1

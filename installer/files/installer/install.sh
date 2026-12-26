@@ -83,8 +83,8 @@ check_readback_tool() (
 )
 
 require_write_tools() {
-  local tool
-  set -- ubiformat ubiattach ubimkvol ubiupdatevol mknod sync sleep
+  local tool path
+  set -- ubiformat ubiattach ubimkvol ubiupdatevol mknod sync sleep basename wc fw_printenv
   if [ -d /sys/class/ubi/ubi0 ]; then
     set -- "$@" ubidetach
     if [ -d /sys/class/block/fit0 ]; then
@@ -92,7 +92,9 @@ require_write_tools() {
     fi
   fi
   for tool; do
-    command -v "$tool" >/dev/null || die "Missing required tool: $tool"
+    # ash can resolve a non-executable file; builtins return their name.
+    path="$(command -v "$tool")" || path=
+    [ "$path" = "$tool" ] || [ -x "$path" ] || die "Missing required tool: $tool"
   done
 }
 
@@ -413,8 +415,15 @@ load_upgrade_helpers() {
   . /lib/functions.sh
   . /lib/upgrade/common.sh
   . /lib/upgrade/nand.sh
-  command -v nand_upgrade_fit >/dev/null || die "Missing upgrade helper: nand_upgrade_fit"
-  command -v nand_find_volume >/dev/null || die "Missing upgrade helper: nand_find_volume"
+  local helper mtd
+  for helper in nand_upgrade_fit nand_upgrade_prepare_ubi nand_find_ubi nand_find_volume \
+                ubi_mknod find_mtd_index board_name; do
+    command -v "$helper" >/dev/null || die "Missing upgrade helper: $helper"
+  done
+  # Native FIT lookup uses /proc/mtd. No old UBI volumes need to exist.
+  if ! mtd="$(find_mtd_index ubi)" || [ "$mtd" != 2 ]; then
+    die "find_mtd_index ubi must resolve to mtd2"
+  fi
   # The Installer attaches ubi0 itself. Never let nand.sh reformat it
   # after factory and recovery have been written.
   # shellcheck disable=SC2317 # Called by nand_upgrade_fit.

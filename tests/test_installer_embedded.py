@@ -47,19 +47,23 @@ class EmbeddedInstaller(unittest.TestCase):
         content['installer/payload.sha256'] = ''.join(
             hashlib.sha256(content['installer/' + name]).hexdigest() + '  ' + name + '\n'
             for name in ('sysupgrade.itb', 'recovery.itb')).encode()
-        if fault == 'rescue':
+        if fault in ('rescue', 'rescue-no-exec'):
             overlay = Path(__file__).resolve().parents[1] / 'installer/recovery'
             content = {str(p.relative_to(overlay)): p.read_bytes() for p in overlay.rglob('*') if p.is_file()}
+            content['www/cgi-bin/luci'] = b'native LuCI'
         expected = {}
         for name, data in content.items():
             path = files / name; path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data); path.chmod(0o755 if name in ('installer/install.sh', 'lib/preinit/00_installer') else 0o644)
+            path.write_bytes(data)
+            if name in ('installer/install.sh', 'lib/preinit/00_installer', 'www/cgi-bin/luci'):
+                path.chmod(0o755)
             expected[name] = 'sha256:' + hashlib.sha256(data).hexdigest()
         if fault == 'changed': (files / 'installer/sysupgrade.itb').write_bytes(b'wrong-sysupgrade')
         if fault == 'missing': (files / 'installer/recovery.itb').unlink()
         if fault == 'manifest-changed': (files / 'installer/payload.sha256').write_bytes(b'changed')
         if fault == 'manifest-missing': (files / 'installer/payload.sha256').unlink()
         if fault == 'nonexecutable': (files / 'installer/install.sh').chmod(0o644)
+        if fault == 'rescue-no-exec': (files / 'www/cgi-bin/luci').chmod(0o644)
         if fault == 'symlink':
             (files / 'installer/recovery.itb').unlink()
             (files / 'installer/recovery.itb').symlink_to('sysupgrade.itb')
@@ -118,6 +122,12 @@ class EmbeddedInstaller(unittest.TestCase):
             installer_payload.verify_embedded(image, expected, recovery=True)
             expected['lib/upgrade/zz-recovery.sh'] = 'sha256:' + '0' * 64
             with self.assertRaisesRegex(ValueError, 'differs from frozen bytes'):
+                installer_payload.verify_embedded(image, expected, recovery=True)
+
+    def test_rescue_requires_executable_luci(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image, expected = self.fixture(Path(tmp), 'rescue-no-exec')
+            with self.assertRaisesRegex(ValueError, 'Nonexecutable.*www/cgi-bin/luci'):
                 installer_payload.verify_embedded(image, expected, recovery=True)
 
     def test_rescue_must_not_contain_the_installer(self):

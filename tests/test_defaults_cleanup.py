@@ -305,9 +305,22 @@ esac
                                     "uci set system.main.hostname='operator-hostname' && uci commit system").returncode, 0)
                 env['FAULT'] = ''
                 preserved = ['system', 'wireless']
-                if edit_failed_package:
+                if edit_failed_package == 'deleted':
+                    (root / 'etc/config/network').unlink()
+                elif edit_failed_package:
                     self.assertEqual(sh("uci set network.lan.ipaddr='192.0.2.1' && uci commit network").returncode, 0)
                     preserved.append('network')
+                elif fault == 'commit-network' and not interrupt_retirement:
+                    config = root / 'etc/config/network'
+                    original = config.rename(root / 'network.saved')
+                    config.symlink_to('network')  # ELOOP, not ENOENT
+                    sh('. /boot-caller')
+                    self.assertTrue(script.exists())
+                    self.assertTrue((root / 'etc/.w1700k-defaults-retry/network.sha256').exists())
+                    original.replace(config)
+                    sh('sha256sum() { return 1; }; . /boot-caller')
+                    self.assertTrue(script.exists())
+                    self.assertTrue((root / 'etc/.w1700k-defaults-retry/network.sha256').exists())
                 saved = {name: (root / 'etc/config' / name).read_bytes() for name in preserved}
                 (root / 'calls').write_text('')
                 env['INTERRUPT_RETIREMENT'] = str(int(interrupt_retirement))
@@ -318,7 +331,9 @@ esac
                     env['INTERRUPT_RETIREMENT'] = '0'
                     again = sh('. /boot-caller')
                 self.assertEqual(again.returncode, 0, again.stderr)
-                if not edit_failed_package:
+                if edit_failed_package == 'deleted':
+                    self.assertFalse((root / 'etc/config/network').exists())
+                elif not edit_failed_package:
                     self.assertIn("list ipaddr '192.168.8.1/24'", (root / 'etc/config/network').read_text())
                 if fault == 'short-write':
                     self.assertEqual(sh('/sbin/uci-real get network.wan6.proto').stdout.strip(), 'dhcpv6')
@@ -408,7 +423,7 @@ esac
                 self.run_boot(fault=fault, early_reboot=state)
 
     def test_failed_package_commit_retains_defaults_for_retry(self):
-        for edited in (False, True):
+        for edited in (False, True, 'deleted'):
             with self.subTest(edited=edited):
                 self.run_boot(fault='commit-network', edit_failed_package=edited)
 

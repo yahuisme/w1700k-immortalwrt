@@ -266,6 +266,7 @@ class InstallerBuild(unittest.TestCase):
                         page = roots / 'www/cgi-bin/luci'
                         page.parent.mkdir(parents=True, exist_ok=True)
                         page.write_bytes(b'native LuCI')
+                        page.chmod(0o755)
                         (roots / flash).parent.mkdir(parents=True)
                         (roots / flash).write_text('changed' if fail == 'flash-drift' else native_flash)
                         if fail == 'missing-flash':
@@ -398,6 +399,7 @@ class InstallerBuild(unittest.TestCase):
                     self.assertEqual(rescue_check.kwargs, {'recovery': True})
                     self.assertIn('www/luci-static/resources/view/system/flash.js', rescue_check.args[1])
                     self.assertIn('lib/upgrade/zz-recovery.sh', rescue_check.args[1])
+                    self.assertEqual(rescue_check.args[1]['www/cgi-bin/luci'], digest(b'native LuCI'))
                     self.assertEqual(embedded_check.call_args.args[0], directory / recovery)
                     self.assertEqual(embedded_check.call_args.args[1], frozen,
                                      'all five digests must be frozen before the outer make')

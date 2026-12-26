@@ -182,9 +182,22 @@ exec /sbin/uci-real "$@"
                 shutil.rmtree(root / 'tmp/.uci')
                 (root / 'tmp/.uci').mkdir()
                 env['FAULT'] = ''
-                if edit_after_failure:
+                config = root / 'etc/config/aurora'
+                if edit_after_failure == 'deleted':
+                    config.unlink()
+                elif edit_after_failure:
                     sh("uci set aurora.theme.struct_radius_base='0.75rem' && uci commit aurora")
-                saved = (root / 'etc/config/aurora').read_bytes()
+                    saved = config.read_bytes()
+                elif not interrupt_retirement:
+                    original = config.rename(root / 'aurora.saved')
+                    config.symlink_to('aurora')  # ELOOP, not ENOENT
+                    sh('. /boot-caller')
+                    self.assertTrue((scripts / AURORA).exists())
+                    self.assertTrue((root / 'etc/.w1700k-aurora-retry/sha256').exists())
+                    original.replace(config)
+                    sh('sha256sum() { return 1; }; . /boot-caller')
+                    self.assertTrue((scripts / AURORA).exists())
+                    self.assertTrue((root / 'etc/.w1700k-aurora-retry/sha256').exists())
                 if interrupt_retirement:
                     env['INTERRUPT_RETIREMENT'] = '1'
                     sh('. /boot-caller || :')
@@ -192,8 +205,10 @@ exec /sbin/uci-real "$@"
                     self.assertTrue((root / 'etc/.w1700k-aurora-retry').is_dir())
                     env['INTERRUPT_RETIREMENT'] = '0'
                 sh('. /boot-caller')
-                if edit_after_failure:
-                    self.assertEqual((root / 'etc/config/aurora').read_bytes(), saved)
+                if edit_after_failure == 'deleted':
+                    self.assertFalse(config.exists())
+                elif edit_after_failure:
+                    self.assertEqual(config.read_bytes(), saved)
                 else:
                     self.assertIn("option nav_type 'sidebar'", (root / 'etc/config/aurora').read_text())
                 self.assertFalse((scripts / AURORA).exists())
@@ -257,7 +272,7 @@ exec /sbin/uci-real "$@"
         self.run_boot(section='unknown', initialize_later=True, edit_after_failure=True)
 
     def test_failed_aurora_commit_retains_defaults_for_retry(self):
-        for edited in (False, True):
+        for edited in (False, True, 'deleted'):
             with self.subTest(edited=edited):
                 self.run_boot(fault='commit-aurora', edit_after_failure=edited)
 
