@@ -170,7 +170,7 @@ class RecoveryTests(unittest.TestCase):
         by_id = {s['id']: s for s in steps if 'id' in s}
         for tier in ('gh', 'dl', 'tc', 'tb'):
             self.assertTrue(by_id[tier].get('continue-on-error'), tier)
-        for name in ('Extract compiler cache', 'Extract download cache', 'Extract toolchain cache', 'Extract compiler bootstrap'):
+        for name in ('Build container image and extract rolling caches', 'Extract toolchain cache', 'Extract compiler bootstrap'):
             step = next(s for s in steps if s['name'] == name)
             self.assertIn('cache_recovery.py restore', step['run'])
         self.assertIn('steps.tc_restore.outputs.hit', by_id['tb_inputs']['if'])
@@ -203,10 +203,45 @@ class RecoveryTests(unittest.TestCase):
             # Trusted local YAML comparisons with repr-quoted fixture values only.
             self.assertFalse(eval(condition.replace('&&', ' and '), {'__builtins__': {}}))
 
+    def test_rolling_extraction_joins_both_workers_and_only_exports_download(self):
+        from test_cache_workflow import render, step
+        block = render(step('dl_restore')['run'], {})
+        self.assertIn('docker build', block)
+        # Docker and both extractors must overlap. No wall-clock assumptions.
+        stub = """
+        docker() {
+            [ "$*" = 'build --platform linux/arm64 -t w1700k-builder:local docker' ] || return 99
+            read -r < builder
+            touch image
+            [ "$FAIL" != image ] || return 17
+        }
+        python3() {
+            mkdir -p "$4"
+            touch "$3"
+            if [ "$3" = ccache ]; then read -r < sync; else echo ready > builder; echo ready > sync; fi
+            echo "matched-key=$3"
+            [ "$FAIL" != "$3" ] || return 17
+        }
+        """
+        for fail in ('', 'ccache', 'dl', 'image'):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                os.mkfifo(base / 'sync')
+                os.mkfifo(base / 'builder')
+                output = base / 'output'
+                result = subprocess.run(['bash', '-e', '-c', stub + block], cwd=base,
+                                        env=dict(os.environ, FAIL=fail, GITHUB_OUTPUT=str(output),
+                                                 BUILDER_IMAGE=build_job()['env']['BUILDER_IMAGE']),
+                                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 17 if fail else 0, result.stderr)
+                self.assertTrue(all((base / kind).exists() for kind in ('ccache', 'dl', 'image')))
+                if not fail:
+                    self.assertEqual(output.read_text(), 'matched-key=dl\n')
+
     def test_production_unpack_blocks_emit_only_effective_outputs(self):
         from test_cache_workflow import render, render_env
         steps = build_job()['steps']
-        for kind, name in (('ccache', 'Extract compiler cache'), ('dl', 'Extract download cache'),
+        for kind, name in (('dl', 'Build container image and extract rolling caches'),
                            ('toolchain', 'Extract toolchain cache'), ('bootstrap', 'Extract compiler bootstrap')):
             with self.subTest(kind=kind):
                 destination = {'ccache': 'ghcache', 'dl': 'dlcache', 'toolchain': 'source', 'bootstrap': 'source'}[kind]
@@ -217,6 +252,9 @@ class RecoveryTests(unittest.TestCase):
                 archive = self.base / cachedir
                 archive.mkdir(exist_ok=True)
                 (self.base / (kind + '.tar.gz')).replace(archive / (kind + '.tar.gz'))
+                if kind == 'dl':
+                    (self.base / 'ccarchive').mkdir()
+                    self.truncated('ccache').replace(self.base / 'ccarchive/ccache.tar.gz')
                 (archive / 'key').write_text('matched\n')
                 output = self.base / 'output'
                 output.unlink(missing_ok=True)
@@ -228,7 +266,7 @@ class RecoveryTests(unittest.TestCase):
                 block = block.replace('python3 scripts/cache_recovery.py', 'python3 ' + str(SCRIPT))
                 block = block.replace('/' + cachedir, str(archive))
                 # Only relocate container/checkout paths; execute the real CLI/tar.
-                prefix = 'docker_exec() { shift; "$@"; };\n'
+                prefix = 'docker() { :; }; docker_exec() { shift; "$@"; };\n'
                 env = dict(os.environ, **render_env(item, values), DK_OPENWRT=str(root),
                            DK_PROFILE='/bld/user/default', GITHUB_OUTPUT=str(output))
                 result = subprocess.run(['bash', '-e', '-c', prefix + block], cwd=self.base,
@@ -237,6 +275,9 @@ class RecoveryTests(unittest.TestCase):
                 fields = dict(line.split('=', 1) for line in output.read_text().splitlines())
                 self.assertEqual(fields['hit'], 'false')
                 self.assertEqual(fields['matched-key'], '')
+                if kind == 'dl':
+                    self.assertEqual(list((self.base / 'ghcache').iterdir()), [])
+                    self.assertEqual(list((self.base / 'ccarchive').iterdir()), [])
 
     def test_cold_cleanup_preserves_archive_mount_directory(self):
         for kind in ('toolchain', 'bootstrap'):

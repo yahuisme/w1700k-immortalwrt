@@ -673,6 +673,28 @@ fit_do_upgrade /tmp/firmware.bin''')
         self.assertEqual(factory[0x7000:0x7003], b'F=N')
         self.assertEqual(factory[0x8000:0x8006], b'SE=I=L')
 
+    def test_dsd_rejects_conflicts_but_accepts_repeated_values(self):
+        raw = (self.root / 'dev/mtd0').read_bytes()
+        mac = b'wan_mac=02:11:22:33:44:55\n'
+        other = b'wan_mac=02:11:22:33:44:77\n'
+
+        def records(fields):
+            data = bytearray(raw)
+            data[0x400000:0x400100] = (fields + raw[0x400000 + len(mac):0x400100])[:256]
+            return data
+
+        for fields in (mac + other, other + mac, mac + b'fan_id=OTHER\n',
+                       mac + b'serial_number=001\nserial_number=1\n'):
+            with self.subTest(fields=fields):
+                self.put('dev/mtd0', records(fields))
+                self.put('calls', '')
+                result = self.run_installer()
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn('Conflicting DSD', result.stdout)
+                self.assertEqual(self.calls, '')
+        self.put('dev/mtd0', records(mac * 2))
+        self.assertIn('Install complete', self.run_installer().stdout)
+
     def test_invalid_factory_mac_stops_before_ubi_mutation(self):
         raw = (self.root / "dev/mtd0").read_bytes()
         for key, original in (("wan", b"02:11:22:33:44:55"), ("lan", b"02:11:22:33:44:66")):

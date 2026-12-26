@@ -193,7 +193,13 @@ write_hex() {
 }
 
 get_dsd_value() {
-  awk -v prefix="$1=" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }' "$2"
+  awk -v prefix="$1=" '
+    index($0, prefix) == 1 {
+      if (record && record != $0) exit 1
+      record = $0
+    }
+    END { print substr(record, length(prefix) + 1) }
+  ' "$2" || die "Conflicting DSD field or read error: $1"
 }
 
 read_factory_ecc_failures() {

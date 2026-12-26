@@ -22,7 +22,6 @@ docker() {
         image) printf 'sha256:%064d\n' 1;;
         exec) printf '%064d\n' 2;;
         run) [[ "${*: -3}" = "sha256:$(printf '%064d' 1) sleep infinity" ]];;
-        build) :;;
         *) return 99;;
     esac
 }
@@ -82,7 +81,7 @@ class WorkflowMergeTests(unittest.TestCase):
                         bootstrap['run'].index('cache_helper.py admit'))
 
     def test_complete_environment_success_and_early_failures(self):
-        expected = ['snapshot', 'build', 'image', 'run', 'exec', 'install']
+        expected = ['snapshot', 'image', 'run', 'exec', 'install']
         for fail in ['', *expected, 'missing-config']:
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
@@ -128,7 +127,7 @@ class WorkflowMergeTests(unittest.TestCase):
                 result = subprocess.run(['bash', '-eo', 'pipefail', '-c', block], cwd=base,
                                         env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn('build\nimage\nrun\nexec\ninstall\n', (base / 'calls').read_text())
+                self.assertIn('image\nrun\nexec\ninstall\n', (base / 'calls').read_text())
                 self.assertEqual([p.name for p in cache.iterdir()], [] if broken else ['source.tar'])
 
     def test_cache_stub_rejects_wrong_admission_arguments(self):
