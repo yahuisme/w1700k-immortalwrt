@@ -236,6 +236,9 @@ class KeyTests(unittest.TestCase):
         archive = Path(self.tmp.name) / 'archive'
         expected = self.key()
         self.cache.pack(self.root, archive, 'toolchain', expected)
+        with self.cache.toolchain_archive.headers(archive / 'toolchain.tar.zst', False) as tf:
+            for entry in tf:
+                self.assertTrue({'atime', 'ctime'}.isdisjoint(entry.pax_headers))
         self.put('build_dir/stale-target/object', 'must disappear')
         self.assertIs(self.cache.restore(self.root, archive, expected), True)
         self.assertFalse((self.root / 'build_dir/stale-target').exists())

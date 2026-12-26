@@ -198,8 +198,9 @@ def pack(root, cache, kind, expected):
         names = ['.']
     try:
         try:
-            subprocess.run(['tar', '--format=posix', '-I', compressor, '-cf', str(archive),
-                            '-C', str(root), *names], check=True)
+            # Keep nanosecond mtimes for make, not volatile access/change times.
+            subprocess.run(['tar', '--format=posix', '--pax-option=delete=atime,delete=ctime',
+                            '-I', compressor, '-cf', str(archive), '-C', str(root), *names], check=True)
         except subprocess.CalledProcessError as exc:
             # GNU tar -c uses 1 for input changed during packing. Its fatal
             # exits can indicate I/O or misconfiguration and must propagate.
