@@ -68,6 +68,7 @@ class DownloadCacheTests(unittest.TestCase):
 
     def test_empty_cold_and_hot(self):
         (self.dl / 'empty-directory').mkdir()
+        self.assertEqual(dlcache.prepare(self.dl, self.state, 'old'), '')
         self.run_helper('snapshot')
         for restored in ('', 'dl-v3.previous'):
             self.assertEqual(self.run_helper('check', restored), 'save=false')

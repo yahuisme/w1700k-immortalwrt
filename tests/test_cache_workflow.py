@@ -154,7 +154,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_download_gates_and_pack(self):
         snapshot = step('Prepare build environment')
-        check = step('Check download cache changes')
+        check = step('Prepare build caches')
 
         self.assertLess(STEPS.index(snapshot), STEPS.index(step('Prepare source and cache key')))
         self.assertLess(STEPS.index(step('Compile firmware')), STEPS.index(check))
@@ -166,7 +166,7 @@ class WorkflowTests(unittest.TestCase):
         for changed in ('true', 'false', ''):
             # A skipped budget step cannot have admitted an archive.
             for admitted in (('true', 'false', '') if changed == 'true' else ('',)):
-                values = {'steps.dl_changed.outputs.save': changed,
+                values = {'steps.cc_budget.outputs.dl_save': changed,
                           'steps.dl_budget.outputs.save': admitted}
                 for s, expected in (
                     (check, True),
@@ -179,13 +179,10 @@ class WorkflowTests(unittest.TestCase):
                     # Only trusted local workflow comparisons and fixture literals;
                     # no event input, network data, or builtins are evaluated.
                     self.assertEqual(eval(condition.replace('&&', ' and '), {'__builtins__': {}}), expected)
-            values = {'steps.dl_changed.outputs.save': changed,
-                      'steps.tc_restore.outputs.hit': 'true'}
-            block = render(step('Prepare build caches')['run'], values)
-            # This check isolates packing; complete merged execution is tested separately.
-            block = block.split('python3 scripts/cache_helper.py admit', 1)[0]
-            stub = 'docker_exec() { printf "%s\\n" "$*"; }; sudo() { :; };\n'
-            result = subprocess.run(['bash', '-e', '-c', stub + block], capture_output=True, text=True)
+            block = render(check['run'], {'steps.tc_restore.outputs.hit': 'true'})
+            stub = 'docker_exec() { echo "$*"; }; sudo() { echo "save=$CHANGED"; }; python3() { :; };\n'
+            result = subprocess.run(['bash', '-e', '-c', stub + block], capture_output=True, text=True,
+                                    env=dict(os.environ, CHANGED=changed, GITHUB_OUTPUT=os.devnull))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual('cache.py dl /dlcache' in result.stdout, changed == 'true')
             self.assertIn('cache.py ccache /ghcache', result.stdout)
@@ -208,17 +205,18 @@ class WorkflowTests(unittest.TestCase):
                 block = render(item['run'], values)
                 if name == 'Prepare build environment':
                     block = block.split('[ -f "user/default/config.diff" ]', 1)[0]
-                result = subprocess.run(['bash', '-e', '-c', 'sudo() { "$@"; };\n' + block],
-                                        cwd=base, env=dict(env, **render_env(item, values)), capture_output=True, text=True)
+                stub = 'docker_exec() { :; }; sudo() { if [ "$1" = python3 ]; then command "$@"; fi; }; python3() { :; };\n'
+                result = subprocess.run(['bash', '-e', '-c', stub + block],
+                                        cwd=base, env=dict(env, MATCHED_DL_KEY=key, **render_env(item, values)), capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
             run('Prepare build environment')
-            run('Check download cache changes')
-            self.assertEqual(output.read_text(), f'matched-key={key}\nsave=false\n')
+            run('Prepare build caches')
+            self.assertEqual(output.read_text(), f'matched-key={key}\ndl_save=false\n')
             module = dl / 'go-mod-cache/module.zip'
             module.parent.mkdir()
             module.write_bytes(b'added during compile')
-            run('Check download cache changes')
-            self.assertEqual(output.read_text(), f'matched-key={key}\nsave=false\nsave=true\n')
+            run('Prepare build caches')
+            self.assertEqual(output.read_text(), f'matched-key={key}\ndl_save=false\ndl_save=true\n')
 
     def test_download_uses_effective_cache_key_from_environment(self):
         key = MATRIX['dl'] + 'old'

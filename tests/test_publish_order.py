@@ -426,7 +426,7 @@ export -f make docker_exec sudo git
         for i, (pack, _, tier) in enumerate(tiers, 1):
             with self.subTest(pack=pack):
                 outcomes, _, inventory, log = self.replay('pack-' + pack)
-                for name in ('Check download cache changes', 'Prepare build caches',
+                for name in ('Prepare build caches',
                              'Validate and stage firmware', 'Publish firmware and prune releases'):
                     self.assertEqual(outcomes[name], 'success', log)
                 for _, label, candidate in tiers:
@@ -514,7 +514,7 @@ export -f make docker_exec sudo git
     def test_real_fingerprint_failure_preserves_good_release_and_denies_download_save(self):
         outcomes, _, inventory, log = self.replay('fingerprint')
         self.assertEqual(outcomes['Validate and stage firmware'], 'success', log)
-        self.assertEqual(outcomes['Check download cache changes'], 'success', log)
+        self.assertEqual(outcomes['Prepare build caches'], 'success', log)
         self.assertIn('unsupported linked download', log)
         self.assertIn('Download cache comparison failed; skipping its save.', log)
         for name in ('Check download cache budget', 'Save download cache', 'Prune old download caches'):

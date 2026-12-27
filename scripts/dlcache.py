@@ -82,13 +82,12 @@ def prepare(root, state, restored=''):
         print(f'::warning::Download cache input rejected; starting cold: {exc}', file=sys.stderr)
         # Do not mount an input tree that could not be validated.
         clear_restored('dl', root)
-        restored = ''
         current = fingerprint(root)
     try:
         write_state(state, current)
     except OSError as exc:
         print(f'::warning::Download cache baseline unavailable; save disabled: {exc}', file=sys.stderr)
-    return restored
+    return restored if current['files'] else ''
 
 
 def changed(root, state, restored):

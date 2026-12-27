@@ -3,18 +3,6 @@ description: Check, save and prune each cache in budget order.
 runs:
   using: composite
   steps:
-    - name: Check download cache changes
-      id: dl_changed
-      env:
-        RESTORED_DL_KEY: ${{ env.MATCHED_DL_KEY }}
-      shell: bash -e {0}
-      run: |
-        if ! change=$(sudo python3 scripts/dlcache.py check dlcache "$RUNNER_TEMP/dlcache-before.json" --restored "${RESTORED_DL_KEY:-}"); then
-          echo '::warning::Download cache comparison failed; skipping its save.'
-          change=save=false
-        fi
-        printf '%s\n' "$change" >> "$GITHUB_OUTPUT"
-
     # One standard writer: total 10 GB including legacy entries and margin.
     # Count all own generations and unknown/legacy entries on each admission.
     # Save/readback/cleanup precedes the next admission in each writer.
@@ -35,16 +23,24 @@ runs:
           esac || return
           echo "::warning::${kind} cache archive unavailable; skipping its save."
         }
-        pack_cache ccache /ghcache ccarchive unused
+        # Independent trees: hash downloads while packing the compiler cache.
+        pack_cache ccache /ghcache ccarchive unused &
+        cc_pid=$!
+        if ! change=$(sudo python3 scripts/dlcache.py check dlcache "$RUNNER_TEMP/dlcache-before.json" --restored "${MATCHED_DL_KEY:-}"); then
+          echo '::warning::Download cache comparison failed; skipping its save.'
+          change=save=false
+        fi
+        wait "$cc_pid"
         if [ '${{ env.TC_HIT }}' != true ] && [ '${{ env.TC_POISONED }}' != true ]; then
           pack_cache toolchain "$DK_OPENWRT" tcarchive '${{ env.TC_KEY }}'
         fi
-        if [ '${{ steps.dl_changed.outputs.save }}' = true ]; then
+        if [ "$change" = save=true ]; then
           pack_cache dl /dlcache dlarchive unused
         fi
         sudo chown -R "$(id -u):$(id -g)" tcarchive ccarchive dlarchive
         # Retire confirmed rolling compiler generations before admitting toolchain.
         python3 scripts/cache_helper.py admit '${{ env.CC_PREFIX }}' ccarchive/ccache.tar.zst '${{ env.CC_KEY }}'
+        echo "dl_$change" >> "$GITHUB_OUTPUT"
     - name: Save compiler cache
       uses: actions/cache/save@v6
       if: steps.cc_budget.outputs.save == 'true'
@@ -91,7 +87,7 @@ runs:
       run: python3 scripts/cache_helper.py cleanup '${{ env.TB_PREFIX }}' "$BOOTSTRAP_KEY" '${{ steps.tb_budget.outputs.before-ids }}'
     - name: Check download cache budget
       id: dl_budget
-      if: steps.dl_changed.outputs.save == 'true'
+      if: steps.cc_budget.outputs.dl_save == 'true'
       shell: bash -e {0}
       run: python3 scripts/cache_helper.py admit '${{ env.DL_PREFIX }}' dlarchive/dl.tar.zst '${{ env.DL_KEY }}' --replace-download
     - name: Save download cache

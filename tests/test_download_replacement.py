@@ -165,7 +165,7 @@ class DownloadReplacementTests(unittest.TestCase):
                          "'${{ steps.dl.outputs.cache-primary-key }}' --replace-download")
         for name in ('Prepare build caches', 'Check toolchain cache budget', 'Check bootstrap cache budget'):
             self.assertNotIn('--replace-download', step(name)['run'])
-        self.assertEqual(step('Check download cache budget')['if'], "steps.dl_changed.outputs.save == 'true'")
+        self.assertEqual(step('Check download cache budget')['if'], "steps.cc_budget.outputs.dl_save == 'true'")
 
 
 if __name__ == '__main__':

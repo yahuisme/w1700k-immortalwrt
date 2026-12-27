@@ -116,7 +116,6 @@ class CacheOrderTests(unittest.TestCase):
                       'steps.inputs.outputs.key': TC + 'new',
                       'steps.gh.outputs.cache-primary-key': CC + 'new',
                       'steps.dl.outputs.cache-primary-key': DL + 'new',
-                      'steps.dl_changed.outputs.save': 'true',
                       'steps.tb_restore.outputs.hit': 'false',
                       'steps.tc_restore.outputs.poisoned': 'false',
                           'steps.tb_restore.outputs.poisoned': 'false',
@@ -158,7 +157,7 @@ class CacheOrderTests(unittest.TestCase):
     echo "fixture $4 pack rejection" >&2
     return 42
   fi
-}; sudo() { if [ "$1" = rm ]; then shift; command rm "$@"; fi; };\n''' + text
+}; sudo() { if [ "$1" = rm ]; then shift; command rm "$@"; elif [ "$1" = python3 ]; then echo save=true; fi; };\n''' + text
                     step_env = dict(env, **{k: re.sub(r'\$\{\{\s*(.*?)\s*\}\}', lambda m: resolve(m[1]), v)
                                             for k, v in step.get('env', {}).items()})
                     result = subprocess.run(['bash', '-e', '-c', text], cwd=base,

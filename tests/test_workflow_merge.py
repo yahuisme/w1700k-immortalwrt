@@ -35,6 +35,7 @@ docker_exec() {
 }
 sudo() {
     case "$1" in
+        python3) echo "save=$CHANGED";;
         chown) record chown;;
         rm) record cleanup;;
         *) return 1;;
@@ -154,6 +155,19 @@ class WorkflowMergeTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, name == 'valid', result.stderr)
                 self.assertEqual((base / 'output').exists(), name == 'valid')
 
+    def test_overlapping_cache_preparation(self):
+        block = render(step('cc_budget')['run'], {'steps.tc_restore.outputs.hit': 'true'})
+        self.assertIn('dlcache.py check', block)
+        stub = """
+        docker_exec() { [ "$4" != ccache ] || read -r < sync; touch "$4"; }
+        sudo() { if [ "$1" = chown ]; then test -f ccache; else echo ready > sync; echo save=true; fi; }
+        python3() { test -f dl; }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkfifo(Path(tmp) / 'sync')
+            subprocess.run(['bash', '-e', '-c', stub + block], cwd=tmp, check=True, timeout=5,
+                           env=dict(os.environ, GITHUB_OUTPUT=os.devnull))
+
     def test_complete_cache_success_denial_and_early_failures(self):
         for warm in (False, True):
             for changed in (False, True):
@@ -164,12 +178,11 @@ class WorkflowMergeTests(unittest.TestCase):
                     with self.subTest(warm=warm, changed=changed, fail=fail, admit=admit, rejected=rejected), tempfile.TemporaryDirectory() as tmp:
                         base = Path(tmp)
                         values = {'steps.tc_restore.outputs.hit': str(warm).lower(),
-                                  'steps.dl_changed.outputs.save': str(changed).lower(),
                                   'steps.inputs.outputs.key': MATRIX['tc'] + 'new',
                                   'steps.tc_restore.outputs.poisoned': 'false',
                                   'steps.gh.outputs.cache-primary-key': MATRIX['cc'] + 'new'}
                         result = subprocess.run(['bash', '-e', '-c', CACHE_STUB + render(step('cc_budget')['run'], values)],
-                                                cwd=base, env=dict(os.environ, FAIL=fail, ADMIT=admit, REJECT=rejected,
+                                                cwd=base, env=dict(os.environ, FAIL=fail, ADMIT=admit, REJECT=rejected, CHANGED=str(changed).lower(),
                                                 DK_OPENWRT='/build', CC_PREFIX=MATRIX['cc'],
                                                 LOG=str(base/'calls'), GITHUB_OUTPUT=str(base/'output')),
                                                 text=True, capture_output=True)
@@ -180,4 +193,4 @@ class WorkflowMergeTests(unittest.TestCase):
                         self.assertEqual((base/'calls').read_text().splitlines(), calls if not fail else calls[:calls.index(fail)+1])
                         self.assertEqual((base/'output').exists(), not fail)
                         if not fail:
-                            self.assertEqual((base/'output').read_text(), f'save={admit}\n')
+                            self.assertEqual((base/'output').read_text(), f'save={admit}\ndl_save={str(changed).lower()}\n')
