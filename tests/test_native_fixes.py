@@ -153,6 +153,24 @@ class NativeFixes(unittest.TestCase):
                    b'\tregmap_write(npu->regmap, REG_CR_MBQ0_CTRL(3) + offset, val);\n')
         self.assertEqual(original.count(notify + command), 1)
         self.assertEqual(npu.read_bytes(), original.replace(notify + command, command + notify, 1))
+        # Each RX ring must acknowledge only its own pending bit.
+        directory = (work / MAILBOX_ORDER).parent
+        before = npu.read_bytes()
+        apply(kernel, next(directory.glob('926-*.patch')).read_bytes())
+        read = b'regmap_read(npu->regmap, REG_IRQ_STATUS, &val);\n\treturn val'
+        self.assertEqual(before.count(read + b';'), 1)
+        self.assertEqual(npu.read_bytes(), before.replace(read, read + b' & NPU_IRQ_RX_MASK(q)'))
+        ppe = npu.with_name('airoha_ppe.c')
+        ppe.write_bytes(b'\tif (!eth)\n\t\tgoto error_module_put;\n\n'
+                        b'\tif (!device_link_add(dev, &pdev->dev, DL_FLAG_AUTOREMOVE_SUPPLIER)) {\n'
+                        b'\t\tdev_err(&pdev->dev,\n\t\t\t"failed to create device link to consumer %s\\n",\n'
+                        b'\t\t\tdev_name(dev));\n')
+        sources = {p: p.read_bytes() for p in (npu, ppe)}
+        apply(kernel, next(directory.glob('927-*.patch')).read_bytes())
+        for path, source in sources.items():
+            self.assertEqual(source.count(b'DL_FLAG_AUTOREMOVE_SUPPLIER'), 1)
+            self.assertEqual(path.read_bytes(), source.replace(b'DL_FLAG_AUTOREMOVE_SUPPLIER',
+                                                               b'DL_FLAG_AUTOREMOVE_CONSUMER'))
         return mt
 
     def test_default_profile_applies_exact_ordered_sources(self):
@@ -461,7 +479,8 @@ platform_check_image "$@"
     def test_source_drift_absorption_and_conflicts_stop_before_copy(self):
         for fault in ('version', 'mirror', 'native-patch', 'native-extra', 'series', 'series-link', 'cbc-absorbed',
                       'collision', 'symlink', 'mailbox-drift', 'mailbox-collision',
-                      'mailbox-symlink', 'pcs-collision', 'pcs-symlink', 'patch-reject-cbc'):
+                      'mailbox-symlink', 'mailbox-irq', 'mailbox-links',
+                      'pcs-collision', 'pcs-symlink', 'patch-reject-cbc'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 recipe = self.recipe(base)
@@ -495,8 +514,9 @@ platform_check_image "$@"
                         p.write_text('upstream owner\n')
                 if fault == 'mailbox-drift':
                     (work / MAILBOX).write_text('new upstream predecessor\n')
-                if fault in ('mailbox-collision', 'mailbox-symlink'):
-                    p = (work / MAILBOX_ORDER).with_name('925-upstream.patch')
+                if fault.startswith('mailbox-') and fault != 'mailbox-drift':
+                    number = {'mailbox-irq': '926', 'mailbox-links': '927'}.get(fault, '925')
+                    p = (work / MAILBOX_ORDER).with_name(f'{number}-upstream.patch')
                     if fault == 'mailbox-symlink':
                         p.symlink_to('absent')
                     else:

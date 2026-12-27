@@ -9,6 +9,8 @@
 | Airoha | `628` | 取消 AN7581 链路建立后的额外 TXPCS 复位，保留初始化复位和信号恢复；[OpenWrt #27413](https://github.com/openwrt/openwrt/pull/27413/commits/44fe0e24210567e3a1fbd22fb593d6f781714614) |
 | Airoha | `745`、`746` | E2 PCS 接收校准、PHY 复位顺序；[OpenW1700k][A] / [后续版本][B] |
 | Airoha | `925` | 先写命令再通知 NPU；[OpenWrt #26812 首个提交](https://github.com/openwrt/openwrt/pull/26812/commits/49661833555b360e024950cf0a1466f0cd027cd5) |
+| Airoha | `926` | 仅确认当前无线 RX 队列的 NPU 中断，保留另一队列的待处理中断；[Linux 7dd7820c60](https://github.com/torvalds/linux/commit/7dd7820c60718d3beebe94dca67a6883cb9d7229) |
+| Airoha | `927` | 消费者探测失败或解绑时清理 NPU 和 PPE 设备链接；[Linux f3c90fdda1](https://github.com/torvalds/linux/commit/f3c90fdda1eae4766265e6d86b559c107285cfc6) |
 | 风扇 | `003` | 只初始化识别到的 NCT7802，写入失败时尝试恢复自动控制；[OpenWrt #26929](https://github.com/openwrt/openwrt/pull/26929) |
 | 温度监测 | `004` | 停用未接线的 RTD2，避免显示虚假高温，保留自动风扇控制；[OpenWrt #27037](https://github.com/openwrt/openwrt/pull/27037) |
 | EIP93 | `005` | 补 CBC 软件包依赖；[OpenWrt #26863](https://github.com/openwrt/openwrt/pull/26863) |

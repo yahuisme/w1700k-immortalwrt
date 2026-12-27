@@ -79,6 +79,8 @@ for file in \
     tree/target/linux/airoha/patches-6.18/745-net-pcs-airoha-extend-manual-rx-calib-to-E2-silicon.patch \
     tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch \
     tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch \
+    tree/target/linux/airoha/patches-6.18/926-net-airoha-npu-mask-wlan-rx-irq.patch \
+    tree/target/linux/airoha/patches-6.18/927-net-airoha-release-consumer-links.patch \
     tree/target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch \
     tree/target/linux/airoha/patches-6.18/941-mtd-ubi-report-bad-peb-reserve-deficit.patch \
     tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch \
@@ -133,7 +135,7 @@ if [ "$NPU_MAILBOX_SHA" != "8b0d5139616b22c03f43ab4c336cce7747859383dc0fab0ac820
     echo 'ERROR: unreviewed Airoha NPU mailbox predecessor; review backport absorption' >&2
     exit 1
 fi
-for target in "$AIROHA_PATCH_DIR"/925-*; do
+for target in "$AIROHA_PATCH_DIR"/92[5-7]-*; do
     if [ -e "$target" ] || [ -L "$target" ]; then
         echo "ERROR: conflicting Airoha NPU backport: $target" >&2
         exit 1

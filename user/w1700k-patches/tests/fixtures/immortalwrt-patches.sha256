@@ -30,5 +30,7 @@ a86bbae85045ecae7101041b87e30a353e3598efaae7b521c872e3399e7d320a  w1700k-patches
 b78d9db8e95b2cbbd1625440e073de60e700fe67ea91bf148e894b142faeeab2  w1700k-patches/tree/target/linux/airoha/patches-6.18/745-net-pcs-airoha-extend-manual-rx-calib-to-E2-silicon.patch
 bcffda9a782122c0c6270319bf8b7bff026a802c29aa5f04520c8ff258e41d59  w1700k-patches/tree/target/linux/airoha/patches-6.18/746-net-dsa-mt7530-pre-deassert-phy-reset-gpios-before-mdio-scan.patch
 0c273105ac905fe3fe5ca5cd4078f83d9fc04cddadae552cea87f6b4033fd23a  w1700k-patches/tree/target/linux/airoha/patches-6.18/925-net-airoha-npu-fix-mailbox-notification-ordering.patch
+80a0480e48ec6ac9ee51af21d4c92bd568d4b6606a289f145f3b9d1023a0bf01  w1700k-patches/tree/target/linux/airoha/patches-6.18/926-net-airoha-npu-mask-wlan-rx-irq.patch
+d21df2b2179aec34cadc70336f148fb132a88a1979a1aa653560d7873976d79f  w1700k-patches/tree/target/linux/airoha/patches-6.18/927-net-airoha-release-consumer-links.patch
 b1653271bdda300d5267e2b644975ad733688aa15093f46565dcdda1e139a195  w1700k-patches/tree/target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch
 5ff11615570bc0aa024c39d9722b6027048a6193d77eeebddda7754d00448c0a  w1700k-patches/tree/target/linux/airoha/patches-6.18/941-mtd-ubi-report-bad-peb-reserve-deficit.patch
