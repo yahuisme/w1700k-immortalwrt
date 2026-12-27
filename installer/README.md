@@ -1,4 +1,5 @@
 # W1700K UBI2 安装与救援
+简体中文 | [English](README.en.md)
 
 已安装修正版 Chainloader、设备标识为 `gemtek,w1700k-ubi` 且 UBI2 兼容版本为 2.0 时，可直接[升级或从 OpenWrt 迁移](../w1700k-first-flash.md#升级与迁移)，无需完整重装。
 

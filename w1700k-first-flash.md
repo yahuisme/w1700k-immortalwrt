@@ -1,5 +1,7 @@
 # W1700K ImmortalWrt 首次刷机和重装
 
+简体中文 | [English](w1700k-first-flash.en.md)
+
 适用于 Quantum Fiber / Gemtek W1700K。**首次拆机接 TTL，后续升级和按键救援无需再次拆机。** 按键救援须事先安装支持 Reset 的引导和网页救援系统。
 
 <a id="先选刷机方式"></a>

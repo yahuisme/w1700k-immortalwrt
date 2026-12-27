@@ -1,5 +1,7 @@
 # W1700K ImmortalWrt
 
+简体中文 | [English](README.en.md)
+
 适用于 Quantum Fiber / Gemtek W1700K，基于 [ImmortalWrt 官方 master 分支](https://github.com/immortalwrt/immortalwrt/tree/master)。
 
 ## 固件下载
