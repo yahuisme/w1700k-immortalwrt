@@ -117,6 +117,7 @@ jobs:
           cp $DK_PROFILE/config.diff .config
           echo "CONFIG_CCACHE_DIR=\"/ghcache\"" >> .config
           cp -r "$DK_PROFILE/files/" .
+          git -C feeds/luci apply /cache-scripts/luci-overview.patch
           bash $DK_PROFILE/custom.sh
           # Log actual source/feed revisions after customization; fail on broken Git access.
           revision=$(git rev-parse --verify HEAD)

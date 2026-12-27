@@ -1,0 +1,11 @@
+--- a/modules/luci-mod-status/ucode/template/admin_status/index.ut
++++ b/modules/luci-mod-status/ucode/template/admin_status/index.ut
+@@ -15,4 +15,6 @@
+ <script>
+-let statusUI = null;
+-
++// Aurora replays this script but skips the instantiateView callback.
++// Reuse the loaded UI and allow this script to run again on return.
++var statusUI = L.ui;
++
+ function progressbar(query, value, max, byte)
