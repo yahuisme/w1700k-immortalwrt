@@ -2,7 +2,7 @@
 
 简体中文 | [English](w1700k-first-flash.en.md)
 
-适用于 Quantum Fiber / Gemtek W1700K。**首次拆机接 TTL，后续升级和按键救援无需再次拆机。** 按键救援须事先安装支持 Reset 的引导和网页救援系统。
+适用于 Quantum Fiber / Gemtek W1700K。**首次拆机接 TTL，后续升级和按键救援无需再次拆机。**
 
 <a id="先选刷机方式"></a>
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 原厂系统、旧分区布局或布局不明、需加装按键救援 | [首次刷机和重装](#1-准备) | `chainload-uboot.itb` 和 `initramfs-installer.itb` |
 | 能登录系统，已安装修正版 Chainloader，布局兼容 UBI2 2.0 | [升级与迁移](#升级与迁移) | `squashfs-sysupgrade.itb` |
-| 系统无法启动，已安装按键救援 | [按键救援](#按键救援) | `squashfs-sysupgrade.itb` |
+| 系统无法启动，已安装支持 Reset 的引导和网页救援系统 | [按键救援](#按键救援) | `squashfs-sysupgrade.itb` |
 
 按键救援只重刷系统。重建整个 UBI 分区，仍需接 TTL 完整重装。
 
@@ -26,7 +26,7 @@
 - 硬件：Windows 电脑、网线、3.3V USB-TTL 转接器及驱动。
 - 工具：[PuTTY 中文版](https://github.com/larryli/putty)（串口）、[Tftpd64 官方下载](https://github.com/PJO2/tftpd64/releases/)（传输文件）。
 
-修改网卡设置前保存本页，方便离线复制命令。
+断网前保存本页，便于离线复制命令。
 
 ### 下载引导和安装包
 
@@ -44,7 +44,7 @@
 <details>
 <summary>在 Windows 上核对 SHA-256 和完整文件名</summary>
 
-在电脑的 PowerShell 中执行（不要粘贴到串口）：
+在电脑的 PowerShell 中执行，不要粘贴到串口：
 
 ```powershell
 Get-FileHash -Algorithm SHA256 C:\tftp\*.itb | Format-List Path, Hash
@@ -128,7 +128,7 @@ DNS：      留空
 > [!WARNING]
 > 无法进入原厂 U-Boot 时，本教程不适用。以下命令不能在替换版 U-Boot 中执行。已进入 Chainloader 菜单或无法确认环境时，立即停止。
 
-**逐条执行，不要整段粘贴。** 复制时不带换行，核对回显后按回车。命令成功、提示符返回后再输下一条。
+**逐条执行，不要整段粘贴。** 复制时不带换行，核对回显后按回车。丢字时不要执行。确认成功并返回提示符后再输下一条。
 
 #### 下载引导到内存
 
@@ -192,32 +192,30 @@ cmp.b 0x89000000 0x89000000 1
 
 #### 写入并回读 Chainloader
 
-确认 Tftpd64 仍在运行，目录中有 `initramfs-installer.itb`。
+擦除前再次确认[本机 NAND 规格](installer/README.md#硬件要求)符合要求，Tftpd64 正在运行且目录中有 `initramfs-installer.itb`。
 
 > [!WARNING]
 > 核对地址和长度后再回车。擦写期间不要断电。报错、丢字或结果不明时，停止操作并保留串口日志，不要重启或重试。
 
-依次执行以下四条命令，**每条成功后再继续**。
-
-**擦除引导区域**
+**① 擦除引导区域**
 
 ```text
 flash erase 0x600000 0x100000
 ```
 
-**写入 Chainloader**
+**② 擦除成功后，写入 Chainloader**
 
 ```text
 flash write 0x600000 0x100000 0x89000000
 ```
 
-**读回到另一处内存**
+**③ 写入成功后，读回到另一处内存**
 
 ```text
 flash read 0x600000 0x100000 0x81800000
 ```
 
-**比对整个 1 MiB 引导区域**
+**④ 读回成功后，比对整个 1 MiB 引导区域**
 
 ```text
 cmp.b 0x89000000 0x81800000 0x100000
@@ -231,7 +229,7 @@ cmp.b 0x89000000 0x81800000 0x100000
 saveenv
 ```
 
-确认保存成功后才重启：
+确认保存成功后才重启。**这次不要按键中断原厂启动。**
 
 ```text
 reset
@@ -239,7 +237,7 @@ reset
 
 ### 启动 Installer
 
-1. 这次启动**不要中断原厂倒计时**，等 Chainloader 菜单出现。
+1. **不要中断原厂倒计时**。等 Chainloader 菜单出现。
 2. 在约 3 秒的菜单倒计时内，用方向键选择 `Boot installer via TFTP.`，按回车。
 
 > [!WARNING]
@@ -272,7 +270,7 @@ Tftpd64 请求名应为 `initramfs-installer.itb`，传输字节数应与本地�
 
 [下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-)（文件名以 `squashfs-sysupgrade.itb` 结尾）。
 
-断网前核对升级包的 SHA-256。与发布页对应文件不符或无法核对时，不要刷写。
+断网前[核对升级包的 SHA-256](#verify)。不符或无法核对时，不要刷写。
 
 救援系统无需密码。**拔掉其他网线**，电脑直连黄色 1G LAN 口，设为自动获取 IP 和 DNS。
 
@@ -284,7 +282,7 @@ Tftpd64 请求名应为 `initramfs-installer.itb`，传输字节数应与本地�
 
 不要按住 Reset 通电，也不要在正常系统中长按。错过红灯时请松手，等下次开机再试。
 
-1. 确认主机名为 `w1700k-rescue` 后，在 **系统 → 备份与更新** 上传升级包。
+1. 核对主机名。只有显示 `w1700k-rescue` 时，才在 **系统 → 备份与更新** 上传升级包。
 2. **不保留配置。** 救援系统不支持强刷。校验通过后确认，等待自动重启，期间不要断电。
 3. 重启后到 `192.168.8.1` [登录后台](#4-登录后台)。
 
@@ -314,12 +312,21 @@ uci -q get 'system.@system[0].compat_version'
 
 旧布局或布局不明、任一项不符或无法确认时，不要直接升级，请[完整重装](#1-准备)。
 
-1. 导出当前配置，[下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) `…-squashfs-sysupgrade.itb`。核对 SHA-256。无法核对或与发布页不符时停止。
+1. 导出当前配置，[下载升级包](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) `…-squashfs-sysupgrade.itb`，并[核对 SHA-256](#verify)。不符或无法核对时停止。
 2. 在 **系统 → 备份与更新** 上传升级包。建议取消勾选「保留设置并继续使用当前配置」。**从 OpenWrt 迁移时不保留配置，也不要整包恢复旧配置。**
 3. **校验失败时不要强制刷写。** 校验通过后确认，等待自动重启，期间不要断电。
-4. 若保留配置，用原管理地址登录；否则按[首次登录步骤](#4-登录后台)操作。
+4. 若保留配置，用原管理地址登录并核对版本；否则按[首次登录步骤](#4-登录后台)操作。
 
 可选：在当前系统通过 SSH 执行 `sysupgrade -T -n <镜像路径>`，仅校验，不刷写。校验通过不代表引导和分区布局符合要求。
+
+<a id="verify"></a>
+
+### 校验升级包（Windows）
+
+1. 打开 PowerShell，输入 `Get-FileHash -Algorithm SHA256` 和一个空格，拖入升级包后按回车。
+2. 在发布页 **Assets** 找到同名文件。将 `Hash` 与 `sha256:` 后的 64 位字符逐一核对，忽略大小写。
+
+[返回按键救援](#按键救援) · [返回升级与迁移](#升级与迁移)
 
 ## 遇到问题
 

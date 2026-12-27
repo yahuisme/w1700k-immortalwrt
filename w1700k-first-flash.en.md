@@ -2,7 +2,7 @@
 
 [简体中文](w1700k-first-flash.md) | English
 
-For the Quantum Fiber / Gemtek W1700K. **Open the case and connect a TTL serial adapter for the first installation. Later upgrades and Reset button recovery do not require reopening the case.** Recovery requires a Reset-capable Chainloader and web Recovery to be installed first.
+Quantum Fiber / Gemtek W1700K. **First installation requires opening the case and connecting TTL. Later upgrades and Reset button recovery do not.**
 
 ## Choose a procedure
 
@@ -10,7 +10,7 @@ For the Quantum Fiber / Gemtek W1700K. **Open the case and connect a TTL serial 
 | --- | --- | --- |
 | Stock firmware, an old or unknown partition layout, or a device that needs Reset button recovery added | [First installation or full reinstallation](#1-preparation) | `chainload-uboot.itb` and `initramfs-installer.itb` |
 | Working system with the corrected Chainloader and a compatible UBI2 2.0 layout | [Upgrades and migration](#upgrades-and-migration) | `squashfs-sysupgrade.itb` |
-| System will not boot, but Reset button recovery is installed | [Reset button recovery](#reset-button-recovery) | `squashfs-sysupgrade.itb` |
+| System will not boot, but a Reset-capable Chainloader and web Recovery are installed | [Reset button recovery](#reset-button-recovery) | `squashfs-sysupgrade.itb` |
 
 Reset button recovery only reflashes the system. Rebuilding the entire UBI partition still requires a full reinstallation over TTL.
 
@@ -24,7 +24,7 @@ Reset button recovery only reflashes the system. Rebuilding the entire UBI parti
 - Hardware: Windows PC, Ethernet cable, 3.3 V USB-to-TTL adapter and its driver.
 - Software: [PuTTY for Windows](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) for the serial console and [Tftpd64](https://github.com/PJO2/tftpd64/releases/) for file transfers.
 
-Save this page offline before changing your network settings so you can copy commands without internet access.
+Save this guide offline before changing network settings.
 
 ### Download the Chainloader and Installer
 
@@ -126,7 +126,7 @@ Write the Chainloader from stock U-Boot, then boot the Installer to install the 
 > [!WARNING]
 > This procedure requires access to the original stock U-Boot. Do not run these commands in a replacement U-Boot. Stop if you are already in the Chainloader menu or cannot identify the environment.
 
-**Enter one command at a time. Never paste several lines together.** Copy without a trailing newline. Check the echoed command before pressing Enter. Wait for success and the prompt before entering the next command.
+**Enter one command at a time. Never paste several lines together.** Copy without a trailing newline. Check the echo before pressing Enter. Never run a truncated command. Wait for success and the prompt before continuing.
 
 #### Download the Chainloader into RAM
 
@@ -195,27 +195,27 @@ Make sure Tftpd64 is still running and `initramfs-installer.itb` is in its direc
 > [!WARNING]
 > Check each address and length before pressing Enter. Keep power connected during erase and write operations. If a command reports an error, characters go missing or the result is unclear, stop and save the serial log. Do not restart or retry.
 
-Run the four commands in order. **Continue only after each command succeeds.**
+Recheck the [NAND requirements](installer/README.en.md#hardware-requirements) before erasing.
 
-**Erase the Chainloader region**
+**1. Erase the Chainloader region**
 
 ```text
 flash erase 0x600000 0x100000
 ```
 
-**Write the Chainloader**
+**2. After a successful erase, write the Chainloader**
 
 ```text
 flash write 0x600000 0x100000 0x89000000
 ```
 
-**Read it back into a different RAM location**
+**3. After a successful write, read it back to a different RAM address**
 
 ```text
 flash read 0x600000 0x100000 0x81800000
 ```
 
-**Compare the entire 1 MiB region**
+**4. After a successful read, compare the entire 1 MiB region**
 
 ```text
 cmp.b 0x89000000 0x81800000 0x100000
@@ -229,7 +229,7 @@ You must see **`Total of 1048576 byte(s) were the same`**. Otherwise, do not sav
 saveenv
 ```
 
-Restart only after the save succeeds:
+Restart only after the save succeeds. **Let stock U-Boot start without interruption this time.**
 
 ```text
 reset
@@ -270,7 +270,7 @@ This requires UBI2 2.0 with a Reset-capable Chainloader and web Recovery already
 
 [Download the upgrade image](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) ending in `squashfs-sysupgrade.itb`.
 
-Verify its SHA-256 digest before going offline. Do not flash if the digest differs from the release page or you cannot verify it.
+[Verify the SHA-256 digest](#verify) before going offline. Stop if it differs or you cannot verify it.
 
 Recovery has no password. **Unplug all other Ethernet cables.** Connect the PC directly to the yellow 1 Gbps LAN port with automatic IP and DNS settings.
 
@@ -312,12 +312,21 @@ The two lines should show `gemtek,w1700k-ubi` and `2.0`, respectively. This only
 
 If the layout is old or unknown, or you cannot confirm every requirement, do not upgrade directly. Follow the [full reinstallation procedure](#1-preparation).
 
-1. Export your current configuration and [download the upgrade image](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) ending in `…-squashfs-sysupgrade.itb`. Verify the SHA-256 digest. Stop if it differs from the release page or cannot be verified.
+1. Export your current configuration and [download the upgrade image](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) ending in `…-squashfs-sysupgrade.itb`. [Verify the SHA-256 digest](#verify). Stop if it differs or cannot be verified.
 2. Upload the image under **System → Backup / Flash Firmware**. We recommend clearing **Keep settings and retain the current configuration**. **When migrating from OpenWrt, do not keep settings or restore an entire old configuration backup.**
 3. **Never force an image that fails validation.** After validation succeeds, confirm and wait for the automatic restart. Keep power connected.
-4. If you kept settings, sign in at the previous address. Otherwise, follow the [first login steps](#4-first-login).
+4. If you kept settings, sign in at the previous address and verify the version. Otherwise, follow the [first login steps](#4-first-login).
 
 Optional: Run `sysupgrade -T -n <image-path>` over SSH on the current system to test the image without flashing it. A successful test does not confirm the Chainloader or partition layout.
+
+<a id="verify"></a>
+
+### Verify the upgrade image on Windows
+
+1. Open PowerShell. Type `Get-FileHash -Algorithm SHA256` followed by a space, drag the upgrade image into the window and press Enter.
+2. Compare `Hash` with the 64 characters after `sha256:` for the same file under **Assets** on the release page. Ignore letter case.
+
+[Back to recovery](#reset-button-recovery) · [Back to upgrades and migration](#upgrades-and-migration)
 
 ## Troubleshooting
 

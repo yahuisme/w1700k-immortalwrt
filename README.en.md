@@ -8,7 +8,7 @@ Firmware for the Quantum Fiber / Gemtek W1700K, built from the [official Immorta
 
 [Download firmware](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) · **[First installation and reinstallation](w1700k-first-flash.en.md)** · [Reset button recovery](w1700k-first-flash.en.md#reset-button-recovery) · [Upgrades and migration](w1700k-first-flash.en.md#upgrades-and-migration)
 
-**First installation and full reinstallation erase the existing system and settings.** Download the Chainloader and Installer from the same release. You must open the case and connect a TTL serial adapter. [Check the NAND specifications](installer/README.en.md#hardware-requirements) before writing the Chainloader.
+**Installation and full reinstallation erase the system and settings.** Open the case for TTL access. Use the first two files from the same release and [check NAND geometry](installer/README.en.md#hardware-requirements) before writing.
 
 | Filename suffix | When to use it |
 | --- | --- |

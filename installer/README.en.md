@@ -31,17 +31,28 @@ If you cannot identify the target NAND or verify both values, treat the specific
 
 ### Write safeguards
 
-1. Before asking for confirmation, the Installer loads and checks the native upgrade helpers without erasing or writing anything. It proceeds only after receiving a complete `yes` line.
-2. During reinstallation, the kernel may still hold an old UBI volume through `fit0`. After validating factory data, the Installer checks for `fit0`. If present, it verifies the RAM root, mount state and backing device before releasing the mapping with `fitblk`. If release fails, the wait times out or `ubidetach` fails, it stops before formatting. It does not force an unmount or retry automatically.
-3. After writing, the Installer uses BusyBox `cmp -n` to compare the bytes it wrote against the readback. It ignores volume padding and does not copy the entire volume into RAM.
+- **Before confirmation:** The Installer checks the native upgrade helpers without writing. Only a complete `yes` line authorizes installation.
+- **Before formatting:** After verifying factory data, the Installer checks the RAM root, mounts and backing device before releasing any old `fit0` mapping with `fitblk`. A release failure, timeout or failed `ubidetach` stops installation. It never forces an unmount or retries automatically.
+- **After writing:** BusyBox `cmp -n` compares exactly the bytes written. It ignores volume padding and needs no full-volume copy in RAM.
 
 ### Builds and outputs
 
-The build saves the final upgrade image and Chainloader first, then reuses the same sources, toolchain and packages for Recovery and the Installer. Each uses a separate temporary configuration with hardware fixes, drivers, Ethernet, SSH, UBI and flashing tools, but without Aurora, everyday apps or the project's normal presets. Of the two temporary images, only Recovery includes native LuCI, the Bootstrap theme and Simplified Chinese support.
+[Build script](../scripts/build_installer.py) · [Payload checks](../scripts/installer_payload.py)
 
-- **Boot format:** The Chainloader's default FIT configuration is `conf-uboot`. It selects `config-1` when booting a Linux FIT. The final upgrade image stores the filesystem in the FIT external data area, with both offset and length aligned to 4 KiB. The outer Installer uses only the built-in initramfs and does not accept a separate ramdisk.
-- **Build order:** The temporary images are built last. The build then restores the normal configuration, recipes, overlay and outputs. It does not resume building the full firmware with temporary package or rootfs state.
-- **Build record:** After writing the Installer, the build generates `installer.json` with the sizes and SHA-256 digests of the embedded images and the Installer. If assembly stops after creating the image but before generating the record, assembly can be retried. Releases contain only three ITB files.
+1. Save the final upgrade image and Chainloader. Build Recovery and the Installer last, using the same sources, toolchain and packages.
+2. The script restores the normal configuration, recipes, overlay and outputs. It stops if any restore fails. Do not resume a firmware build with temporary package or rootfs state.
+3. After a successful restore, the script places the Installer in the output directory, then writes `installer.json` with sizes and SHA-256 digests for the Installer and embedded images. Without this record, assembly is incomplete.
+
+Releases contain three ITB files.
+
+<details>
+<summary>Temporary images and FIT layout</summary>
+
+Both temporary images retain hardware fixes, drivers, Ethernet, SSH, UBI and flashing tools. Neither includes Aurora, everyday apps or normal presets. Only Recovery includes LuCI, Bootstrap and Simplified Chinese.
+
+The Chainloader defaults to `conf-uboot` and selects `config-1` for Linux. The upgrade image stores its filesystem in the external FIT data area, with offset and length aligned to 4 KiB. The Installer uses the built-in initramfs, not a separate ramdisk.
+
+</details>
 
 The installation logic comes from Kenneth Kasilag / hurrian's W1700K UBI Installer and remains under [GPL-3.0](LICENSE). This project maintains the partition checks, factory data validation, readback verification and error handling.
 

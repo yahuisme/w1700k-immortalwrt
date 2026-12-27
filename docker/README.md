@@ -8,10 +8,12 @@
 
 ## 检查构建环境
 
-将仓库的 `docker/` 目录挂载到新容器的 `/builder-context`，在容器内执行以下命令。脚本检查依赖、Go、Git 和归档工具，不编译固件。
+将仓库的 `docker/` 目录挂载到新容器的 `/builder-context`，在容器内运行：
 
 ```sh
 bash /builder-context/smoke.sh
 ```
 
-[构建环境测试](../tests/test_builder_image.py) · [缓存键与恢复规则](../tests/CACHE_KEY_REVIEW.md)
+看到 `SMOKE PASS (no compilation)` 表示依赖、Go、Git 和归档工具检查通过。该脚本不编译固件。
+
+[构建环境测试](../tests/test_builder_image.py) · [缓存键与恢复规则](../tests/CACHE_KEY_REVIEW.md) · [引导工具缓存依据](../tests/BOOTSTRAP_SOURCE_REVIEW.md)

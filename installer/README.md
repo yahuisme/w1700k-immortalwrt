@@ -31,17 +31,28 @@
 
 ### 写入保护
 
-1. Installer 在提示确认前加载并检查原生升级助手，不擦写设备。只有输入完整的 `yes` 确认行才继续。
-2. 重装时，内核可能仍通过 `fit0` 占用旧 UBI 卷。原厂数据校验通过后，若检测到 `fit0`，先核对内存根、挂载状态和底层设备，再用 `fitblk` 释放映射。释放失败、等待超时或 `ubidetach` 失败时，在格式化前停止，不强制卸载或自动重试。
-3. 写入后用 BusyBox `cmp -n` 按实际写入长度回读比对，不比较卷尾填充字节，也不创建整卷内存副本。
+- **确认前**：Installer 检查原生升级工具，不擦写设备。只有收到完整的 `yes` 确认行才继续。
+- **格式化前**：校验原厂数据后，若旧卷仍由 `fit0` 占用，先核对内存根、挂载状态和底层设备，再用 `fitblk` 释放映射。释放失败、等待超时或 `ubidetach` 失败时停止，不强制卸载或自动重试。
+- **写入后**：用 BusyBox `cmp -n` 按写入长度回读比对，忽略卷尾填充，不在内存中复制整个卷。
 
 ### 构建与产物
 
-先封存正式升级包和 Chainloader，再复用同次源码、工具链和软件包构建 Recovery 与 Installer。两者使用独立的临时配置，保留硬件修复、驱动、有线网络、SSH、UBI 和刷写工具，不包含 Aurora、日常应用或默认设置。仅 Recovery 包含原生 LuCI、Bootstrap 主题和简体中文。
+[构建脚本](../scripts/build_installer.py) · [内嵌镜像校验](../scripts/installer_payload.py)
 
-- **启动格式**：Chainloader 的默认 FIT 配置为 `conf-uboot`，启动 Linux FIT 时选择 `config-1`。正式升级包的文件系统位于 FIT 外部数据区，起始位置和长度均按 4 KiB 对齐。外层 Installer 只使用内置 initramfs，不接受独立 ramdisk。
-- **构建顺序**：临时镜像最后构建。完成后恢复正式配置、配方、overlay 和输出，不用临时 package/rootfs 状态继续编译正式固件。
-- **构建记录**：`installer.json` 在 Installer 写完后生成，记录内嵌镜像与 Installer 的大小和 SHA-256。若组装中断、仅留下镜像而没有该记录，可重试组装。发布页只提供三个 ITB 文件。
+1. 先封存正式升级包和 Chainloader，再复用同次源码、工具链和软件包构建 Recovery 与 Installer。
+2. 脚本恢复正式配置、配方、overlay 和输出。任一项恢复失败，脚本都会停止。不要用临时软件包或根文件系统继续编译正式固件。
+3. 恢复成功后，脚本先将 Installer 放入输出目录，再写入 `installer.json`，记录 Installer 及内嵌镜像的大小和 SHA-256。缺少这份记录时，组装未完成。
+
+发布页只提供三个 ITB 文件。
+
+<details>
+<summary>临时镜像与 FIT 格式</summary>
+
+两份临时镜像均保留硬件修复、驱动、有线网络、SSH、UBI 和刷写工具，不包含 Aurora、日常应用或默认设置。仅 Recovery 包含 LuCI、Bootstrap 主题和简体中文。
+
+Chainloader 默认使用 `conf-uboot`，启动 Linux 时选择 `config-1`。正式升级包的文件系统位于 FIT 外部数据区，起始位置和长度均按 4 KiB 对齐。Installer 只用内置 initramfs，不接受独立 ramdisk。
+
+</details>
 
 安装逻辑源自 Kenneth Kasilag / hurrian 的 W1700K UBI Installer，按 [GPL-3.0](LICENSE) 保留。本项目维护分区预检、原厂数据校验、写入回读和失败处理。
 

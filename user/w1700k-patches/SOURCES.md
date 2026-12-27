@@ -1,6 +1,33 @@
 # W1700K 补丁说明与来源
 
-基于 ImmortalWrt `master`。按组件和编号查找补丁，原作者和提交信息见补丁头部。U-Boot 与 iwinfo 的 `999` 是不同补丁。
+基于 ImmortalWrt `master`。按组件和编号查找补丁，原作者和提交信息见补丁头部。不同组件可能使用相同编号。
+
+## 引导与升级
+
+| 组件 | 补丁 | 用途与来源 |
+| --- | --- | --- |
+| Chainloader | [U-Boot `999`](../default/999-w1700k-recovery.patch) | 改编自 Stepan Mazurov 的 [w1700k-boot `0002`](https://github.com/smazurov/w1700k-boot/blob/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda/patches/0002-uboot-airoha-align-the-Gemtek-W1700K-chainloader-wit.patch)：按键启动救援系统，不自动修复或写入 UBI；TFTP 安装菜单默认请求 `initramfs-installer.itb` |
+| 原生升级 | `006` | W1700K 与同平台机型共用 `fit_check_image`；本项目 |
+| 原生升级 | `007` | 限时重试移除 W1700K FIT 块设备，等待异步释放；本项目 |
+| 原生升级 | `008`、`941` | 救援系统删卷前确认 FIT 长度，检查容量、坏块储备缺口和 `provisioning` 卷号，删除失败立即停止；本项目 |
+
+## 无线与信道分析
+
+| 组件 | 补丁 | 用途与来源 |
+| --- | --- | --- |
+| mt76 | `911` | 刷新发射功率限制；适配 Yanghan Ye 的 OpenW1700k `0011` |
+| mt76 | `913`、`914` | 保留原生 TX-free 截断清理，补齐报文长度及分片检查；归还 RRO 丢弃路径的缓冲区；[OpenW1700k 原修复][C] / [后续修正][D]（`913`）、本项目（`914`） |
+| 无线功率 | `610` | 保留 US 高频 5 GHz 与 6 GHz 的本地规则；[OpenW1700k][A] |
+| 无线功率 | `920`、`921` | 非 MLO AP 按 BSS 设置功率、小数 dBm 向零取整；本项目、[OpenWrt `cf4cc7b`](https://github.com/openwrt/openwrt/commit/cf4cc7b5492a1b4e8b3df9a3377cebfb1e80d1f3) |
+| 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按实际频率列出功率；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |
+| LuCI | `998` | 单 PHY 多射频的信道分析；Gilly1970 |
+
+### 无线功率限制
+
+- `920` 要求共享 PHY 上的所有活动射频均为非 MLO AP，不支持按 MLO 链路调节功率。`0 dBm` 是固定值，未设置才用自动功率。
+- `610` 是对指定频段的规则调整，不代表当地法规许可或实测输出。
+
+## 平台、网口与温控
 
 | 组件 | 补丁 | 用途与来源 |
 | --- | --- | --- |
@@ -14,25 +41,15 @@
 | 风扇 | `003` | 只初始化识别到的 NCT7802，写入失败时尝试恢复自动控制；[OpenWrt #26929](https://github.com/openwrt/openwrt/pull/26929) |
 | 温度监测 | `004` | 停用未接线的 RTD2，避免显示虚假高温，保留自动风扇控制；[OpenWrt #27037](https://github.com/openwrt/openwrt/pull/27037) |
 | EIP93 | `005` | 补 CBC 软件包依赖；[OpenWrt #26863](https://github.com/openwrt/openwrt/pull/26863) |
-| 原生升级 | `006` | W1700K 与同平台机型共用 `fit_check_image`；本项目 |
-| 原生升级 | `007` | 限时重试移除 W1700K FIT 块设备，等待异步释放；本项目 |
-| 原生升级 | `008`、`941` | 救援系统删卷前确认 FIT 长度，检查容量、坏块储备缺口和 `provisioning` 卷号，删除失败立即停止；本项目 |
+
+## 系统与软件包
+
+| 组件 | 补丁 | 用途与来源 |
+| --- | --- | --- |
 | curl | `009` | 仅在启用独立 GnuTLS 变体时引入该变体的固定编译依赖；[上游配方](https://github.com/immortalwrt/packages/blob/1b1c520da8b5249c6c902e42bf6685c21c5e4d55/net/curl/Makefile#L111-L119)，本项目修正 |
-| Chainloader | [U-Boot `999`](../default/999-w1700k-recovery.patch) | 改编自 Stepan Mazurov 的 [w1700k-boot `0002`](https://github.com/smazurov/w1700k-boot/blob/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda/patches/0002-uboot-airoha-align-the-Gemtek-W1700K-chainloader-wit.patch)：按键启动救援系统，不自动修复或写入 UBI；TFTP 安装菜单默认请求 `initramfs-installer.itb` |
-| mt76 | `911` | 刷新发射功率限制；适配 Yanghan Ye 的 OpenW1700k `0011` |
-| mt76 | `913`、`914` | 保留原生 TX-free 截断清理，补齐报文长度及分片检查；归还 RRO 丢弃路径的缓冲区；[OpenW1700k 原修复][C] / [后续修正][D]（`913`）、本项目（`914`） |
-| 无线功率 | `610` | 保留 US 高频 5 GHz 与 6 GHz 的本地规则；[OpenW1700k][A] |
-| 无线功率 | `920`、`921` | 非 MLO AP 按 BSS 设置功率、小数 dBm 向零取整；本项目、[OpenWrt `cf4cc7b`](https://github.com/openwrt/openwrt/commit/cf4cc7b5492a1b4e8b3df9a3377cebfb1e80d1f3) |
-| 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按实际频率列出功率；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |
-| LuCI | `998` | 单 PHY 多射频的信道分析；Gilly1970 |
 | watchdog | `001` | 协商超时后同步喂狗周期；本项目 |
 | UCI | `100` | 提交失败时保留原配置，暂存写入失败时返回错误；本项目，基于 [UCI `74f6277`](https://github.com/openwrt/uci/tree/74f6277aabffc943d026f406df57c22595134c42) |
 | 防火墙 | [FullCone](../default/firewall4-fullcone.patch) | 适配原生 FullCone；探测失败或区域有地址限制时回退到普通 masquerade |
-
-## 无线功率限制
-
-- `920` 要求共享 PHY 上的所有活动射频均为非 MLO AP，不支持按 MLO 链路调节功率。`0 dBm` 是固定值，未设置才用自动功率。
-- `610` 是对指定频段的规则调整，不代表当地法规许可或实测输出。
 
 [应用顺序与输入检查](../default/custom.sh) · [补丁回归测试](tests/README.md) · [变更历史](https://github.com/yahuisme/w1700k-immortalwrt/commits/main/user/w1700k-patches)
 

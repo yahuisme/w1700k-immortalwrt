@@ -6,9 +6,9 @@
 
 ## 固件下载
 
-[下载固件](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) · [首次刷机和重装](w1700k-first-flash.md) · [按键救援](w1700k-first-flash.md#按键救援) · [升级与迁移](w1700k-first-flash.md#升级与迁移)
+[下载固件](https://github.com/yahuisme/w1700k-immortalwrt/releases?q=W1700K-ImmortalWrt-) · **[首次刷机和重装](w1700k-first-flash.md)** · [按键救援](w1700k-first-flash.md#按键救援) · [升级与迁移](w1700k-first-flash.md#升级与迁移)
 
-**首次安装和完整重装会清空系统与配置。** 请下载同版引导和安装包，拆机接 TTL。写入引导前必须[核对 NAND 规格](installer/README.md#硬件要求)。
+**首装和完整重装会清空系统与配置。** 需拆机接 TTL，按下表前两行下载同版文件，写入前[核对 NAND 规格](installer/README.md#硬件要求)。
 
 | 文件名后缀 | 用途 |
 | --- | --- |
@@ -16,7 +16,7 @@
 | `initramfs-installer.itb` | 由 Chainloader 启动，初始化或重建 UBI2，安装完整系统和救援系统 |
 | `squashfs-sysupgrade.itb` | 兼容 UBI2 2.0 的系统升级、迁移或按键救援 |
 
-直接升级须已安装修正版 Chainloader。按键救援需要支持 Reset 的引导和网页救援系统。普通升级不会更新这两项。
+升级须已安装修正版 Chainloader。按键救援须已安装支持 Reset 的引导和网页救援系统。普通升级不会更新引导或救援系统。
 
 ## 固件特性
 
@@ -41,13 +41,13 @@ Aurora 主题、配置应用和中文包可通过 [Aurora 项目的签名 APK �
 
 ## 默认设置
 
-首次安装或不保留配置升级后生效。登录后请立即设置管理员密码并修改 Wi-Fi 密码。
+适用于全新安装或不保留配置的升级。首次登录请设置管理员密码并修改 Wi-Fi 密码。
 
 - 管理地址：[192.168.8.1](http://192.168.8.1/)
 - 登录账号：`root`，初始密码留空
 - Wi-Fi 密码：`12345678`
 
-首启时识别到完整三频布局才会应用无线预设。默认区域为 `US`，请按所在地法规调整。配置功率不代表实测值。
+首次启动时检测到全部三个频段才会应用下表预设。请按当地法规调整区域（默认 `US`）。功率为配置值，非实测值。
 
 | 项目 | 2.4 GHz | 5 GHz | 6 GHz |
 | --- | --- | --- | --- |
