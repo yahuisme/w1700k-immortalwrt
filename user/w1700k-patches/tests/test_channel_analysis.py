@@ -106,22 +106,39 @@ const flatten = value => value instanceof Node ? value.textContent :
  const tab = radioName + configuredBand.replace('g', '');
  const pane = view.radios[tab].graph.tab;
  pane.dataset = {tabActive: 'true'};
- pane.activate({detail: {tab}});
+ const activate = () => pane.activate({detail: {tab}});
  pending.forEach(fn => fn());
  if (fixture.lateTab) {
+  activate();
   const old = view.radios[fixture.lateTab].graph.tab;
   old.dataset = {tabActive: 'false'};
   old.activate({detail: {tab: fixture.lateTab}});
-  console.log(JSON.stringify(view.active_tab));
+  await runtime.run(Promise.all(Object.values(view.radios).map(r => r.pending)));
+  console.log(JSON.stringify([view.active_tab, calls.filter(c => c.method === 'scan').map(c => c.name)]));
   return;
  }
- const radio = view.radios[view.active_tab], snapshots = [];
+ const radio = view.radios[tab], snapshots = [];
  const nodeIds = new WeakMap();
  const nodeId = node => {
   if (!nodeIds.has(node)) nodeIds.set(node, ++nodeId.next);
   return nodeIds.get(node);
  };
  nodeId.next = 0;
+ if (fixture.holdScan && fixture.infoHttpError) {
+  frame = fixture;
+  activate();
+  const first = radio.pending;
+  await runtime.pump();
+  runtime.respond({holdScan:true});
+  await runtime.pump();
+  activate();
+  await runtime.pump();
+  const shared = radio.pending === first;
+  await runtime.run(Promise.allSettled([first, radio.pending]));
+  console.log(JSON.stringify({shared, scans:calls.filter(c => c.method === 'scan').length,
+   released: !radio.pending}));
+  return;
+ }
  if (fixture.holdScan) {
   frame = {};
   let completed = false, infoDone = false;
@@ -129,6 +146,7 @@ const flatten = value => value instanceof Node ? value.textContent :
   view.callInfo = function(...args) {
    return callInfo.apply(this,args).then(value=>{infoDone=true;return value;});
   };
+  activate();
   const refresh = view.handleScanRefresh().then(()=>{completed=true;});
   await runtime.pump();
   runtime.respond({holdScan:true});
@@ -139,6 +157,7 @@ const flatten = value => value instanceof Node ? value.textContent :
   return;
  }
  for (frame of fixture.frames) {
+  if (!snapshots.length) activate();
   await runtime.run(view.handleScanRefresh());
   const groups = radio.graph.graph.firstElementChild.childNodes.filter(n => n.tag == 'g');
   snapshots.push({
@@ -202,7 +221,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
     def test_deferred_event_does_not_reselect_previous_radio(self):
         active = self.replay(radio='radio1', band='5g', lateTab='radio06',
                              radios=[{'radio': 'radio0', 'band': '6g'}, {'radio': 'radio1', 'band': '5g'}])
-        self.assertEqual(active, 'radio15')
+        self.assertEqual(active, ['radio15', ['radio1']])
 
     def test_scan_transport_does_not_hold_same_frame_info_reply(self):
         result = self.replay(holdScan=True)
@@ -299,6 +318,10 @@ class RealChannelAnalysisTests(unittest.TestCase):
                     self.assertEqual(result['tabs'], [radio + band[0]])
                     self.assertEqual(result['calls'], [dict(method='freqlist', name=radio),
                         dict(method='scan', name=radio), dict(method='info', name=radio)])
+
+    def test_early_info_failure_does_not_release_running_scan(self):
+        result = self.replay(holdScan=True, infoHttpError=True)
+        self.assertEqual(result, dict(shared=True, scans=1, released=True))
 
     def test_http_info_failure_still_rejects_refresh(self):
         fixture = dict(frames=[dict(infoHttpError=True)])

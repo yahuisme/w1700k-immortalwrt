@@ -17,7 +17,7 @@ d5be1acd56980d3e2c13b77a45fc05ece07fd721390a29e60143ec8850ac0db8  w1700k-patches
 1f2226403a444e57c21c268ac5186c7be3525be32da3ba9baa5e57c36f12e945  w1700k-patches/patches/920-wifi-non-mlo-ap-txpower.patch
 4c86b1ee361860ef872ba5a67368afb86f5d95ef77418a78d6f0e2a2990908b0  w1700k-patches/patches/921-wifi-fractional-txpower.patch
 f49ec2bc06f7e93005480cb16aabef8d6c61ac38bcc999d943866ce2fd165408  w1700k-patches/patches/922-wifi-iwinfo-band.patch
-e17ee2be9bc5417a405b0cca5668986086f361efff163f9949a8286437dbad48  w1700k-patches/patches/998-single-wiphy.patch
+6a89f659856b094a82c470a45e0af9e4b0ea10308e09998480e4b4e8b3f12897  w1700k-patches/patches/998-single-wiphy.patch
 df8d5592647671a17d08548418b124316dfdb9d74993a86e38a109a339243f0f  w1700k-patches/patches/999-luci-txpower.patch
 d69d4e4f403ef969cad3380bb8fe2ca4585df6c6890b2c987e34d698befb9238  w1700k-patches/tree/package/kernel/mt76/patches/910-mt76-mt7996-disable-unneeded-puncturing.patch
 3cce12978a4ddb4dc5f2bbe0fef8352ef647449eb40bafe026475e45b24df617  w1700k-patches/tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch
