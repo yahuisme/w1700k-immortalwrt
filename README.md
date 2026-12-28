@@ -57,7 +57,7 @@ Aurora 主题、配置应用和中文包可通过 [Aurora 项目的签名 APK �
 | 加密 | WPA2-PSK | WPA2-PSK | WPA3-SAE |
 | 信道 | 1 | 36 | 37 |
 | 模式 | EHT20 | EHT160 | EHT320 |
-| 配置功率 | 23 dBm | 25 dBm | 25 dBm |
+| 配置功率 | 25 dBm | 25 dBm | 25 dBm |
 
 ## 构建与发布
 

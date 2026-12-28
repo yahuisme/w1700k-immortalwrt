@@ -537,9 +537,9 @@ esac
         self.assertFalse(retained, (result.stderr, calls))
         for expected in ("option hostname 'W1700K'", "list ipaddr '192.168.8.1/24'",
                          "option description 'earlier-default'", "option flow_offloading_hw '1'",
-                         "option txpower '23'", "option txpower '25'", "option ssid 'W1700K-6G'",
-                         "option encryption 'sae+ccmp'", "option htmode 'EHT320'"):
+                         "option ssid 'W1700K-6G'", "option encryption 'sae+ccmp'", "option htmode 'EHT320'"):
             self.assertIn(expected, after)
+        self.assertEqual(after.count("option txpower '25'"), 3)
         self.assertNotIn("config wifi-iface 'operator'", after)
         self.assertEqual(pending, '')
         for marker in ('sysupgrade.tgz', 'tmp/sysupgrade.tar'):

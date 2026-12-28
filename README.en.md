@@ -57,7 +57,7 @@ Wi-Fi presets apply only if the router detects all three radio bands in the expe
 | Encryption | WPA2-PSK | WPA2-PSK | WPA3-SAE |
 | Channel | 1 | 36 | 37 |
 | Mode | EHT20 | EHT160 | EHT320 |
-| Configured power | 23 dBm | 25 dBm | 25 dBm |
+| Configured power | 25 dBm | 25 dBm | 25 dBm |
 
 ## Builds and releases
 

@@ -221,7 +221,7 @@ set_ap() {
 if read_wireless; then
     PACKAGES="$PACKAGES wireless"
     # Radio, disabled, channel, mode, dBm. Leave 6 GHz off until enabled in LuCI.
-    set_radio "$RADIO_2G" 0 1 EHT20 23
+    set_radio "$RADIO_2G" 0 1 EHT20 25
     set_radio "$RADIO_5G" 0 36 EHT160 25
     set_radio "$RADIO_6G" 1 37 EHT320 25
 
