@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from workflow_fixture import build_job
-from test_cache_workflow import render_env
+from test_cache_workflow import local_run, render_env
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -13,8 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class BuildTimingTests(unittest.TestCase):
     def test_timing_covers_bootstrap_world_and_failures(self):
         steps = build_job()['steps']
-        block = next(s['run'] for s in steps
-                     if s.get('name') == 'Compile firmware')
+        item = next(s for s in steps if s.get('name') == 'Compile firmware')
         for hot, pre, main, fallback, reset, stats in (
                 (False, 0, 0, 0, 0, 0), (True, 0, 0, 0, 0, 0),
                 (False, 17, 0, 0, 0, 0), (False, 0, 7, 0, 0, 0),
@@ -39,8 +38,8 @@ esac
                     cc.chmod(0o755)
                 env = dict(os.environ, DK_OPENWRT=tmp, PRE=str(pre), MAIN=str(main),
                            FALLBACK=str(fallback), RESET=str(reset), STATS=str(stats), STUB=str(stub),
-                           **render_env(next(s for s in steps
-                                             if s.get('name') == 'Compile firmware'), {
+                           **render_env(item, {
+                               'steps.inputs.outputs.key': 'tc-fixture',
                                'steps.tc_restore.outputs.hit': 'true' if hot else 'false',
                                'steps.tb_restore.outputs.hit': 'true',
                                'steps.tb_inputs.outputs.key': 'tb-fixture'}))
@@ -58,7 +57,7 @@ esac
                 }
                 export -f docker_exec make nproc
                 '''
-                result = subprocess.run(['bash', '-e', '-c', prefix + block],
+                result = subprocess.run(['bash', '-e', '-c', prefix + local_run(item, root, {})],
                                         env=env, text=True, capture_output=True)
                 expected = pre or (fallback if main else 0)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)

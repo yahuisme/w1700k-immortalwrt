@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 import unittest
 
-from test_cache_workflow import ROOT, step, render, render_env
+from test_cache_workflow import ROOT, step, local_run, render, render_env
 
 
 class CcacheHealthTests(unittest.TestCase):
@@ -113,13 +113,14 @@ make() {
 nproc() { printf '1\\n'; }
 export -f docker_exec make nproc
 '''
-                    compiled = subprocess.run(['bash', '-eo', 'pipefail', '-c', boundary + compile_item['run']],
+                    compiled = subprocess.run(['bash', '-eo', 'pipefail', '-c', boundary + local_run(compile_item, base, values)],
                         cwd=base, env=dict(env, **compile_env, STUB=str(stub)), capture_output=True, text=True)
                     self.assertEqual(compiled.returncode, 0, compiled.stderr)
                     actual = calls.read_text().splitlines()
                     bootstrap = tier == 'bootstrap' or not healthy
                     self.assertEqual(actual, (['make tools/ccache/compile -j2'] if bootstrap else []) +
-                                     ['ccache -d /ghcache --zero-stats', 'make -j2', 'ccache -d /ghcache -sz'])
+                                     ['ccache -d /ghcache --zero-stats', f'make -j2 GO_BUILD_CACHE_DIR={base}/compiler/go-build',
+                                      'ccache -d /ghcache -sz'])
 
     def test_pack_rejects_unhealthy_ccache_without_upload_candidate(self):
         for tier in ('toolchain', 'bootstrap'):

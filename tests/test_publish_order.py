@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from test_cache_workflow import STEPS, step, render, render_env, MATRIX
+from test_cache_workflow import STEPS, step, local_run, render, render_env, MATRIX
 import test_release_safety as release
 from test_cache_workflow import ROOT
 from test_cache_helper import GH, entry
@@ -108,6 +108,7 @@ export -f sudo nproc make python3 docker_exec git
                            BOOTSTRAP_KEY=MATRIX['tb'] + 'new',
                            PATH=str(base / 'bin') + ':' + os.environ['PATH'], FAULT=fault)
                 values = {'github.token': 'fixture-token',
+                          'steps.inputs.outputs.key': MATRIX['tc'] + 'new',
                           'steps.tc_restore.outputs.hit': 'false',
                           'steps.environment.outcome': 'failure' if fault == 'environment' else 'success',
                           'steps.tb_restore.outputs.hit': 'false',
@@ -141,7 +142,7 @@ export -f sudo nproc make python3 docker_exec git
                         executed.append(name)
                         if 'run' in current:
                             result = subprocess.run(['bash', '-eo', 'pipefail', '-c',
-                                                     stubs + render(current['run'], values)],
+                                                     stubs + local_run(current, base, values)],
                                                     cwd=base, env=dict(env, STEP_NAME=name, **render_env(current, values)),
                                                     text=True, capture_output=True)
                             outcome = 'success' if result.returncode == 0 else 'failure'
@@ -362,7 +363,7 @@ export -f make docker_exec sudo git
                     shell = ['bash', '-e']
                     staged = ({p: p.read_bytes() for p in (base / 'firmware').glob('*.itb')}
                               if publishing and fault == 'post-create-corruption' else None)
-                    result = subprocess.run(shell + ['-c', prefix + render(item['run'], values)],
+                    result = subprocess.run(shell + ['-c', prefix + local_run(item, base, values)],
                                             cwd=base, env=dict(env, **render_env(item, values)), text=True, capture_output=True)
                     rc = result.returncode
                     logs.append(name + '\n' + result.stdout + result.stderr)

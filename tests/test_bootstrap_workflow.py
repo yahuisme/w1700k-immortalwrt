@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 import yaml
-from test_cache_workflow import render_env, STEPS, MATRIX
+from test_cache_workflow import local_run, render_env, STEPS, MATRIX
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,7 +35,6 @@ class BootstrapWorkflowTests(unittest.TestCase):
 
     def test_production_compile_packs_before_world_and_rechecks_restored_stamps(self):
         item = next(s for s in steps() if s['name'] == 'Compile firmware')
-        block = item['run']
         for recheck, save, pack_status, main_status in (
                 ('true', 'true', 0, 0), ('true', 'false', 0, 0),
                 ('false', 'false', 0, 0), ('true', 'true', 19, 0),
@@ -46,7 +45,8 @@ class BootstrapWorkflowTests(unittest.TestCase):
                 cc.parent.mkdir(parents=True)
                 cc.write_text('#!/bin/bash\nprintf "ccache %s\\n" "$*" >> "$LOG"\n')
                 cc.chmod(0o755)
-                values = {'steps.tc_restore.outputs.hit': 'false' if recheck == 'true' else 'true',
+                values = {'steps.inputs.outputs.key': 'tc-fixture',
+                          'steps.tc_restore.outputs.hit': 'false' if recheck == 'true' else 'true',
                           'steps.tb_restore.outputs.hit': 'false' if save == 'true' else 'true',
                           'steps.tc_restore.outputs.poisoned': 'false',
                           'steps.tb_restore.outputs.poisoned': 'false',
@@ -60,16 +60,24 @@ class BootstrapWorkflowTests(unittest.TestCase):
                   [[ "$*" == tools/ccache/compile* ]] || return "$MAIN_STATUS"
                 }
                 python3() { printf 'pack %s\\n' "$*" >> "$LOG"; return "$PACK_STATUS"; }
-                rm() { printf 'remove failed archive\\n' >> "$LOG"; }
+                rm() {
+                  if [ "$1" = -rf ]; then
+                    [ "$3 $4" = "$DK_OPENWRT/compiler/go-build $DK_OPENWRT/compiler/go-host" ] || return 98
+                    command rm "$@"
+                  else
+                    printf 'remove failed archive\\n' >> "$LOG"
+                  fi
+                }
                 export -f docker_exec make python3 rm
                 '''
-                result = subprocess.run(['bash', '-eo', 'pipefail', '-c', prefix + block], env=env,
+                result = subprocess.run(['bash', '-eo', 'pipefail', '-c', prefix + local_run(item, root, values)], env=env,
                                         text=True, capture_output=True)
                 self.assertEqual(result.returncode, main_status, result.stderr)
                 calls = (root / 'calls').read_text().splitlines()
                 bootstrap = [i for i, line in enumerate(calls) if line.startswith('make tools/ccache/compile')]
                 packed = [i for i, line in enumerate(calls) if line.startswith('pack ')]
-                world = next(i for i, line in enumerate(calls) if re.match(r'make -j[0-9]+$', line))
+                pattern = r'make -j[0-9]+ GO_BUILD_CACHE_DIR=' + re.escape(tmp + '/compiler/go-build')
+                world = next(i for i, line in enumerate(calls) if re.fullmatch(pattern, line))
                 self.assertEqual(bool(bootstrap), recheck == 'true')
                 self.assertEqual(bool(packed), save == 'true')
                 if packed:

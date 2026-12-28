@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class SourceRevisionTests(unittest.TestCase):
     def test_nested_prepare_logs_and_failures(self):
         block = render(step('inputs')['run'], {})
-        for phase in ('', 'wrong-source', 'wrong-branch', 'fetch', 'git-access', 'feed-revision', 'update', 'install', 'custom'):
+        for phase in ('', 'wrong-source', 'wrong-branch', 'fetch', 'git-access', 'feed-revision', 'update', 'install', 'custom', 'go-hook'):
             with self.subTest(phase=phase), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 source = base / 'source'
@@ -64,7 +64,15 @@ class SourceRevisionTests(unittest.TestCase):
                 }
                 mountpoint() { :; }
                 make() { [ "$1" != "$FAIL" ] || return 19; }
-                python3() { printf 'key\\n' >> "$LOG"; printf 'fixture-key\\n'; }
+                python3() {
+                  if [ "$1" = /cache-scripts/go_host.py ]; then
+                    [ "$2" = prepare ] || return 98
+                    echo go-hook >> "$LOG"
+                    [ "$FAIL" != go-hook ] || return 19
+                  else
+                    printf 'key\\n' >> "$LOG"; printf 'fixture-key\\n'
+                  fi
+                }
                 export -f git mountpoint make python3
                 '''
                 result = subprocess.run(['bash', '-eo', 'pipefail', '-c', stub + block],
@@ -81,6 +89,7 @@ class SourceRevisionTests(unittest.TestCase):
                     self.assertNotIn('\nkey\n', '\n' + calls)
                     self.assertFalse((base / 'output').exists())
                 else:
+                    self.assertEqual(calls.splitlines().count('go-hook'), 1)
                     self.assertIn(env['SOURCE_SHA'], result.stdout)
                     self.assertIn('Feed luci: ' + env['FEED_SHA'], result.stdout)
                     self.assertEqual((source / 'feeds.conf.default').read_text(), defaults)

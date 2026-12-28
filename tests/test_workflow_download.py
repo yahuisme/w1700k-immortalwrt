@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from test_cache_workflow import ROOT, STEPS, step, render, render_env
+from test_cache_workflow import ROOT, STEPS, step, local_run, render_env
 
 
 PREFIX = r'''
@@ -167,7 +167,7 @@ download:
                 if status:
                     continue
                 executed.append(item['name'])
-                result = subprocess.run(['bash', '-eo', 'pipefail', '-c', PREFIX + render(item['run'], values)],
+                result = subprocess.run(['bash', '-eo', 'pipefail', '-c', PREFIX + local_run(item, root, values)],
                                         cwd=root, env=dict(env, **render_env(item, values)),
                                         text=True, capture_output=True)
                 status = result.returncode

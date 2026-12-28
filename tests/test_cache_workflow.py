@@ -44,6 +44,11 @@ def render(text, values):
     return re.sub(r'\$\{\{\s*(.*?)\s*\}\}', lambda m: values.get(m[1].strip(), 'fixture'), text)
 
 
+def local_run(item, base, values):
+    """Relocate writable compiler paths when running container shells without Docker."""
+    return render(item['run'], values).replace('/compiler/', f'{base}/compiler/')
+
+
 def render_env(item, values):
     """Render this workflow's trusted boolean/string env expressions only."""
     values = {**{'env.' + key: value for key, value in WORKFLOW_ENV.items()}, **values}
@@ -92,9 +97,11 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotRegex(json.dumps(item), r'\$\{\{\s*env\.')
 
     def test_compile_nested_block(self):
-        block = step('Compile firmware')['run']
+        item = step('Compile firmware')
         for case, hot, pre, main, fallback, stats, expected in (
             ('cold', False, 0, 0, 0, 0, 0), ('hot', True, 0, 0, 0, 0, 0),
+            ('partial_key', True, 0, 0, 0, 0, 0),
+            ('mixed_key', True, 0, 0, 0, 0, 0),
             ('precompile_failure', False, 17, 0, 0, 0, 17),
             ('fallback_success', False, 0, 1, 0, 0, 0),
             ('final_failure', True, 0, 1, 23, 0, 23),
@@ -103,6 +110,14 @@ class WorkflowTests(unittest.TestCase):
         ):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
+                objects = base / 'compiler/go-build'
+                marker = {'partial_key': b'tc\0\n', 'mixed_key': b'old\ntc\n'}.get(case, b'tc\n' if hot else b'old\n')
+                if case != 'cold':
+                    objects.mkdir(parents=True)
+                    (objects / 'toolchain').write_bytes(marker)
+                    (objects / 'entry').touch()
+                    (base / 'compiler/go-host').mkdir()
+                    (base / 'compiler/go-host/key').touch()
                 cc = base / 'staging_dir/host/bin/ccache'
                 cc.parent.mkdir(parents=True)
                 stub = base / 'ccache-stub'
@@ -114,7 +129,8 @@ class WorkflowTests(unittest.TestCase):
                 env = dict(os.environ, DK_OPENWRT=tmp, LOG=str(base / 'calls'),
                            PRE=str(pre), MAIN=str(main), FALLBACK=str(fallback),
                            STATS=str(stats), STUB=str(stub),
-                           **render_env(step('Compile firmware'), {
+                           **render_env(item, {
+                               'steps.inputs.outputs.key': 'tc',
                                'steps.tc_restore.outputs.hit': 'true' if hot else 'false',
                                'steps.tb_restore.outputs.hit': 'true',
                                'steps.tb_inputs.outputs.key': 'tb-fixture'}))
@@ -134,13 +150,17 @@ class WorkflowTests(unittest.TestCase):
                 }
                 export -f docker_exec make nproc
                 '''
-                result = subprocess.run(['bash', '-eo', 'pipefail', '-c', prefix + block], env=env, capture_output=True, text=True)
+                result = subprocess.run(['bash', '-e', '-c', prefix + local_run(item, base, {})],
+                                        env=env, capture_output=True, text=True)
                 calls = (base / 'calls').read_text().splitlines()
                 want = [] if hot else ['make tools/ccache/compile -j5']
                 if not pre:
-                    want += ['ccache -d /ghcache --zero-stats', 'make -j5']
+                    self.assertEqual((objects / 'entry').exists(), marker == b'tc\n')
+                    self.assertEqual((base / 'compiler/go-host/key').exists(), marker == b'tc\n')
+                    self.assertEqual((objects / 'toolchain').read_bytes(), b'tc\n')
+                    want += ['ccache -d /ghcache --zero-stats', f'make -j5 GO_BUILD_CACHE_DIR={objects}']
                     if main:
-                        want += ['make -j1 V=s']
+                        want += [f'make -j1 V=s GO_BUILD_CACHE_DIR={objects}']
                     want += ['ccache -d /ghcache -sz']
                 self.assertEqual(calls, want)
                 self.assertEqual(result.returncode, expected, result.stderr)
@@ -185,7 +205,7 @@ class WorkflowTests(unittest.TestCase):
                                     env=dict(os.environ, CHANGED=changed, GITHUB_OUTPUT=os.devnull))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual('cache.py dl /dlcache' in result.stdout, changed == 'true')
-            self.assertIn('cache.py ccache /ghcache', result.stdout)
+            self.assertIn('cache.py ccache /compiler /ccarchive unused', result.stdout)
 
     def test_snapshot_and_post_compile_check_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:

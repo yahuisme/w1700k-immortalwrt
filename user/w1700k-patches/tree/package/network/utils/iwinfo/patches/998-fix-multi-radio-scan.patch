@@ -17,7 +17,7 @@ Based on the upstream multi-radio ABI introduced by Felix Fietkau.
 +	uint32_t radio_mask;
  };
 +
-+static int nl80211_get_if_data(const char *ifname, struct nl80211_if_data *data);
++static int nl80211_get_netdev_data(const char *ifname, struct nl80211_if_data *data);
  
  static void nl80211_close(void)
  {
@@ -92,7 +92,7 @@ Based on the upstream multi-radio ABI introduced by Felix Fietkau.
 +
 +			/* Do not borrow another radio or an unrestricted MLO netdev. */
 +			if (radio_mask &&
-+			    (nl80211_get_if_data(e->d_name, &data) ||
++			    (nl80211_get_netdev_data(e->d_name, &data) ||
 +			     data.radio_mask != radio_mask))
  				continue;
  
@@ -105,15 +105,39 @@ Based on the upstream multi-radio ABI introduced by Felix Fietkau.
  		for (int i = 0; mask && i < 32; i++, mask >>= 1)
  			if (mask & 1)
  				data->radio_idx = i;
-@@ -906,6 +958,7 @@
+@@ -899,20 +951,25 @@
+ }
  
+ 
+-static int nl80211_get_if_data(const char *ifname, struct nl80211_if_data *data)
++/* Interface candidates are already resolved, even when UCI uses the same name. */
++static int nl80211_get_netdev_data(const char *ifname, struct nl80211_if_data *data)
+ {
+-	char *res;
+-
+-	res = nl80211_phy2ifname(ifname);
+-
  	data->mode = IWINFO_OPMODE_UNKNOWN;
  	data->radio_idx = -1;
 +	data->radio_mask = 0;
- 	nl80211_request(res ? res : ifname, NL80211_CMD_GET_INTERFACE, 0,
+-	nl80211_request(res ? res : ifname, NL80211_CMD_GET_INTERFACE, 0,
++	nl80211_request(ifname, NL80211_CMD_GET_INTERFACE, 0,
  	                nl80211_get_mode_cb, data);
  
-@@ -1174,10 +1227,14 @@
+ 	return (data->mode == IWINFO_OPMODE_UNKNOWN) ? -1 : 0;
+ }
+ 
++static int nl80211_get_if_data(const char *ifname, struct nl80211_if_data *data)
++{
++	const char *res = nl80211_phy2ifname(ifname);
++
++	return nl80211_get_netdev_data(res ? res : ifname, data);
++}
++
+ static int nl80211_get_mode(const char *ifname, int *buf)
+ {
+ 	struct nl80211_if_data data = {};
+@@ -1174,10 +1231,14 @@
  static char * nl80211_ifadd(const char *ifname)
  {
  	char path[PATH_MAX];
@@ -128,7 +152,7 @@ Based on the upstream multi-radio ABI introduced by Felix Fietkau.
  	req = nl80211_msg(ifname, NL80211_CMD_NEW_INTERFACE, 0);
  	if (req)
  	{
-@@ -1185,8 +1242,11 @@
+@@ -1185,8 +1246,11 @@
  
  		NLA_PUT_STRING(req->msg, NL80211_ATTR_IFNAME, nif);
  		NLA_PUT_U32(req->msg, NL80211_ATTR_IFTYPE, NL80211_IFTYPE_STATION);

@@ -21,7 +21,12 @@ docker() {
     case "$1" in
         image) printf 'sha256:%064d\n' 1;;
         exec) printf '%064d\n' 2;;
-        run) [[ "${*: -3}" = "sha256:$(printf '%064d' 1) sleep infinity" ]];;
+        run)
+            test -d compiler/ccache &&
+            [[ " $* " == *" -v $PWD/compiler:/compiler "* ]] &&
+            [[ " $* " == *" -v $PWD/compiler/ccache:/ghcache "* ]] &&
+            [[ " $* " == *" -v $PWD/scripts:/cache-scripts:ro "* ]] &&
+            [[ "${*: -3}" = "sha256:$(printf '%064d' 1) sleep infinity" ]];;
         *) return 99;;
     esac
 }

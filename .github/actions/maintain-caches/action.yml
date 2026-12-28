@@ -24,7 +24,7 @@ runs:
           echo "::warning::${kind} cache archive unavailable; skipping its save."
         }
         # Independent trees: hash downloads while packing the compiler cache.
-        pack_cache ccache /ghcache ccarchive unused &
+        pack_cache ccache /compiler ccarchive unused &
         cc_pid=$!
         if ! change=$(sudo python3 scripts/dlcache.py check dlcache "$RUNNER_TEMP/dlcache-before.json" --restored "${MATCHED_DL_KEY:-}"); then
           echo '::warning::Download cache comparison failed; skipping its save.'

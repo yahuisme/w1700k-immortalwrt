@@ -1,0 +1,24 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] airoha: reserve the full MT7996 NPU TX buffer ID table
+
+Backport OpenWrt #27405 (20c3c78f3b1a94458ebe39eb6ce878e29e52184c).
+The NPU clears 0xe000 bytes; keep the following BA region out of range.
+
+--- a/target/linux/airoha/dts/an7581-npu-wlan.dtsi
++++ b/target/linux/airoha/dts/an7581-npu-wlan.dtsi
+@@ -23,12 +23,12 @@
+ 
+ 	npu_txbufid: npu-txbufid@90c00000 {
+ 		no-map;
+-		reg = <0x0 0x90c00000 0x0 0x6800>;
++		reg = <0x0 0x90c00000 0x0 0xe000>;
+ 	};
+ 
+-	npu_ba: npu-ba@90c06800 {
++	npu_ba: npu-ba@90c0e000 {
+ 		no-map;
+-		reg = <0x0 0x90c06800 0x0 0x200000>;
++		reg = <0x0 0x90c0e000 0x0 0x200000>;
+ 	};
+ };
+ 

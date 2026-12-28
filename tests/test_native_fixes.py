@@ -24,6 +24,7 @@ PLATFORM = 'target/linux/airoha/an7581/base-files/lib/upgrade/platform.sh'
 MT76 = 'package/kernel/mt76'
 MT76_CHAIN = (
     '100-wifi-mt76-mt7996-Use-tx_power-from-default-fw-if-EEP.patch',
+    '910-mt76-mt7996-disable-unneeded-puncturing.patch',
     '911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch',
     '913-mt76-mt7996-clean-up-truncated-txfree.patch',
     '914-mt76-mt7996-free-rro-drop-buffers.patch',
@@ -110,11 +111,18 @@ class NativeFixes(unittest.TestCase):
     def replay(self, base, work):
         mt = base / 'mt76'
         self.populate(mt, 'mt76')
+        mcu = mt / 'mt7996/mcu.c'
+        punct = (FIXTURE / 'mt7996-punct.c.fixture').read_bytes()
+        self.assertEqual(hashlib.sha256(punct).hexdigest(),
+                         'a9e328c4c1d6bf0f91aea9e2219cc63ee97dcc03358231b88e22a86d817eba00')
+        mcu.write_bytes(punct)
         names = []
         for patch in sorted((work / MT76 / 'patches').glob('*.patch')):
             apply(mt, patch.read_bytes())
             names.append(patch.name)
         self.assertEqual(names, list(MT76_CHAIN))
+        self.assertEqual(mcu.read_bytes(), punct.replace(b'.force_bitmap_ctrl = 2,',
+                                                         b'.force_bitmap_ctrl = chandef->punctured ? 2 : 0,'))
         self.assertEqual((work / MT76 / 'patches' / names[0]).read_bytes(),
                          self.files[f'immortalwrt/{MT76}/patches/{names[0]}'])
         # A failed SKU update must not skip a simultaneous link TX stop/resume.
@@ -507,7 +515,7 @@ platform_check_image "$@"
                     p = work / MT76 / 'patches/913-upstream.patch'
                     p.symlink_to('/dev/null') if fault == 'symlink' else p.write_text('upstream owner\n')
                 if fault in ('pcs-collision', 'pcs-symlink'):
-                    p = (work / MAILBOX_ORDER).with_name('625-net-pcs-airoha-upstream.patch')
+                    p = (work / MAILBOX_ORDER).with_name('624-net-pcs-airoha-upstream.patch')
                     if fault == 'pcs-symlink':
                         p.symlink_to('absent')
                     else:

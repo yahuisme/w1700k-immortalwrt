@@ -28,9 +28,10 @@ class OfficialMigrationTests(unittest.TestCase):
         tree = PATCHES / 'tree'
         patches = sorted(p.name for p in tree.glob('target/linux/airoha/patches-*/*.patch'))
         self.assertEqual([p[:3] for p in patches],
-                         ['625', '626', '627', '628', '745', '746', '925', '926', '927', '940', '941'])
+                         ['624', '625', '626', '627', '628', '745', '746', '925', '926', '927', '940', '941'])
         mt76_patches = sorted(p.name for p in tree.glob('package/kernel/mt76/patches/*.patch'))
         self.assertEqual(mt76_patches, [
+            '910-mt76-mt7996-disable-unneeded-puncturing.patch',
             '911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch',
             '913-mt76-mt7996-clean-up-truncated-txfree.patch',
             '914-mt76-mt7996-free-rro-drop-buffers.patch'])

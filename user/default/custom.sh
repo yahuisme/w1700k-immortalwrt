@@ -79,10 +79,13 @@ for file in \
     patches/007-w1700k-fit-release-retry.patch \
     patches/008-w1700k-recovery-volume-guard.patch \
     patches/009-curl-variant-deps.patch \
+    patches/010-airoha-npu-tx-bufid.patch \
     patches/920-wifi-non-mlo-ap-txpower.patch \
     patches/921-wifi-fractional-txpower.patch \
+    patches/922-wifi-iwinfo-band.patch \
     patches/610-w1700k-power-30.patch \
     patches/998-single-wiphy.patch \
+    tree/target/linux/airoha/patches-6.18/624-net-pcs-airoha-fix-rx-calibration.patch \
     tree/target/linux/airoha/patches-6.18/625-net-pcs-airoha-fix-USXGMII-rate-adaptation-on-speed.patch \
     tree/target/linux/airoha/patches-6.18/626-net-pcs-airoha-gate-in-band-USXGMII-on-completed-AN.patch \
     tree/target/linux/airoha/patches-6.18/627-net-pcs-airoha-relink-completed-live-USXGMII-speed-changes.patch \
@@ -94,6 +97,7 @@ for file in \
     tree/target/linux/airoha/patches-6.18/927-net-airoha-release-consumer-links.patch \
     tree/target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch \
     tree/target/linux/airoha/patches-6.18/941-mtd-ubi-report-bad-peb-reserve-deficit.patch \
+    tree/package/kernel/mt76/patches/910-mt76-mt7996-disable-unneeded-puncturing.patch \
     tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch \
     tree/package/kernel/mt76/patches/913-mt76-mt7996-clean-up-truncated-txfree.patch \
     tree/package/kernel/mt76/patches/914-mt76-mt7996-free-rro-drop-buffers.patch \
@@ -117,7 +121,7 @@ PKG_MIRROR_HASH:=0d3830403a1e03c10671eedf0cce4ad17f71132f69377de5bc839f2c2fea5e2
     echo 'ERROR: unreviewed mt76 source; review backport absorption' >&2
     exit 1
 fi
-for target in "$MT76_RECIPE/patches"/91[134]-*; do
+for target in "$MT76_RECIPE/patches"/91[0134]-*; do
     if [ -e "$target" ] || [ -L "$target" ]; then
         echo "ERROR: conflicting mt76 backport: ${target##*/}" >&2
         exit 1
@@ -134,7 +138,7 @@ if ! (
     exit 1
 fi
 AIROHA_PATCH_DIR=target/linux/airoha/patches-6.18
-for target in "$AIROHA_PATCH_DIR"/62[5-8]-net-pcs-airoha-*; do
+for target in "$AIROHA_PATCH_DIR"/62[4-8]-net-pcs-airoha-*; do
     if [ -e "$target" ] || [ -L "$target" ]; then
         echo "ERROR: conflicting Airoha PCS backport: $target" >&2
         exit 1
@@ -209,9 +213,11 @@ apply_patch 002-w1700k-cpufreq-resources.patch
 apply_patch 003-airoha-fan-init.patch
 apply_patch 004-gemtek-disable-rtd2.patch
 apply_patch 009-curl-variant-deps.patch
+apply_patch 010-airoha-npu-tx-bufid.patch
 # wifi-scripts installs directly from source; its Build/Prepare is empty.
 apply_patch 921-wifi-fractional-txpower.patch
 apply_patch 920-wifi-non-mlo-ap-txpower.patch
+apply_patch 922-wifi-iwinfo-band.patch
 
 mkdir -p feeds/luci/modules/luci-mod-status/patches
 cp -f "$PATCH_DIR/patches/998-single-wiphy.patch" \
@@ -301,7 +307,6 @@ if [ "$(sha256sum -- "$REGDB_NATIVE")" != "6745413d5a9b8929918a71fe9b02b7e45f554
     echo 'ERROR: unreviewed native regdb patch; review the local US delta' >&2
     exit 1
 fi
-mkdir -p package/firmware/wireless-regdb/patches
 cp -f "$PATCH_DIR/patches/610-w1700k-power-30.patch" package/firmware/wireless-regdb/patches/
 echo "regdb patch: 610-w1700k-power-30.patch"
 

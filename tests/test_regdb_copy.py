@@ -13,7 +13,7 @@ NAME = '610-w1700k-power-30.patch'
 class RegdbCopyTests(unittest.TestCase):
     def fragment(self):
         source = (ROOT / 'user/default/custom.sh').read_text()
-        start = source.index('mkdir -p package/firmware/wireless-regdb/patches')
+        start = source.index('cp -f "$PATCH_DIR/patches/610-')
         return source[start:source.index('\n\n', start)]
 
     def test_copy_is_direct(self):
@@ -29,7 +29,9 @@ class RegdbCopyTests(unittest.TestCase):
                 payload = (PATCHES / 'patches' / NAME).read_bytes()
                 if case != 'missing-source':
                     (profile / 'patches' / NAME).write_bytes(payload)
-                if case == 'invalid-destination':
+                if case != 'invalid-destination':
+                    (root / 'package/firmware/wireless-regdb/patches').mkdir(parents=True)
+                else:
                     (root / 'package/firmware/wireless-regdb').mkdir(parents=True)
                     (root / 'package/firmware/wireless-regdb/patches').write_text('blocked')
                 prefix = 'cp() { return 74; };\n' if case == 'copy-failure' else ''

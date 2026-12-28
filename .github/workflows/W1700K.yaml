@@ -55,7 +55,7 @@ jobs:
         # The Docker context contains neither cache. Join all workers before mounting either tree.
         docker build --platform linux/arm64 -t "$BUILDER_IMAGE" docker &
         image_pid=$!
-        python3 scripts/cache_recovery.py restore ccache ghcache ccarchive unused --restored '${{ steps.gh.outputs.cache-matched-key }}' --outcome '${{ steps.gh.outcome }}' &
+        python3 scripts/cache_recovery.py restore ccache compiler ccarchive unused --restored '${{ steps.gh.outputs.cache-matched-key }}' --outcome '${{ steps.gh.outcome }}' &
         cc_pid=$!
         status=0
         python3 scripts/cache_recovery.py restore dl dlcache dlarchive unused --restored '${{ steps.dl.outputs.cache-matched-key }}' --outcome '${{ steps.dl.outcome }}' >> "$GITHUB_OUTPUT" || status=$?
@@ -67,7 +67,7 @@ jobs:
       env:
         RESTORED_DL_KEY: ${{ steps.dl_restore.outputs.matched-key }}
       run: |
-        mkdir -p build-record openwrt_bin ghcache dlcache tcarchive ccarchive dlarchive tbarchive
+        mkdir -p build-record openwrt_bin compiler/ccache dlcache tcarchive ccarchive dlarchive tbarchive
 
         # The runner owns GITHUB_OUTPUT, not the elevated cache helper.
         # shellcheck disable=SC2024
@@ -77,7 +77,7 @@ jobs:
         IMAGE_ID=$(docker image inspect --format "{{.Id}}" "$BUILDER_IMAGE")
         [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
         echo "IMAGE_ID=$IMAGE_ID" >> "$GITHUB_ENV"
-        docker run -d --name DK -v "$PWD/build-record:/build-record" -v "$PWD/user:$DK_USER:ro" -v "$PWD/openwrt_bin:$DK_BIN" -v "$PWD/ghcache:/ghcache" -v "$PWD/scripts:/cache-scripts:ro" -v "$PWD/installer:/installer:ro" -v "$PWD/docker:/builder-context:ro" -v "$PWD/tcarchive:/tcarchive" -v "$PWD/tbarchive:/tbarchive" -v "$PWD/ccarchive:/ccarchive" -v "$PWD/dlarchive:/dlarchive" -v "$PWD/dlcache:/dlcache" "$IMAGE_ID" sleep infinity
+        docker run -d --name DK -v "$PWD/build-record:/build-record" -v "$PWD/user:$DK_USER:ro" -v "$PWD/openwrt_bin:$DK_BIN" -v "$PWD/compiler:/compiler" -v "$PWD/compiler/ccache:/ghcache" -v "$PWD/scripts:/cache-scripts:ro" -v "$PWD/installer:/installer:ro" -v "$PWD/docker:/builder-context:ro" -v "$PWD/tcarchive:/tcarchive" -v "$PWD/tbarchive:/tbarchive" -v "$PWD/ccarchive:/ccarchive" -v "$PWD/dlarchive:/dlarchive" -v "$PWD/dlcache:/dlcache" "$IMAGE_ID" sleep infinity
         BUILDER_FINGERPRINT=$(docker exec -u 0 DK python3 /cache-scripts/builder_fingerprint.py /builder-context)
         [[ "$BUILDER_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]]
         echo "BUILDER_FINGERPRINT=$BUILDER_FINGERPRINT" >> "$GITHUB_ENV"
@@ -119,6 +119,7 @@ jobs:
           cp -r "$DK_PROFILE/files/" .
           git -C feeds/luci apply /cache-scripts/luci-overview.patch
           bash $DK_PROFILE/custom.sh
+          python3 /cache-scripts/go_host.py prepare
           # Log actual source/feed revisions after customization; fail on broken Git access.
           revision=$(git rev-parse --verify HEAD)
           printf "Source %s/%s: %s\n" "$REPO_URL" "$REPO_BRANCH" "$revision"
@@ -223,13 +224,14 @@ jobs:
 
     - name: Compile firmware
       env:
+        TC_KEY: ${{ steps.inputs.outputs.key }}
         BOOTSTRAP_KEY: ${{ steps.tb_inputs.outputs.key }}
         BOOTSTRAP_RECHECK: ${{ steps.tc_restore.outputs.hit != 'true' }}
         BOOTSTRAP_SAVE: ${{ steps.tb_restore.outputs.poisoned != 'true' && steps.tc_restore.outputs.hit != 'true' && steps.tb_restore.outputs.hit != 'true' }}
       run: |
         # Variables expand inside the container, not on the runner.
         # shellcheck disable=SC2016
-        docker_exec DK env BOOTSTRAP_KEY="${BOOTSTRAP_KEY:-}" BOOTSTRAP_RECHECK="${BOOTSTRAP_RECHECK:-false}" BOOTSTRAP_SAVE="${BOOTSTRAP_SAVE:-false}" bash -e -c '
+        docker_exec DK env TC_KEY="$TC_KEY" BOOTSTRAP_KEY="${BOOTSTRAP_KEY:-}" BOOTSTRAP_RECHECK="${BOOTSTRAP_RECHECK:-false}" BOOTSTRAP_SAVE="${BOOTSTRAP_SAVE:-false}" bash -e -c '
           cd $DK_OPENWRT
           export FORCE_UNSAFE_CONFIGURE=1 CCACHE_MAXSIZE=3G CCACHE_NOHASHDIR=true CCACHE_COMPILERCHECK=content
           CCACHE=staging_dir/host/bin/ccache
@@ -253,10 +255,18 @@ jobs:
           if ! "$CCACHE" -d /ghcache --zero-stats; then
             echo "::warning::Unable to reset ccache statistics; firmware compilation continues."
           fi
+          # Keep one Go generation alongside ccache; compare the complete marker.
+          go_cache=/compiler/go-build
+          if ! cmp -s "$go_cache/toolchain" - <<< "${TC_KEY:?}"; then
+            rm -rf -- "$go_cache" /compiler/go-host
+            mkdir -p "$go_cache"
+            printf "%s\n" "$TC_KEY" > "$go_cache/toolchain"
+          fi
           trap "$CCACHE -d /ghcache -sz ||:" EXIT
           started=$SECONDS
           status=0
-          make -j"$workers" || make -j1 V=s || status=$?
+          make -j"$workers" GO_BUILD_CACHE_DIR="$go_cache" ||
+            make -j1 V=s GO_BUILD_CACHE_DIR="$go_cache" || status=$?
           printf "Build timing: world=%ss status=%s\n" "$((SECONDS - started))" "$status"
           exit "$status"
         '

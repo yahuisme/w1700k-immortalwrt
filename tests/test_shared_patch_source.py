@@ -77,7 +77,7 @@ echo() { if [ "$*" = 2 ] && [ "$RESTORE" = no ]; then return 1; fi; command echo
     def test_complete_customization_and_invalid_payloads(self):
         source = Path(os.environ['TXPOWER_SOURCE'])
         payloads = sorted(p.relative_to(PATCHES) for p in PATCHES.rglob('*.patch'))
-        self.assertEqual(len(payloads), 30, 'update the full production payload matrix')
+        self.assertEqual(len(payloads), 34, 'update the full production payload matrix')
         cases = [(None, None)] + [(kind, name) for name in payloads
                                   for kind in ('missing', 'empty')]
         for kind, broken in cases:
@@ -105,6 +105,9 @@ echo() { if [ "$*" = 2 ] && [ "$RESTORE" = no ]; then return 1; fi; command echo
                              'package/network/services/hostapd/files/hostapd.uc',
                              'target/linux/airoha/dts/an7581-w1700k-ubi.dts',
                              'target/linux/airoha/an7581/config-6.18', FAN, PLATFORM,
+                             'package/network/config/wifi-scripts/Makefile',
+                             'package/network/config/wifi-scripts/files-ucode/usr/share/ucode/iwinfo.uc',
+                             'target/linux/airoha/dts/an7581-npu-wlan.dtsi',
                              'feeds/packages/net/curl/Makefile',
                              'package/base-files/files/lib/upgrade/nand.sh'):
                     destination = work / name
@@ -220,6 +223,8 @@ export -f git python3
                     ttyd = work / 'feeds/packages/utils/ttyd'
                     self.assertEqual((ttyd / 'Makefile').read_text(), 'PKG_VERSION:=1.7.7\nPKG_RELEASE:=2\n')
                     self.assertFalse((ttyd / 'patches').exists())
+                    self.assertIn('npu-ba@90c0e000', (work / 'target/linux/airoha/dts/an7581-npu-wlan.dtsi').read_text())
+                    self.assertIn('iface?.multi_radio', (work / 'package/network/config/wifi-scripts/files-ucode/usr/share/ucode/iwinfo.uc').read_text())
                     self.assertIn('per_interface_txpower', (work / 'package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh').read_text())
                     self.assertIn("'fixed ' + int(config.txpower) * 100",
                                   (work / 'package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh').read_text())

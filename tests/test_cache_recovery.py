@@ -244,7 +244,7 @@ class RecoveryTests(unittest.TestCase):
         for kind, name in (('dl', 'Build container image and extract rolling caches'),
                            ('toolchain', 'Extract toolchain cache'), ('bootstrap', 'Extract compiler bootstrap')):
             with self.subTest(kind=kind):
-                destination = {'ccache': 'ghcache', 'dl': 'dlcache', 'toolchain': 'source', 'bootstrap': 'source'}[kind]
+                destination = {'ccache': 'compiler', 'dl': 'dlcache', 'toolchain': 'source', 'bootstrap': 'source'}[kind]
                 cachedir = {'ccache': 'ccarchive', 'dl': 'dlarchive', 'toolchain': 'tcarchive', 'bootstrap': 'tbarchive'}[kind]
                 root = self.base / destination
                 root.mkdir(exist_ok=True)
@@ -276,7 +276,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertEqual(fields['hit'], 'false')
                 self.assertEqual(fields['matched-key'], '')
                 if kind == 'dl':
-                    self.assertEqual(list((self.base / 'ghcache').iterdir()), [])
+                    self.assertEqual(list((self.base / 'compiler').iterdir()), [])
                     self.assertEqual(list((self.base / 'ccarchive').iterdir()), [])
 
     def test_cold_cleanup_preserves_archive_mount_directory(self):
@@ -437,6 +437,8 @@ class RecoveryTests(unittest.TestCase):
             stream.add(entry, 'cached')
         original = entry.read_bytes()
         old = legacy.read_bytes()
+        if kind == 'ccache':
+            entry = self.root / 'ccache/cached'
         self.assertIn('hit=true', self.cli(kind).stdout)
         self.assertEqual(entry.read_bytes(), original)
         subprocess.run([sys.executable, str(REPO / 'scripts/cache.py'), kind,
@@ -459,8 +461,47 @@ class RecoveryTests(unittest.TestCase):
                 self.assertFalse(list(self.root.iterdir()))
                 self.assertFalse(list(self.archive.iterdir()))
 
+    def test_old_compiler_cache_promoted_once_then_round_trips_with_go(self):
+        from scripts import cache
+        entry = self.root / 'a/object'
+        entry.parent.mkdir()
+        entry.write_bytes(b'cc')
+        cache.pack(self.root, self.archive, 'ccache', 'unused')
+        self.assertIn('hit=true', self.cli('ccache').stdout)
+        self.assertEqual(list(self.root.iterdir()), [self.root / 'ccache'])
+        files = {'ccache/a/object': b'cc', 'go-build/toolchain': b'tc\n',
+                 'go-build/object': b'go', 'go-host/key': b'key digest', 'go-host/bin/go': b'host'}
+        for name, value in files.items():
+            if not name.startswith('ccache/'):
+                path = self.root / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(value)
+        cache.pack(self.root, self.archive, 'ccache', 'unused')
+        self.assertIn('hit=true', self.cli('ccache').stdout)
+        self.assertEqual({str(p.relative_to(self.root)): p.read_bytes()
+                          for p in self.root.rglob('*') if p.is_file()}, files)
+
+    def test_mixed_compiler_layout_and_unsafe_metadata_are_cold(self):
+        for member, kind in [('a', tarfile.DIRTYPE), ('go-build', tarfile.SYMTYPE),
+                             ('go-host', tarfile.SYMTYPE), ('ccache/tmp', tarfile.REGTYPE),
+                             ('go-build/toolchain', tarfile.FIFOTYPE), ('go-host/key', tarfile.FIFOTYPE),
+                             ('go-host/key', tarfile.SYMTYPE), ('go-build/toolchain', tarfile.SYMTYPE)]:
+            with self.subTest(member=member, kind=kind):
+                with tarfile.open(self.archive / 'ccache.tar.gz', 'w:gz') as stream:
+                    stream.addfile(tarfile.TarInfo('ccache/0/object'))
+                    entry = tarfile.TarInfo(member)
+                    entry.type = kind
+                    if kind == tarfile.SYMTYPE:
+                        entry.linkname = 'other'
+                    stream.addfile(entry)
+                result = self.cli('ccache')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('hit=false', result.stdout)
+                self.assertIn('invalid compiler cache', result.stderr)
+                self.assertFalse(list(self.root.iterdir()))
+
     def test_invalid_compiler_cache_layout_starts_clean(self):
-        for name in ('0', 'tmp'):
+        for name in ('0', 'tmp', 'ccache', 'go-build', 'go-host', 'go-build/object'):
             with self.subTest(name=name):
                 with tarfile.open(self.archive / 'ccache.tar.gz', 'w:gz') as stream:
                     stream.addfile(tarfile.TarInfo('stale'))
@@ -480,7 +521,8 @@ class RecoveryTests(unittest.TestCase):
                 (self.archive / 'leftover').write_bytes(b'not part of the next upload')
                 result = self.cli(kind)
                 self.assertIn('hit=true\n', result.stdout, result.stderr)
-                self.assertEqual((self.root / 'data').read_bytes(), b'payload')
+                data = 'ccache/data' if kind == 'ccache' else 'data'
+                self.assertEqual((self.root / data).read_bytes(), b'payload')
                 self.assertEqual(list(self.archive.iterdir()), [])
 
     def test_rolling_decoder_must_finish_after_tar_end_marker(self):
@@ -495,7 +537,8 @@ class RecoveryTests(unittest.TestCase):
                 packed = subprocess.check_output([codec, '-c'], input=raw)
                 path.write_bytes(packed)
                 self.assertIn('hit=true\n', self.cli(kind).stdout)
-                self.assertTrue((self.root / 'sentinel').is_file())
+                sentinel = 'ccache/sentinel' if kind == 'ccache' else 'sentinel'
+                self.assertTrue((self.root / sentinel).is_file())
                 path.write_bytes(packed[:-2])
                 result = self.cli(kind)
                 self.assertEqual(result.returncode, 0, result.stderr)

@@ -9,7 +9,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 from patch_source import PATCHES
 
-NEW = ('913-mt76-mt7996-clean-up-truncated-txfree.patch',
+NEW = ('910-mt76-mt7996-disable-unneeded-puncturing.patch',
+       '913-mt76-mt7996-clean-up-truncated-txfree.patch',
        '914-mt76-mt7996-free-rro-drop-buffers.patch')
 
 

@@ -51,7 +51,10 @@ class IwinfoScan(unittest.TestCase):
         # The same phy must not make radio2 reuse the active radio0 netdev.
         body = function(self.source, 'nl80211_phy2ifname')
         self.assertIn('nl80211_radio_mask_from_uci(ifname, &radio_mask)', body)
-        self.assertIn('nl80211_get_if_data(e->d_name, &data)', body)
+        self.assertIn('nl80211_get_netdev_data(e->d_name, &data)', body)
+        netdev = function(self.source, 'nl80211_get_netdev_data')
+        self.assertNotIn('nl80211_phy2ifname', netdev)
+        self.assertIn('nl80211_request(ifname, NL80211_CMD_GET_INTERFACE', netdev)
         self.assertIn('data.radio_mask != radio_mask', body)
         self.assertLess(body.index('data.radio_mask != radio_mask'),
                         body.index('strncpy(nif'))
@@ -60,7 +63,7 @@ class IwinfoScan(unittest.TestCase):
     def test_radio_mask_is_retained_without_collapsing_multilink_masks(self):
         body = function(self.source, 'nl80211_get_mode_cb')
         self.assertIn('data->radio_mask = mask;', body)
-        self.assertIn('data->radio_mask = 0;', function(self.source, 'nl80211_get_if_data'))
+        self.assertIn('data->radio_mask = 0;', function(self.source, 'nl80211_get_netdev_data'))
         self.assertIn('uint32_t radio_mask;', self.source)
 
     def test_temporary_scan_interface_is_bound_and_creation_failure_is_visible(self):
