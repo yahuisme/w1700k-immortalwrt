@@ -15,7 +15,7 @@ fixed primary channel's limit. Skip frequencies disabled by the kernel.
 
 --- a/iwinfo_nl80211.c
 +++ b/iwinfo_nl80211.c
-@@ -2626,10 +2626,54 @@ static int nl80211_get_assoclist(const char *ifname, char *buf, int *len)
+@@ -2603,10 +2603,54 @@ static int nl80211_get_assoclist(const char *ifname, char *buf, int *len)
  	return -1;
  }
  
@@ -72,7 +72,7 @@ fixed primary channel's limit. Skip frequencies disabled by the kernel.
  
  	struct nlattr **attr = nl80211_parse(msg);
  	struct nlattr *bands[NL80211_BAND_ATTR_MAX + 1];
-@@ -2645,29 +2689,35 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+@@ -2622,29 +2666,35 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
  		[NL80211_FREQUENCY_ATTR_MAX_TX_POWER] = { .type = NLA_U32  },
  	};
  
@@ -117,7 +117,7 @@ fixed primary channel's limit. Skip frequencies disabled by the kernel.
  			}
  		}
  	}
-@@ -2677,41 +2727,58 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+@@ -2654,41 +2704,58 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
  
  static int nl80211_get_txpwrlist(const char *ifname, char *buf, int *len)
  {

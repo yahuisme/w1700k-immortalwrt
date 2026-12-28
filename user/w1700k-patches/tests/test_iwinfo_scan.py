@@ -130,12 +130,15 @@ class IwinfoScan(unittest.TestCase):
         self.assertIn('!nl80211_is_ifname(ifname)', scan)
         self.assertIn('nl80211_get_scanlist_nl(ifname, buf, len, data.band)', scan)
 
-    def test_failed_second_ifup_still_restores_ap(self):
+    def test_running_ap_scan_never_changes_interface_state(self):
         scan = function(self.source, 'nl80211_get_scanlist')
-        self.assertIn('IWINFO_OPMODE_MASTER && was_up', scan)
-        retry = scan[scan.index('restore = true;'):]
-        self.assertRegex(retry, r'if \(!iwinfo_ifup\(res\)\)\s+goto out;')
-        self.assertRegex(retry, r'out:\s+nl80211_ifdel\(res\);\s+if \(restore\)\s+\{\s+if \(!iwinfo_ifup\(ifname\)\)\s+rv = -1;\s+nl80211_hostapd_hup\(ifname\);')
+        ap = scan.split('if (data.mode == IWINFO_OPMODE_MASTER)', 1)[-1].split('else if (data.mode', 1)[0]
+        self.assertIn('IFF_UP', ap)
+        self.assertIn('return nl80211_get_scanlist_nl(ifname, buf, len, data.band);', ap)
+        self.assertNotIn('iwinfo_ifup(', ap)
+        self.assertNotIn('iwinfo_ifdown(ifname)', scan)
+        self.assertNotIn('nl80211_hostapd_hup', scan)
+        self.assertIn('iwinfo_ifdown(res)', scan)
 
     def test_pinned_immortalwrt_recipe_uses_verified_iwinfo_source(self):
         manifest = json.loads((FIXTURES / 'manifest.json').read_text())

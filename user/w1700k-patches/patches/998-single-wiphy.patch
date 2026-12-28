@@ -151,7 +151,20 @@ Present a valid local BSSID once, even if it also appears in the scan.
  						if (j == 2)
  							createGraphHLine(G,curr_offset+step, 0.1, 0);
  						else
-@@ -211,6 +216,19 @@
+@@ -185,12 +190,6 @@
+ 			}
+ 		}
+ 		createGraphHLine(G,curr_offset+step, 0.1, 1);
+-
+-		chan_analysis.tab.addEventListener('cbi-tab-active', L.bind(function(ev) {
+-			this.active_tab = ev.detail.tab;
+-			if (!this.radios[this.active_tab].loadedOnce)
+-				poll.start();
+-		}, this));
+ 	},
+ 
+ 	handleScanRefresh() {
+@@ -211,6 +210,19 @@
  
  			const rows = [];
  
@@ -171,7 +184,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  			for (let res of results) {
  				if (scanCache[res.bssid] == null)
  					scanCache[res.bssid] = {};
-@@ -219,7 +237,8 @@
+@@ -219,7 +231,8 @@
  				scanCache[res.bssid].data.stale = false;
  			}
  
@@ -181,7 +194,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  				if (scanCache[local_wifi.bssid] == null)
  					scanCache[local_wifi.bssid] = {};
  
-@@ -227,27 +246,37 @@
+@@ -227,27 +240,37 @@
  
  				if (chan_analysis.offset_tbl[local_wifi.channel] != null && local_wifi.center_chan1) {
  					const center_channels = [local_wifi.center_chan1];
@@ -225,7 +238,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  						'%h'.format(local_wifi.mode),
  						'%h'.format(local_wifi.bssid)
  					]);
-@@ -283,8 +312,8 @@
+@@ -283,8 +306,8 @@
  				const center_channels = [res.channel];
  				let chan_width = 2;
  
@@ -236,7 +249,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  					continue;
  				if (chan_analysis.offset_tbl[res.channel] == null)
  					continue;
-@@ -326,8 +355,8 @@
+@@ -326,8 +349,8 @@
  							if (diff == 8) {
  								chan_width = 16;
  								res.channel_width = "160 MHz";
@@ -247,7 +260,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  								chan_width = 8;
  								res.channel_width = "80+80 MHz";
  								center_channels.push(res.vht_operation.center_freq_2);
-@@ -336,7 +365,9 @@
+@@ -336,7 +359,9 @@
  					} else if (res.vht_operation.channel_width == 8080) {
  						res.channel_width = "80+80 MHz";
  						chan_width = 8;
@@ -258,7 +271,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  					} else if (res.vht_operation.channel_width == 160) {
  						res.channel_width = "160 MHz";
  						chan_width = 16;
-@@ -344,6 +375,7 @@
+@@ -344,6 +369,7 @@
  				}
  
  				if (res.he_operation?.channel_width > 20) {
@@ -266,7 +279,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  					center_channels[0] = res.he_operation.center_freq_1;
  					chan_width = res.he_operation.channel_width / 10;
  					switch (res.he_operation.channel_width) {
-@@ -353,17 +385,28 @@
+@@ -353,17 +379,28 @@
  						case 80:
  							res.channel_width = "80 MHz";
  							break;
@@ -298,7 +311,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  				}
  
  				this.add_wifi_to_graph(chan_analysis, res, scanCache, center_channels, chan_width);
-@@ -453,6 +496,14 @@
+@@ -453,6 +490,14 @@
  
  			for (let band in bands) {
  				if (bands[band].channels.length == 0)
@@ -313,7 +326,7 @@ Present a valid local BSSID once, even if it also appears in the scan.
  					continue;
  
  				const csvg = svg.cloneNode(true);
-@@ -477,6 +528,7 @@
+@@ -477,6 +522,7 @@
  
  				this.radios[ifname+band] = {
  					dev: wifiDevs[ifname].dev,
@@ -321,3 +334,18 @@ Present a valid local BSSID once, even if it also appears in the scan.
  					band: band,
  					graph: graph_data,
  					table: table,
+@@ -486,6 +532,14 @@
+ 
+ 				cbi_update_table(table, [], E('em', { class: 'spinning' }, _('Starting wireless scan...')));
+ 
++				// Register before the first frame; ignore a delayed event from a hidden tab.
++				tab.addEventListener('cbi-tab-active', ev => {
++					if (tab.dataset.tabActive !== 'true')
++						return;
++					this.active_tab = ev.detail.tab;
++					if (!this.radios[this.active_tab].loadedOnce)
++						poll.start();
++				});
+ 				tabs.firstElementChild.appendChild(tab)
+ 
+ 				requestAnimationFrame(L.bind(this.create_channel_graph, this, graph_data, bands[band].channels, band));

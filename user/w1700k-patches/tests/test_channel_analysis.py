@@ -58,7 +58,7 @@ class Node {
  }
  remove() { this.parentNode?.removeChild(this); }
  setAttribute(key, value) { this.attrs[key] = String(value); }
- addEventListener() {}
+ addEventListener(name, fn) { if (name === 'cbi-tab-active') this.activate = fn; }
  get firstElementChild() { return this.childNodes[0]; }
  get lastElementChild() { return this.childNodes.at(-1); }
  get textContent() {
@@ -76,7 +76,8 @@ global.document = {
  createElementNS: (ns, tag) => new Node(tag),
  createTextNode: text => new Node('#text', {text: String(text)})
 };
-global.requestAnimationFrame = fn => fn();
+const pending = [];
+global.requestAnimationFrame = fn => pending.push(fn);
 global.cbi_update_table = (table, rows) => { table.rows = rows; };
 const radioName = fixture.radio || 'radio2', configuredBand = fixture.band || '6g';
 fixture.radios ||= [{radio:radioName,band:configuredBand}];
@@ -92,7 +93,7 @@ let frame;
 const runtime = require(process.argv[3]).createRuntime(fixture,calls,()=>frame);
 const view = new Function('view','poll','request','network','ui','rpc','random','L',
  fs.readFileSync(process.argv[1], 'utf8'))(
- {extend: value => value}, {stop() {}, add() {}}, {},
+ {extend: value => value}, {start() {}, stop() {}, add() {}}, {},
  {getWifiDevices: () => Promise.resolve(runtime.devices)},
  {createHandlerFn: () => () => {}, tabs: {initTabGroup() {}}},
  runtime.rpc, {derive_color: () => '#888888'}, runtime.L);
@@ -102,7 +103,18 @@ const flatten = value => value instanceof Node ? value.textContent :
 (async () => {
  const loaded = await runtime.run(view.load());
  view.render(loaded);
- view.active_tab = radioName + configuredBand.replace('g', '');
+ const tab = radioName + configuredBand.replace('g', '');
+ const pane = view.radios[tab].graph.tab;
+ pane.dataset = {tabActive: 'true'};
+ pane.activate({detail: {tab}});
+ pending.forEach(fn => fn());
+ if (fixture.lateTab) {
+  const old = view.radios[fixture.lateTab].graph.tab;
+  old.dataset = {tabActive: 'false'};
+  old.activate({detail: {tab: fixture.lateTab}});
+  console.log(JSON.stringify(view.active_tab));
+  return;
+ }
  const radio = view.radios[view.active_tab], snapshots = [];
  const nodeIds = new WeakMap();
  const nodeId = node => {
@@ -186,6 +198,11 @@ class RealChannelAnalysisTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_deferred_event_does_not_reselect_previous_radio(self):
+        active = self.replay(radio='radio1', band='5g', lateTab='radio06',
+                             radios=[{'radio': 'radio0', 'band': '6g'}, {'radio': 'radio1', 'band': '5g'}])
+        self.assertEqual(active, 'radio15')
 
     def test_scan_transport_does_not_hold_same_frame_info_reply(self):
         result = self.replay(holdScan=True)

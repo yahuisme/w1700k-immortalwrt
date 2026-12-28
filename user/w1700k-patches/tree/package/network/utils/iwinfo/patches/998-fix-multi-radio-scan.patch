@@ -7,9 +7,10 @@ radio or a multi-radio MLO interface. Let the existing temporary-STA scan
 path create an interface restricted to the requested radio instead.
 
 Based on the upstream multi-radio ABI introduced by Felix Fietkau.
-Scan filtering and AP restore adapted from Klein Tan's iwinfo PR #56
+Scan filtering adapted from Klein Tan's iwinfo PR #56
 (c0e55cef4e05). Use the active single-radio AP frequency, not a guessed
 radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
+Never stop an AP or reload hostapd to make room for a scan.
 ---
 --- a/iwinfo_nl80211.c
 +++ b/iwinfo_nl80211.c
@@ -175,7 +176,37 @@ radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
  
  		snprintf(path, sizeof(path) - 1,
  		         "/proc/sys/net/ipv6/conf/%s/disable_ipv6", nif);
-@@ -2682,6 +2753,7 @@
+@@ -1224,29 +1295,6 @@
+ 	}
+ }
+ 
+-static void nl80211_hostapd_hup(const char *ifname)
+-{
+-	int fd, pid = 0;
+-	char buf[32];
+-	char *phy = nl80211_ifname2phy(ifname);
+-
+-	if (phy)
+-	{
+-		snprintf(buf, sizeof(buf), "/var/run/wifi-%s.pid", phy);
+-		if ((fd = open(buf, O_RDONLY)) >= 0)
+-		{
+-			if (read(fd, buf, sizeof(buf)) > 0)
+-				pid = atoi(buf);
+-
+-			close(fd);
+-		}
+-
+-		if (pid > 0)
+-			kill(pid, 1);
+-	}
+-}
+-
+-
+ static int nl80211_probe(const char *ifname)
+ {
+ 	return !!nl80211_ifname2phy(ifname);
+@@ -2682,6 +2730,7 @@
  
  
  struct nl80211_scanlist {
@@ -183,7 +214,7 @@ radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
  	struct iwinfo_scanlist_entry *e;
  	int len;
  	int max;
-@@ -2844,6 +2916,11 @@
+@@ -2844,6 +2893,11 @@
  	if (sl->len >= sl->max)
  		return NL_SKIP;
  
@@ -195,7 +226,7 @@ radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
  	if (bss[NL80211_BSS_CAPABILITY])
  		caps = nla_get_u16(bss[NL80211_BSS_CAPABILITY]);
  	else
-@@ -2900,11 +2977,12 @@
+@@ -2900,11 +2954,12 @@
  	return NL_SKIP;
  }
  
@@ -209,7 +240,7 @@ radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
  	};
  
  	if (nl80211_request(ifname, NL80211_CMD_TRIGGER_SCAN, 0, NULL, NULL))
-@@ -3142,13 +3220,15 @@
+@@ -3142,13 +3197,14 @@
  
  static int nl80211_get_scanlist(const char *ifname, char *buf, int *len)
  {
@@ -217,7 +248,6 @@ radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
 -	int rv, mode;
 +	struct nl80211_if_data data = {};
 +	char *res, path[128], flags[16];
-+	bool was_up, restore = false;
 +	int rv = -1;
  
  	*len = 0;
@@ -228,7 +258,7 @@ radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
  	{
  		/* Reuse existing interface */
  		if ((res = nl80211_phy2ifname(ifname)) != NULL)
-@@ -3171,65 +3251,50 @@
+@@ -3171,65 +3227,38 @@
  		return 0;
  	}
  
@@ -291,49 +321,37 @@ radio-to-band mapping. Leave unbound and multi-radio scans unrestricted.
 -	}
 -
 -	return -1;
-+	snprintf(path, sizeof(path), "/sys/class/net/%s/flags", ifname);
-+	was_up = nl80211_readstr(path, flags, sizeof(flags)) > 0 &&
-+	         (strtoul(flags, NULL, 0) & IFF_UP);
-+	if (!nl80211_get_netdev_data(ifname, &data) &&
-+	    (data.mode == IWINFO_OPMODE_ADHOC ||
-+	     (data.mode == IWINFO_OPMODE_MASTER && was_up) ||
-+	     data.mode == IWINFO_OPMODE_CLIENT ||
-+	     data.mode == IWINFO_OPMODE_MONITOR) && iwinfo_ifup(ifname))
-+		return nl80211_get_scanlist_nl(ifname, buf, len, data.band);
++	if (nl80211_get_netdev_data(ifname, &data))
++		return -1;
 +
-+	if (!strncmp(ifname, "tmp.", 4))
++	/* Scan a running AP in place, without changing its interface flags. */
++	if (data.mode == IWINFO_OPMODE_MASTER)
++	{
++		snprintf(path, sizeof(path), "/sys/class/net/%s/flags", ifname);
++		if (nl80211_readstr(path, flags, sizeof(flags)) <= 0)
++			return -1;
++		if (strtoul(flags, NULL, 0) & IFF_UP)
++			return nl80211_get_scanlist_nl(ifname, buf, len, data.band);
++	}
++	else if (data.mode == IWINFO_OPMODE_ADHOC ||
++	         data.mode == IWINFO_OPMODE_CLIENT ||
++	         data.mode == IWINFO_OPMODE_MONITOR)
 +	{
 +		if (!iwinfo_ifup(ifname))
 +			return -1;
-+		rv = nl80211_get_scanlist_nl(ifname, buf, len, data.band);
-+		iwinfo_ifdown(ifname);
-+		return rv;
++		return nl80211_get_scanlist_nl(ifname, buf, len, data.band);
 +	}
 +
-+	if (!(res = nl80211_ifadd(ifname)))
++	if (!strncmp(ifname, "tmp.", 4) || !(res = nl80211_ifadd(ifname)))
 +		return -1;
 +
 +	iwinfo_ifmac(res);
-+	if (!iwinfo_ifup(res))
++	if (iwinfo_ifup(res))
 +	{
-+		/* Some drivers cannot run a second interface alongside the AP. */
-+		if (!was_up || data.mode != IWINFO_OPMODE_MASTER || !iwinfo_ifdown(ifname))
-+			goto out;
-+		restore = true;
-+		if (!iwinfo_ifup(res))
-+			goto out;
++		rv = nl80211_get_scanlist_nl(res, buf, len, data.band);
++		iwinfo_ifdown(res);
 +	}
-+
-+	rv = nl80211_get_scanlist_nl(res, buf, len, data.band);
-+	iwinfo_ifdown(res);
-+out:
 +	nl80211_ifdel(res);
-+	if (restore)
-+	{
-+		if (!iwinfo_ifup(ifname))
-+			rv = -1;
-+		nl80211_hostapd_hup(ifname);
-+	}
 +	return rv;
  }
  
