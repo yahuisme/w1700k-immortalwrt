@@ -21,8 +21,9 @@
 | 无线功率 | `610` | 保留 US 高频 5 GHz 与 6 GHz 的本地规则；[OpenW1700k][A] |
 | 无线功率 | `920`、`921` | 非 MLO AP 按 BSS 设置功率、小数 dBm 向零取整；本项目、[OpenWrt `cf4cc7b`](https://github.com/openwrt/openwrt/commit/cf4cc7b5492a1b4e8b3df9a3377cebfb1e80d1f3) |
 | 无线扫描 | wifi-scripts `922` | 按显式射频索引和频段过滤扫描缓存，保留共享接口的所有结果；[OpenWrt #28029](https://github.com/openwrt/openwrt/pull/28029) |
-| 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按实际频率列出功率；参考 [iwinfo #56](https://github.com/openwrt/iwinfo/pull/56) 在单射频 AP 写入扫描结果前过滤其他频段，临时接口启动失败也恢复原 AP；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |
+| 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按工作频率查询功率上限，禁用且无工作频率时按所属频段和固定信道查询；参考 [iwinfo #56](https://github.com/openwrt/iwinfo/pull/56) 在单射频 AP 写入扫描结果前过滤其他频段，临时接口启动失败也恢复原 AP；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |
 | LuCI | `998` | 单 PHY 多射频的信道分析；Gilly1970 |
+| LuCI | `999` | 驱动列表缺少已保存的功率时，保留该值，避免保存其他设置时误删；本项目 |
 
 ### 无线功率限制
 

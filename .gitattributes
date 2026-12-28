@@ -26,6 +26,7 @@ user/w1700k-patches/tree/package/kernel/mt76/patches/914-*.patch whitespace=-bla
 user/w1700k-patches/tests/fixtures/mt76-txfree/mt7996/mac.c -whitespace
 user/w1700k-patches/tree/package/network/utils/iwinfo/patches/998-*.patch whitespace=-blank-at-eol,-space-before-tab
 user/w1700k-patches/patches/998-single-wiphy.patch whitespace=-blank-at-eol,-space-before-tab
+user/w1700k-patches/patches/999-luci-txpower.patch whitespace=-blank-at-eol,-space-before-tab
 user/w1700k-patches/tests/fixtures/iwinfo-scan/*.fixture -whitespace
 user/w1700k-patches/tests/fixtures/mt76-txpower/911-before.patch.fixture -whitespace
 user/w1700k-patches/tests/fixtures/mt76-txpower/backports-net-mac80211-cfg.c.fixture -whitespace

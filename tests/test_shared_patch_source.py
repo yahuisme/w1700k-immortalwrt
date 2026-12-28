@@ -77,7 +77,7 @@ echo() { if [ "$*" = 2 ] && [ "$RESTORE" = no ]; then return 1; fi; command echo
     def test_complete_customization_and_invalid_payloads(self):
         source = Path(os.environ['TXPOWER_SOURCE'])
         payloads = sorted(p.relative_to(PATCHES) for p in PATCHES.rglob('*.patch'))
-        self.assertEqual(len(payloads), 34, 'update the full production payload matrix')
+        self.assertEqual(len(payloads), 35, 'update the full production payload matrix')
         cases = [(None, None)] + [(kind, name) for name in payloads
                                   for kind in ('missing', 'empty')]
         for kind, broken in cases:
@@ -220,6 +220,8 @@ export -f git python3
                                      (work / 'package/firmware/wireless-regdb/patches/610-w1700k-power-30.patch').read_bytes())
                     self.assertEqual((PATCHES / 'patches/998-single-wiphy.patch').read_bytes(),
                                      (work / 'feeds/luci/modules/luci-mod-status/patches/998-single-wiphy.patch').read_bytes())
+                    self.assertEqual((PATCHES / 'patches/999-luci-txpower.patch').read_bytes(),
+                                     (work / 'feeds/luci/modules/luci-mod-network/patches/999-luci-txpower.patch').read_bytes())
                     ttyd = work / 'feeds/packages/utils/ttyd'
                     self.assertEqual((ttyd / 'Makefile').read_text(), 'PKG_VERSION:=1.7.7\nPKG_RELEASE:=2\n')
                     self.assertFalse((ttyd / 'patches').exists())

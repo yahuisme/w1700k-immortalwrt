@@ -1,0 +1,32 @@
+--- a/htdocs/luci-static/resources/view/network/wireless.js
++++ b/htdocs/luci-static/resources/view/network/wireless.js
+@@ -669,8 +669,9 @@
+ 
+ 			this.value('', _('driver default'));
+ 
+-			for (let p of pwrlist)
+-				this.value(p.dbm, `${p.dbm} dBm (${p.mw} mW)`);
++			for (const p of pwrlist)
++				if (Number.isInteger(p.dbm) && p.dbm >= 0 && p.dbm < 255)
++					this.value(p.dbm, `${p.dbm} dBm (${p.mw} mW)`);
+ 
+ 			return form.ListValue.prototype.load.apply(this, [section_id]);
+ 		}, this));
+@@ -679,7 +680,16 @@
+ 	renderWidget: function(section_id, option_index, cfgvalue) {
+ 		const widget = form.ListValue.prototype.renderWidget.apply(this, [section_id, option_index, cfgvalue]);
+ 
+-		widget.firstElementChild.style.width = 'auto';
++		const select = widget.firstElementChild;
++		// Retain the configured limit without offering it as a hardware capability.
++		if (cfgvalue != null && /^\d+(?:\.\d+)?$/.test(cfgvalue) && Number(cfgvalue) < 255 &&
++		    select.value !== String(cfgvalue)) {
++			const saved = E('option', { value: cfgvalue, disabled: 'disabled' },
++				`${cfgvalue} dBm`);
++			select.add(saved);
++			saved.selected = true;
++		}
++		select.style.width = 'auto';
+ 
+ 		dom.append(widget, E('span', [
+ 			' - ', _('Current power'), ': ',

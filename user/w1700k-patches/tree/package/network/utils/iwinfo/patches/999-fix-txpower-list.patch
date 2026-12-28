@@ -9,18 +9,55 @@ If the frequency is unknown, do not report a limit from an unrelated radio.
 Keep the nl80211 conveyor ownership clear: nl80211_send() consumes the message, while the local nla_put_failure path frees it before send.
 
 Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
----
- iwinfo_nl80211.c | 95 +++++++++++++++++++++++++++++++++-------------------
- 1 file changed, 60 insertions(+), 35 deletions(-)
 
-diff --git a/iwinfo_nl80211.c b/iwinfo_nl80211.c
-index 3be2970..6b38528 100644
+Local adaptation: for disabled radios with no live frequency, look up the
+fixed primary channel's limit. Skip frequencies disabled by the kernel.
+
 --- a/iwinfo_nl80211.c
 +++ b/iwinfo_nl80211.c
-@@ -2526,10 +2526,15 @@ static int nl80211_get_assoclist(const char *ifname, char *buf, int *len)
+@@ -2626,10 +2626,54 @@ static int nl80211_get_assoclist(const char *ifname, char *buf, int *len)
  	return -1;
  }
  
++/* A disabled radio has no operating frequency. Use its fixed primary
++ * only to select the matching kernel limit, never as runtime status. */
++static int nl80211_disabled_freq(const char *ifname)
++{
++	struct uci_section *s;
++	const char *band, *disabled, *channel;
++	unsigned long ch;
++	char *end;
++	int mhz = 0;
++
++	if (nl80211_is_ifname(ifname) || nl80211_phy_idx_from_phy(ifname) >= 0)
++		return 0;
++
++	s = iwinfo_uci_get_radio(ifname, "mac80211");
++	if (!s)
++		goto out;
++
++	disabled = uci_lookup_option_string(uci_ctx, s, "disabled");
++	band = uci_lookup_option_string(uci_ctx, s, "band");
++	channel = uci_lookup_option_string(uci_ctx, s, "channel");
++	if (!disabled || strcmp(disabled, "1") || !band ||
++	    !channel || *channel < '0' || *channel > '9')
++		goto out;
++
++	ch = strtoul(channel, &end, 10);
++	if (*end || !ch || ch > 233)
++		goto out;
++
++	if (!strcmp(band, "2g") && ch <= 14)
++		mhz = nl80211_channel2freq(ch, "g", 0);
++	else if (!strcmp(band, "5g") && ch >= 32 && ch <= 177)
++		mhz = nl80211_channel2freq(ch, "a", 0);
++	else if (!strcmp(band, "6g") && (ch == 2 || ch % 4 == 1))
++		mhz = ch == 2 ? 5935 : 5950 + 5 * ch;
++out:
++	iwinfo_uci_free();
++	return mhz;
++}
++
 +struct nl80211_txpwrlist {
 +	int freq;
 +	int dbm_max;
@@ -35,7 +72,7 @@ index 3be2970..6b38528 100644
  
  	struct nlattr **attr = nl80211_parse(msg);
  	struct nlattr *bands[NL80211_BAND_ATTR_MAX + 1];
-@@ -2545,29 +2550,34 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+@@ -2645,29 +2689,35 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
  		[NL80211_FREQUENCY_ATTR_MAX_TX_POWER] = { .type = NLA_U32  },
  	};
  
@@ -59,7 +96,8 @@ index 3be2970..6b38528 100644
  
 -			ch_cmp = nl80211_freq2channel(nla_get_u32(
 -				freqs[NL80211_FREQUENCY_ATTR_FREQ]));
-+			if (!freqs[NL80211_FREQUENCY_ATTR_FREQ] ||
++			if (freqs[NL80211_FREQUENCY_ATTR_DISABLED] ||
++			    !freqs[NL80211_FREQUENCY_ATTR_FREQ] ||
 +			    !freqs[NL80211_FREQUENCY_ATTR_MAX_TX_POWER])
 +				continue;
 +
@@ -79,7 +117,7 @@ index 3be2970..6b38528 100644
  			}
  		}
  	}
-@@ -2577,41 +2587,56 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+@@ -2677,41 +2727,58 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
  
  static int nl80211_get_txpwrlist(const char *ifname, char *buf, int *len)
  {
@@ -98,6 +136,8 @@ index 3be2970..6b38528 100644
 -	if (nl80211_get_channel(ifname, &ch_cur))
 -		ch_cur = 0;
 +	if (nl80211_get_frequency(ifname, &txpwrlist.freq) || txpwrlist.freq <= 0)
++		txpwrlist.freq = nl80211_disabled_freq(ifname);
++	if (txpwrlist.freq <= 0)
 +		goto out;
  
 -	/* initialize the value pointer with channel for callback */

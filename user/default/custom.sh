@@ -85,6 +85,7 @@ for file in \
     patches/922-wifi-iwinfo-band.patch \
     patches/610-w1700k-power-30.patch \
     patches/998-single-wiphy.patch \
+    patches/999-luci-txpower.patch \
     tree/target/linux/airoha/patches-6.18/624-net-pcs-airoha-fix-rx-calibration.patch \
     tree/target/linux/airoha/patches-6.18/625-net-pcs-airoha-fix-USXGMII-rate-adaptation-on-speed.patch \
     tree/target/linux/airoha/patches-6.18/626-net-pcs-airoha-gate-in-band-USXGMII-on-completed-AN.patch \
@@ -222,6 +223,9 @@ apply_patch 922-wifi-iwinfo-band.patch
 mkdir -p feeds/luci/modules/luci-mod-status/patches
 cp -f "$PATCH_DIR/patches/998-single-wiphy.patch" \
     feeds/luci/modules/luci-mod-status/patches/998-single-wiphy.patch
+mkdir -p feeds/luci/modules/luci-mod-network/patches
+cp -f "$PATCH_DIR/patches/999-luci-txpower.patch" \
+    feeds/luci/modules/luci-mod-network/patches/999-luci-txpower.patch
 
 # Status LED colors: upgrade green, running white; keep native boot/failsafe.
 DTS=target/linux/airoha/dts/an7581-w1700k-ubi.dts
