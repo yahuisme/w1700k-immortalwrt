@@ -34,6 +34,10 @@ REVIEWED = {
     'fb3b70ae51e158cb7a9aaa3ad243ced388c87387616eb85e8c54e0e6851c987e',
     '5e6b287bf568615dc34641241c824aa49f32cc4ef827afcb4e41ebe8219971fb',
 }
+# Only the exact reviewed prebuilt-Rust profile may bypass the selector veto.
+PREBUILT_CONFIG = 'a4ba214777735b4f214e441c3f146087cd136ae11925e89fd99e58277e216b2a'
+PREBUILT_SOURCE = '078ca5cf496e6057ca73eb36f57c41740319b14c523c7f5f6919a803af490d13'
+PREBUILT_INPUTS = ('toolchain/info.mk', 'include/rust-host-build.mk', 'include/rust-values.mk')
 FIXED_INPUTS = ('Makefile', 'rules.mk', 'package/Makefile', 'target/Makefile',
                 'toolchain/Makefile', *('include/' + name for name in (
                     'autotools.mk', 'cmake.mk', 'debug.mk', 'depends.mk', 'download.mk',
@@ -79,8 +83,8 @@ def serialized(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
 
 
-def inventory(root):
-    paths = set(root / name for name in FIXED_INPUTS)
+def inventory(root, extra=()):
+    paths = set(root / name for name in (*FIXED_INPUTS, *extra))
     # Aurora's rootfs helper includes this generated makefile at parse time.
     # Hash it when present; legacy/MX trees without it keep their existing lock.
     external = root / '.external-packages.mk'
@@ -156,13 +160,15 @@ def key(root, builder, tc_key):
     if any((root / name).exists() or (root / name).is_symlink() for name in ESCAPES):
         raise ValueError('unreviewed make/source escape')
     raw, values = configuration(root)
-    source = inventory(root)
-    # Rust host tools load additional include/rust-*.mk inputs outside this
-    # reviewed early C/C++ closure. Keep those configurations fully TC-bound.
-    # Native make tests nonempty, not == y (explicit n/m also enable branches).
-    independent = (source in REVIEWED
-                   and not any(values.get('CONFIG_' + name) for name in BOUND_SELECTORS)
-                   and values.get('CONFIG_RUST_TOOLCHAIN_HOST_PATH', '""') == '""')
+    if hashlib.sha256(raw).hexdigest() == PREBUILT_CONFIG:
+        source = inventory(root, PREBUILT_INPUTS)
+        independent = source == PREBUILT_SOURCE
+    else:
+        source = inventory(root)
+        # Native make treats even explicit n/m as nonempty.
+        independent = (source in REVIEWED
+                       and not any(values.get('CONFIG_' + name) for name in BOUND_SELECTORS)
+                       and values.get('CONFIG_RUST_TOOLCHAIN_HOST_PATH', '""') == '""')
     environment = {name: os.environ.get(name) for name in ENVIRONMENT}
     host = os.uname()
     data = ['bootstrap-v3', builder, [host.sysname, host.release, host.version, host.machine], str(root), EPOCH,

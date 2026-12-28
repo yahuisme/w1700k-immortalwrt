@@ -477,13 +477,20 @@ class BootstrapTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('BOOTSTRAP_SOURCE'), 'requires customized source')
 class PreparedBootstrapTests(unittest.TestCase):
+    def assert_reviewed(self, module, root):
+        if hashlib.sha256((root / '.config').read_bytes()).hexdigest() == module.PREBUILT_CONFIG:
+            self.assertEqual(module.inventory(root, module.PREBUILT_INPUTS), module.PREBUILT_SOURCE)
+            return module.PREBUILT_INPUTS
+        self.assertIn(module.inventory(root), module.REVIEWED)
+        return ()
+
     def test_current_customized_inventory_supports_independent_reuse(self):
         spec = importlib.util.spec_from_file_location('prepared_bootstrap', SCRIPT)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         root = Path(os.environ['BOOTSTRAP_SOURCE'])
-        self.assertIn(module.inventory(root), module.REVIEWED)
+        self.assert_reviewed(module, root)
         self.assertEqual(module.key(root, 'builder', 'tc-one'),
                          module.key(root, 'builder', 'tc-two'))
         # Exercise the production CLI and its unmodified reviewed allowlist too.
@@ -516,12 +523,12 @@ class PreparedBootstrapTests(unittest.TestCase):
             for name in ('tools', 'scripts'):
                 shutil.copytree(source / name, root / name, symlinks=True,
                                 ignore=ignored_generated)
-            for name in (*module.FIXED_INPUTS, '.config', '.external-packages.mk'):
+            for name in (*module.FIXED_INPUTS, *module.PREBUILT_INPUTS, '.config', '.external-packages.mk'):
                 src, dst = source / name, root / name
                 if src.is_file():
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(src, dst)
-            self.assertIn(module.inventory(root), module.REVIEWED)
+            extra = self.assert_reviewed(module, root)
             baseline = module.key(root, 'builder', 'tc-one')
             self.assertEqual(baseline, module.key(root, 'builder', 'tc-two'))
             # These later world/runtime inputs do not produce the early snapshot.
@@ -535,6 +542,7 @@ class PreparedBootstrapTests(unittest.TestCase):
                          'tools/ccache/patches/100-honour-copts.patch',
                          'tools/meson/files/openwrt-native.txt.in',
                          'scripts/download.pl', 'include/rootfs.mk', 'include/host-build.mk',
+                         *extra,
                          '.external-packages.mk'):
                 p = root / name
                 original = p.read_bytes() if p.exists() else None
@@ -590,7 +598,9 @@ class PreparedBootstrapTests(unittest.TestCase):
                                'BUILD_BINDGEN', 'USE_CBINDGEN', 'USE_CORROSION',
                                'RUST_SCCACHE'):
                     with self.subTest(selector=symbol):
-                        cfg.write_bytes(original + ('\nCONFIG_' + symbol + '=y\n').encode())
+                        prefix = f'CONFIG_{symbol}='.encode()
+                        clean = b''.join(line for line in original.splitlines(True) if not line.startswith(prefix))
+                        cfg.write_bytes(clean + b'\n' + prefix + b'y\n')
                         self.assertNotEqual(module.key(root, 'builder', 'tc-one'),
                                             module.key(root, 'builder', 'tc-two'))
             finally:

@@ -179,6 +179,14 @@ class NativeFixes(unittest.TestCase):
             self.assertEqual(source.count(b'DL_FLAG_AUTOREMOVE_SUPPLIER'), 1)
             self.assertEqual(path.read_bytes(), source.replace(b'DL_FLAG_AUTOREMOVE_SUPPLIER',
                                                                b'DL_FLAG_AUTOREMOVE_CONSUMER'))
+        before = npu.read_bytes()
+        start = before.index(b'static int airoha_npu_ppe_deinit(')
+        alloc = before.index(b'\tppe_data = kzalloc(', start)
+        self.assertLess(alloc, before.index(b'\n}', start))
+        cleanup = (b'\tif (npu->stats) {\n\t\tdevm_iounmap(npu->dev, npu->stats);\n'
+                   b'\t\tnpu->stats = NULL;\n\t}\n\n')
+        apply(kernel, next(directory.glob('928-*.patch')).read_bytes())
+        self.assertEqual(npu.read_bytes(), before[:alloc] + cleanup + before[alloc:])
         return mt
 
     def test_default_profile_applies_exact_ordered_sources(self):
@@ -487,7 +495,7 @@ platform_check_image "$@"
     def test_source_drift_absorption_and_conflicts_stop_before_copy(self):
         for fault in ('version', 'mirror', 'native-patch', 'native-extra', 'series', 'series-link', 'cbc-absorbed',
                       'collision', 'symlink', 'mailbox-drift', 'mailbox-collision',
-                      'mailbox-symlink', 'mailbox-irq', 'mailbox-links',
+                      'mailbox-symlink', 'mailbox-irq', 'mailbox-links', 'mailbox-stats',
                       'pcs-collision', 'pcs-symlink', 'patch-reject-cbc'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
@@ -523,7 +531,7 @@ platform_check_image "$@"
                 if fault == 'mailbox-drift':
                     (work / MAILBOX).write_text('new upstream predecessor\n')
                 if fault.startswith('mailbox-') and fault != 'mailbox-drift':
-                    number = {'mailbox-irq': '926', 'mailbox-links': '927'}.get(fault, '925')
+                    number = {'mailbox-irq': '926', 'mailbox-links': '927', 'mailbox-stats': '928'}.get(fault, '925')
                     p = (work / MAILBOX_ORDER).with_name(f'{number}-upstream.patch')
                     if fault == 'mailbox-symlink':
                         p.symlink_to('absent')
