@@ -110,10 +110,27 @@ class IwinfoScan(unittest.TestCase):
         self.assertNotIn('disabled', body)
         self.assertNotIn('iwinfo_ifdown(ifname)', body[:body.index('/* WPA supplicant */')])
 
+    def test_filter_before_consuming_scan_slots(self):
+        mode = function(self.source, 'nl80211_get_mode_cb')
+        self.assertIn('mask && !(mask & (mask - 1))', mode)
+        self.assertIn('NL80211_ATTR_WIPHY_FREQ', mode)
+        cb = function(self.source, 'nl80211_get_scanlist_cb')
+        self.assertLess(cb.index('sl->band &&'), cb.index('memset(sl->e'))
+        self.assertIn('!= sl->band', cb)
+        self.assertIn('.band = band,', function(self.source, 'nl80211_get_scanlist_nl'))
+        scan = function(self.source, 'nl80211_get_scanlist')
+        self.assertIn('!nl80211_is_ifname(ifname)', scan)
+        self.assertIn('nl80211_get_scanlist_nl(ifname, buf, len, data.band)', scan)
+
+    def test_failed_second_ifup_still_restores_ap(self):
+        scan = function(self.source, 'nl80211_get_scanlist')
+        self.assertIn('IWINFO_OPMODE_MASTER && was_up', scan)
+        retry = scan[scan.index('restore = true;'):]
+        self.assertRegex(retry, r'if \(!iwinfo_ifup\(res\)\)\s+goto out;')
+        self.assertRegex(retry, r'out:\s+nl80211_ifdel\(res\);\s+if \(restore\)\s+\{\s+if \(!iwinfo_ifup\(ifname\)\)\s+rv = -1;\s+nl80211_hostapd_hup\(ifname\);')
+
     def test_pinned_immortalwrt_recipe_uses_verified_iwinfo_source(self):
         manifest = json.loads((FIXTURES / 'manifest.json').read_text())
-        # The Makefile and predecessor are also identical at the historical
-        # OpenWrt revision in the manifest; the suite needs only one replay.
         self.assertRegex(manifest['revisions']['immortalwrt'], r'^[0-9a-f]{40}$')
         recipe = (FIXTURES / 'Makefile.fixture').read_text()
         self.assertIn('PKG_SOURCE_VERSION:=' + manifest['revisions']['iwinfo'], recipe)

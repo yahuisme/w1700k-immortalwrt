@@ -21,7 +21,7 @@
 | 无线功率 | `610` | 保留 US 高频 5 GHz 与 6 GHz 的本地规则；[OpenW1700k][A] |
 | 无线功率 | `920`、`921` | 非 MLO AP 按 BSS 设置功率、小数 dBm 向零取整；本项目、[OpenWrt `cf4cc7b`](https://github.com/openwrt/openwrt/commit/cf4cc7b5492a1b4e8b3df9a3377cebfb1e80d1f3) |
 | 无线扫描 | wifi-scripts `922` | 按显式射频索引和频段过滤扫描缓存，保留共享接口的所有结果；[OpenWrt #28029](https://github.com/openwrt/openwrt/pull/28029) |
-| 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按实际频率列出功率；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |
+| 无线扫描 | iwinfo `998`、`999` | 按射频扫描，按实际频率列出功率；参考 [iwinfo #56](https://github.com/openwrt/iwinfo/pull/56) 在单射频 AP 写入扫描结果前过滤其他频段，临时接口启动失败也恢复原 AP；基于[原生多射频补丁](https://github.com/openwrt/openwrt/blob/dab12e766366dceb149e70aa1155005b6a571299/package/network/utils/iwinfo/patches/100-multi_radio.patch)及 [OpenW1700k][B] |
 | LuCI | `998` | 单 PHY 多射频的信道分析；Gilly1970 |
 
 ### 无线功率限制
@@ -41,7 +41,6 @@
 | Airoha | `925` | 先写命令再通知 NPU；[OpenWrt #26812 首个提交](https://github.com/openwrt/openwrt/pull/26812/commits/49661833555b360e024950cf0a1466f0cd027cd5) |
 | Airoha | `926` | 仅确认当前无线 RX 队列的 NPU 中断，保留另一队列的待处理中断；[Linux 7dd7820c60](https://github.com/torvalds/linux/commit/7dd7820c60718d3beebe94dca67a6883cb9d7229) |
 | Airoha | `927` | 消费者探测失败或解绑时清理 NPU 和 PPE 设备链接；[Linux f3c90fdda1](https://github.com/torvalds/linux/commit/f3c90fdda1eae4766265e6d86b559c107285cfc6) |
-| Airoha | `928` | 以太网驱动解绑时释放 NPU 的 PPE 统计映射，避免重复探测后残留；[Linux 2a4f535904](https://github.com/torvalds/linux/commit/2a4f53590464357b76e3d45847e41cda2f6bb87b) |
 | 风扇 | `003` | 只初始化识别到的 NCT7802，写入失败时尝试恢复自动控制；[OpenWrt #26929](https://github.com/openwrt/openwrt/pull/26929) |
 | NPU | `010` | 为 MT7996 的 TX 缓冲区索引预留 56 KiB，避免初始化覆盖 BA 区；[OpenWrt #27405](https://github.com/openwrt/openwrt/pull/27405) |
 | 温度监测 | `004` | 停用未接线的 RTD2，避免显示虚假高温，保留自动风扇控制；[OpenWrt #27037](https://github.com/openwrt/openwrt/pull/27037) |

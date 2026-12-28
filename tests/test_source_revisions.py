@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class SourceRevisionTests(unittest.TestCase):
     def test_nested_prepare_logs_and_failures(self):
         block = render(step('inputs')['run'], {})
-        for phase in ('', 'wrong-source', 'wrong-branch', 'fetch', 'git-access', 'feed-revision', 'update', 'install', 'custom', 'go-hook'):
+        for phase in ('', 'wrong-source', 'wrong-branch', 'fetch', 'git-access', 'feed-revision', 'update', 'index', 'install', 'custom', 'go-hook'):
             with self.subTest(phase=phase), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 source = base / 'source'
@@ -36,6 +36,10 @@ class SourceRevisionTests(unittest.TestCase):
                 feeds.write_text('#!/bin/bash\nprintf "feeds %s\\n" "$*" >> "$LOG"\n'
                                  'cmp feeds.conf ../expected || exit 18\n'
                                  '[ "$1" != "$FAIL" ] || exit 19\n'
+                                 'if [ "$1" = update ]; then\n'
+                                 '  for f in packages luci routing telephony; do echo ok > "feeds/$f.index"; done\n'
+                                 '  if [ "$FAIL" = index ]; then : > feeds/telephony.index; fi\n'
+                                 'fi\n'
                                  'if [ "$*" = "list -s" ]; then printf "luci src-git %s fixture-url\\n" "$FEED_SHA"; fi\n')
                 feeds.chmod(0o755)
                 env = dict(os.environ, DK_OPENWRT=str(source), DK_BIN=str(base / 'bin'),
@@ -77,7 +81,7 @@ class SourceRevisionTests(unittest.TestCase):
                 '''
                 result = subprocess.run(['bash', '-eo', 'pipefail', '-c', stub + block],
                                         cwd=base, env=env, text=True, capture_output=True)
-                expected = 1 if phase in ('wrong-source', 'wrong-branch', 'update', 'install') else (19 if phase else 0)
+                expected = 1 if phase in ('wrong-source', 'wrong-branch', 'update', 'index', 'install') else (19 if phase else 0)
                 self.assertEqual(result.returncode, expected, result.stderr)
                 if phase in ('wrong-source', 'wrong-branch'):
                     self.assertIn('Expected official ImmortalWrt master', result.stdout)
@@ -85,6 +89,9 @@ class SourceRevisionTests(unittest.TestCase):
                     self.assertFalse((base / 'output').exists())
                     continue
                 calls = (base / 'calls').read_text()
+                if phase == 'index':
+                    self.assertNotIn('feeds install', calls)
+                    self.assertIn('telephony.index', result.stderr)
                 if phase:
                     self.assertNotIn('\nkey\n', '\n' + calls)
                     self.assertFalse((base / 'output').exists())

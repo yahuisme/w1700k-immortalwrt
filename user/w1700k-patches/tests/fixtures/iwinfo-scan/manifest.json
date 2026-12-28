@@ -1,14 +1,13 @@
 {
   "revisions": {
-    "iwinfo": "66bdd1a071895d91babc9b9228bb84626bbce226",
-    "openwrt": "dab12e766366dceb149e70aa1155005b6a571299",
-    "immortalwrt": "4765b657625ec5bbda74b44400465fe043802b30"
+    "iwinfo": "fddb86425d7ac61b7366a43236647ab7756768cc",
+    "immortalwrt": "b84931d5b1951dbbf320bb0f5d0c0e8dfbba4948"
   },
   "files": {
     "iwinfo_nl80211.c.fixture": {
       "source": "iwinfo_nl80211.c",
-      "sha256": "ceb8796155248be576e64f44259c4fd65a271e362804db6143d1cb682d1c93c0",
-      "git_blob": "3be29701932abcb6b3453c852b2220d56b8e0c4a"
+      "sha256": "cac444b78667ce3c57dd394fe3885b8723fa89200cdc3036683fcc45acda5b38",
+      "git_blob": "4dedff4f5b2cba7b25bf3753620d4a178c5c3160"
     },
     "nl80211.h.fixture": {
       "source": "api/nl80211.h",
@@ -16,10 +15,10 @@
       "git_blob": "6e96ad9d7a9825e16b9b35c9394a3ab59a44ad0f"
     },
     "100-multi_radio.patch.fixture": {
-      "sha256": "c22916327b54090c5aa26151c8abef496ee768778c859fd5936b7b8b6e26b85b"
+      "sha256": "75be508c242fa2e0d1b16388f245414e092b5fe0f26864055a55eccd388ee932"
     },
     "Makefile.fixture": {
-      "sha256": "c4eb7be498300a4e823df8a0dda86738d3dc7e4334d8f039cbbd4bf4efe01135"
+      "sha256": "294749f54bd7a6e876335b26448d025b5f377051471a3a37cdd6e24391e1b12c"
     }
   }
 }

@@ -27,6 +27,7 @@
 #include <glob.h>
 #include <fnmatch.h>
 #include <stdarg.h>
+#include <endian.h>
 #include <stdlib.h>
 
 #include "iwinfo_nl80211.h"
@@ -1276,7 +1277,7 @@ static int nl80211_get_ssid_bssid_cb(struct nl_msg *msg, void *arg)
 			ie = nla_data(bss[NL80211_BSS_INFORMATION_ELEMENTS]);
 			ielen = nla_len(bss[NL80211_BSS_INFORMATION_ELEMENTS]);
 
-			while (ielen >= 2 && ielen >= ie[1])
+			while (ielen >= 2 && ielen >= ie[1] + 2)
 			{
 				if (ie[0] == 0)
 				{
@@ -2655,6 +2656,7 @@ static void nl80211_get_scancrypto(char *spec, struct iwinfo_crypto_entry *c)
 struct nl80211_scanlist {
 	struct iwinfo_scanlist_entry *e;
 	int len;
+	int max;
 };
 
 
@@ -2662,6 +2664,10 @@ static void nl80211_get_scanlist_he_operation(unsigned char len,
 		unsigned char *ie, struct iwinfo_scanlist_entry *e)
 {
 	uint8_t offset = 6;
+
+	/* HE Operation Parameters, BSS Color Info, Basic HE-MCS And NSS Set */
+	if (len < offset)
+		return;
 
 	/* 6 GHz Operation Info not present */
 	if (!(ie[2] & 0x02))
@@ -2687,11 +2693,12 @@ static void nl80211_get_scanlist_he_operation(unsigned char len,
 static void nl80211_get_scanlist_eht_operation(unsigned char len,
 		unsigned char *ie, struct iwinfo_scanlist_entry *e)
 {
-	/* EHT Operation Info not present */
-	if (!(ie[0] & 0x01))
+	/* EHT Operation Parameters, Basic EHT-MCS And NSS Set, EHT Operation Info */
+	if (len < 8)
 		return;
 
-	if (len < 8)
+	/* EHT Operation Info not present */
+	if (!(ie[0] & 0x01))
 		return;
 
 	e->eht_chan_info.chan_width = ie[5] & 0x07;
@@ -2726,7 +2733,7 @@ static void nl80211_get_scanlist_ie(struct nlattr **bss,
 	static unsigned char ms_oui[3] = { 0x00, 0x50, 0xf2 };
 	int len;
 
-	while (ielen >= 2 && ielen >= ie[1])
+	while (ielen >= 2 && ielen >= ie[1] + 2)
 	{
 		switch (ie[0])
 		{
@@ -2804,6 +2811,11 @@ static int nl80211_get_scanlist_cb(struct nl_msg *msg, void *arg)
 		return NL_SKIP;
 	}
 
+	/* The caller's buffer holds at most sl->max entries. Skip instead of
+	 * stopping, so the rest of the dump is still consumed from the socket. */
+	if (sl->len >= sl->max)
+		return NL_SKIP;
+
 	if (bss[NL80211_BSS_CAPABILITY])
 		caps = nla_get_u16(bss[NL80211_BSS_CAPABILITY]);
 	else
@@ -2862,7 +2874,10 @@ static int nl80211_get_scanlist_cb(struct nl_msg *msg, void *arg)
 
 static int nl80211_get_scanlist_nl(const char *ifname, char *buf, int *len)
 {
-	struct nl80211_scanlist sl = { .e = (struct iwinfo_scanlist_entry *)buf };
+	struct nl80211_scanlist sl = {
+		.e = (struct iwinfo_scanlist_entry *)buf,
+		.max = IWINFO_BUFSIZE / sizeof(struct iwinfo_scanlist_entry),
+	};
 
 	if (nl80211_request(ifname, NL80211_CMD_TRIGGER_SCAN, 0, NULL, NULL))
 		goto out;
@@ -3340,6 +3355,9 @@ struct nl80211_modes
 
 static void nl80211_eval_modelist(struct nl80211_modes *m)
 {
+	uint16_t he_cap = le16toh(m->he_phy_cap[0]);
+	uint16_t eht_cap = le16toh(m->eht_phy_cap[0]);
+
 	/* Treat any nonzero capability as 11n */
 	if (m->nl_ht > 0)
 	{
@@ -3350,33 +3368,33 @@ static void nl80211_eval_modelist(struct nl80211_modes *m)
 			m->ht |= IWINFO_HTMODE_HT40;
 	}
 
-	if (m->he_phy_cap[0] != 0) {
+	if (he_cap) {
 		m->hw |= IWINFO_80211_AX;
 		m->ht |= IWINFO_HTMODE_HE20;
 
-		if (m->he_phy_cap[0] & BIT(9))
+		if (he_cap & BIT(9))
 			m->ht |= IWINFO_HTMODE_HE40;
-		if (m->he_phy_cap[0] & BIT(10))
+		if (he_cap & BIT(10))
 			m->ht |= IWINFO_HTMODE_HE40 | IWINFO_HTMODE_HE80;
-		if (m->he_phy_cap[0] & BIT(11))
+		if (he_cap & BIT(11))
 			m->ht |= IWINFO_HTMODE_HE160;
-		if (m->he_phy_cap[0] & BIT(12))
+		if (he_cap & BIT(12))
 			m->ht |= IWINFO_HTMODE_HE160 | IWINFO_HTMODE_HE80_80;
 	}
 
-	if (m->eht_phy_cap[0] != 0) {
+	if (eht_cap) {
 		m->hw |= IWINFO_80211_BE;
 		m->ht |= IWINFO_HTMODE_EHT20;
 
-		if (m->he_phy_cap[0] & BIT(9))
+		if (he_cap & BIT(9))
 			m->ht |= IWINFO_HTMODE_EHT40;
-		if (m->he_phy_cap[0] & BIT(10))
+		if (he_cap & BIT(10))
 			m->ht |= IWINFO_HTMODE_EHT40 | IWINFO_HTMODE_EHT80;
-		if (m->he_phy_cap[0] & BIT(11))
+		if (he_cap & BIT(11))
 			m->ht |= IWINFO_HTMODE_EHT160;
-		if (m->he_phy_cap[0] & BIT(12))
+		if (he_cap & BIT(12))
 			m->ht |= IWINFO_HTMODE_EHT160 | IWINFO_HTMODE_EHT80_80;
-		if ((m->eht_phy_cap[0] & BIT(9)) && (m->bands & IWINFO_BAND_6))
+		if ((eht_cap & BIT(9)) && (m->bands & IWINFO_BAND_6))
 			m->ht |= IWINFO_HTMODE_EHT320;
 	}
 

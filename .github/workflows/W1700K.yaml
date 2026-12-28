@@ -113,6 +113,9 @@ jobs:
           ln -sT "$DK_BIN" bin
           ln -sT /dlcache dl
           ./scripts/feeds update -a >/dev/null || { echo "::error::feeds update failed"; exit 1; }
+          for feed in packages luci routing telephony; do
+            test -s "feeds/$feed.index" || { echo "::error::Missing or empty feeds/$feed.index" >&2; exit 1; }
+          done
           ./scripts/feeds install -a >/dev/null || { echo "::error::feeds install failed"; exit 1; }
           cp $DK_PROFILE/config.diff .config
           echo "CONFIG_CCACHE_DIR=\"/ghcache\"" >> .config
