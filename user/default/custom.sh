@@ -36,16 +36,11 @@ sed -i "s/'192\.168\.1\.1'/'192.168.8.1'/g" "$FLASH_JS"
 [ "$(count_literal "'192.168.8.1'" "$FLASH_JS")" -eq 3 ] || exit 1
 
 # -------------------------------------------------
-# Fetch W1700K LuCI apps from user's packages repo
-# -------------------------------------------------
-# luci-app-wifi7 / luci-app-airoha-npu /
-# luci-app-airoha-flowsense / luci-app-airoha-fancontrol
-# are maintained in yahuisme/packages with native LuCI UI,
-# built-in 100% i18n, and strict platform safety checks.
+# Import the device apps and HomeProxy stack from one packages revision.
 PKG_REPO=$(mktemp -d)
 trap 'rm -rf "$PKG_REPO"' EXIT
 
-if ! git clone --depth=1 https://github.com/yahuisme/packages.git "$PKG_REPO"; then
+if ! git clone --depth=1 https://github.com/yahuisme/packages.git --branch main "$PKG_REPO"; then
     echo "ERROR: Failed to clone user packages repo!"
     exit 1
 fi
@@ -53,9 +48,25 @@ PKG_SHA=$(git -C "$PKG_REPO" rev-parse HEAD)
 PKG_URL=$(git -C "$PKG_REPO" remote get-url origin)
 printf 'yahuisme/packages\t%s\t%s\n' "$PKG_URL" "$PKG_SHA" > .custom-revisions.tsv
 echo "yahuisme/packages: $PKG_SHA"
-cp -r "$PKG_REPO/luci-app-wifi7" "$PKG_REPO/luci-app-airoha-npu" \
-      "$PKG_REPO/luci-app-airoha-flowsense" \
-      "$PKG_REPO/luci-app-airoha-fancontrol" package/
+recipes=(luci-app-wifi7 luci-app-airoha-npu luci-app-airoha-flowsense luci-app-airoha-fancontrol
+         luci-app-homeproxy sing-box-tiny)
+for name in "${recipes[@]}"; do
+    test -s "$PKG_REPO/$name/Makefile" || { echo "ERROR: missing $name/Makefile" >&2; exit 1; }
+done
+# Keep only the custom recipes and the tiny provider during the metadata rescan.
+if [[ -e package/sing-box || -L package/sing-box ]]; then
+    echo "ERROR: unexpected package/sing-box recipe" >&2
+    exit 1
+fi
+if [ -d package/feeds ]; then
+    for name in sing-box "${recipes[@]}"; do
+        find package/feeds -type l -name "$name" -delete
+    done
+fi
+for name in "${recipes[@]}"; do
+    rm -rf -- "package/$name"
+    cp -a -- "$PKG_REPO/$name" "package/$name"
+done
 
 # Required patches are versioned with the firmware workflow.
 PATCH_DIR="$DK_USER/w1700k-patches"

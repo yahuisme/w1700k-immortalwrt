@@ -229,7 +229,7 @@ class CachePublicationIntegrationTests(unittest.TestCase):
                 (base / '.external-packages/provenance.json').write_text('{')
             if fault == 'validation':
                 (base / '.config').write_text('CONFIG_TARGET_wrong=y\n')
-            if fault == 'missing-curl' or fault.startswith('missing-kmod-'):
+            if fault.startswith('missing-'):
                 config = base / '.config'
                 config.write_text(config.read_text().replace('CONFIG_PACKAGE_' + fault[8:] + '=y\n', ''))
             if fault == 'pre-stage-corruption':
@@ -477,7 +477,8 @@ export -f make docker_exec sudo git
                     self.assertEqual(outcomes['Save compiler cache'], 'skipped', log)
 
     def test_missing_required_dependencies_never_stage_or_publish(self):
-        for package in ('curl', 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag', 'kmod-netlink-diag'):
+        for package in ('curl', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun',
+                        'kmod-inet-diag', 'kmod-netlink-diag'):
             with self.subTest(package=package):
                 outcomes, _, inventory, log = self.replay('missing-' + package)
                 self.assertEqual(outcomes['Validate formal firmware'], 'failure', log)

@@ -14,12 +14,16 @@ USTEER = ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn')
 class ProfileConfigurationTests(unittest.TestCase):
     def test_curl_and_network_support_modules_are_explicitly_preinstalled(self):
         lines = PROFILE.read_text().splitlines()
-        for package in ('curl', 'kmod-inet-diag', 'kmod-netlink-diag', 'kmod-nft-tproxy', 'kmod-tun'):
+        for package in ('curl', 'kmod-inet-diag', 'kmod-netlink-diag', 'kmod-nft-tproxy', 'kmod-tun',
+                        'luci-app-homeproxy', 'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full'):
             with self.subTest(package=package):
                 entries = [line for line in lines
                            if line.startswith(f'CONFIG_PACKAGE_{package}=') or
                            line == f'# CONFIG_PACKAGE_{package} is not set']
                 self.assertEqual(entries, [f'CONFIG_PACKAGE_{package}=y'])
+
+        self.assertEqual([line for line in lines if line.startswith('CONFIG_PACKAGE_sing-box=') or
+                          line == '# CONFIG_PACKAGE_sing-box is not set'], ['CONFIG_PACKAGE_sing-box=n'])
 
     def test_optional_packages_are_left_to_upstream_selection(self):
         symbols = set(re.findall(r'^(?:# )?CONFIG_PACKAGE_([^= ]+)', PROFILE.read_text(), re.M))

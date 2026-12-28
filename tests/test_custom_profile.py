@@ -65,17 +65,24 @@ class CustomProfile(unittest.TestCase):
     local dest="${@: -1}"
     printf '%s' "$dest" > clone-path
     [ "$MODE" != clone-failure ] || return 1
-    for pkg in luci-app-wifi7 luci-app-airoha-npu luci-app-airoha-flowsense luci-app-airoha-fancontrol; do
+    for pkg in luci-app-wifi7 luci-app-airoha-npu luci-app-airoha-flowsense luci-app-airoha-fancontrol luci-app-homeproxy sing-box-tiny; do
         mkdir -p "$dest/$pkg"
-        touch "$dest/$pkg/Makefile"
+        printf "%s" "$pkg" > "$dest/$pkg/Makefile"
     done
     [ "$MODE" != missing-package ] || rm -r "$dest/luci-app-wifi7"
+    [ "$MODE" != missing-app ] || rm "$dest/luci-app-homeproxy/Makefile"
+    [ "$MODE" != empty-core ] || : > "$dest/sing-box-tiny/Makefile"
 }
 '''
-        for mode in ('success', 'clone-failure', 'missing-package'):
+        for mode in ('success', 'clone-failure', 'missing-package', 'missing-app', 'empty-core', 'conflict'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 work = Path(tmp)
-                (work / 'package').mkdir()
+                feed = work / 'package/feeds/test'
+                feed.mkdir(parents=True)
+                for name in ('sing-box', 'sing-box-tiny', 'luci-app-homeproxy', 'ttyd'):
+                    (feed / name).symlink_to(work / 'upstream' / name)
+                if mode == 'conflict':
+                    (work / 'package/sing-box').mkdir()
                 result = subprocess.run(['bash', '-ec', mock + fragment + '\ntouch reached'], cwd=work,
                                         env=dict(os.environ, MODE=mode, TMPDIR=tmp), text=True, capture_output=True)
                 self.assertEqual(result.returncode == 0, mode == 'success', result.stderr)
@@ -83,7 +90,11 @@ class CustomProfile(unittest.TestCase):
                 self.assertEqual((work / 'reached').exists(), mode == 'success')
                 if mode == 'success':
                     self.assertIn('yahuisme/packages: ' + '456'.zfill(40), result.stdout)
-                    self.assertEqual(len(list((work / 'package').glob('*/Makefile'))), 4)
+                    self.assertEqual({p.name for p in feed.iterdir()}, {'ttyd'})
+                    recipes = {p.parent.name: p.read_text() for p in (work / 'package').glob('*/Makefile')}
+                    self.assertEqual(len(recipes), 6)
+                    for name in ('luci-app-homeproxy', 'sing-box-tiny'):
+                        self.assertEqual(recipes[name], name)
 
 
 if __name__ == '__main__':

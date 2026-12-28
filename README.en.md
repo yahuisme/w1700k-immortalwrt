@@ -33,6 +33,7 @@ Direct upgrades require the corrected Chainloader. Reset button recovery require
 | [Fan control](https://github.com/yahuisme/packages/tree/main/luci-app-airoha-fancontrol) | Set the temperature curve and fan speed. |
 | [FlowSense](https://github.com/yahuisme/packages/tree/main/luci-app-airoha-flowsense) | Manage network traffic and hardware acceleration. |
 | [WiFi 7](https://github.com/yahuisme/packages/tree/main/luci-app-wifi7) | Manage wireless radios and MLO. |
+| [HomeProxy](https://github.com/yahuisme/packages/tree/main/luci-app-homeproxy) | Manage proxy connections. Includes sing-box-tiny. Requires configuration. |
 | Aurora settings | Customize the theme and interface. |
 | Web terminal | Access the command line in a browser. |
 | Wake on LAN | Wake devices on your local network. |

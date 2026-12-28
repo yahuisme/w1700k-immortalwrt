@@ -117,7 +117,7 @@ class BuildRecordTests(unittest.TestCase):
     def test_actual_custom_clone_record_fragments(self):
         script = (ROOT / 'user/default/custom.sh').read_text()
         start = script.index('PKG_SHA=$(git -C "$PKG_REPO" rev-parse HEAD)')
-        first = script[start:script.index('cp -r "$PKG_REPO/luci-app-wifi7"', start)]
+        first = script[start:script.index('recipes=(', start)]
 
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

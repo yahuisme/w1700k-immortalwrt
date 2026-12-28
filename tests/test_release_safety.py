@@ -27,12 +27,12 @@ CONFIG_PACKAGE_u-boot-an7581_gemtek_w1700k=y
 CONFIG_PACKAGE_ubi-utils=y
 CONFIG_PACKAGE_fitblk=y
 '''
-for app in ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'wol', 'ttyd'):
+for app in ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'homeproxy', 'wol', 'ttyd'):
     CONFIG += f'CONFIG_PACKAGE_luci-app-{app}=y\nCONFIG_PACKAGE_luci-i18n-{app}-zh-cn=y\n'
 
 
 CONFIG += ''.join(f'CONFIG_PACKAGE_{pkg}=y\n' for pkg in (
-    'curl', 'etherwake', 'ttyd', 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag',
+    'curl', 'etherwake', 'ttyd', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag',
     'kmod-netlink-diag', 'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn'))
 APK, WPAD, CURL_TLS = 'apk-openssl', 'wpad-openssl', 'OPENSSL'
 CONFIG += 'CONFIG_PACKAGE_kmod-crypto-hw-eip93=y\nCONFIG_PACKAGE_kmod-crypto-cbc=y\n'
@@ -124,8 +124,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse((base / 'firmware').exists())
             self.assertFalse((base / 'output').exists())
 
-    def test_usteer_selection_contract(self):
-        packages = ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn')
+    def test_forbidden_package_selection_contract(self):
+        packages = ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn', 'sing-box')
         for package in packages:
             for state in ('y', 'm', 'n', 'unset', 'absent'):
                 with self.subTest(package=package, state=state), tempfile.TemporaryDirectory() as tmp:
@@ -148,7 +148,8 @@ class ReleaseTests(unittest.TestCase):
         from scripts.validate_firmware import validate, finalize
         packages = ('curl', APK, WPAD, 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag', 'kmod-netlink-diag',
                     'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
-                    'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn')
+                    'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'luci-app-homeproxy',
+                    'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full')
         for package in packages:
             symbol = 'CONFIG_PACKAGE_' + package
             selected = symbol + '=y\n'
@@ -190,13 +191,14 @@ class ReleaseTests(unittest.TestCase):
             output, _ = self.fixture(base)
             manifest, = output.glob('*.manifest')
             original = manifest.read_text()
-            for package in ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn'):
+            for package in ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn', 'sing-box'):
                 manifest.write_text(original + package + ' - 1-r1\n')
                 for gate in (validate, finalize):
                     with self.subTest(package=package, gate=gate), \
                             self.assertRaisesRegex(ValueError, 'Forbidden package: ' + package):
                         gate(base / '.config', base / 'openwrt_bin/targets', MATRIX['system'])
             for package in ('curl', 'kmod-tun', 'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'kmod-br-netfilter',
+                            'luci-app-homeproxy', 'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full',
                             'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn'):
                 row = package + ' - 1-r1\n'
                 self.assertIn(row, original)

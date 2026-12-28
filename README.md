@@ -33,6 +33,7 @@
 | [风扇控制](https://github.com/yahuisme/packages/tree/main/luci-app-airoha-fancontrol) | 设置温控曲线和风扇转速 |
 | [FlowSense](https://github.com/yahuisme/packages/tree/main/luci-app-airoha-flowsense) | 管理网络流量和硬件加速 |
 | [WiFi 7](https://github.com/yahuisme/packages/tree/main/luci-app-wifi7) | 管理无线射频和 MLO |
+| [HomeProxy](https://github.com/yahuisme/packages/tree/main/luci-app-homeproxy) | 管理代理连接，内置 sing-box-tiny，需自行配置 |
 | Aurora 配置 | 调整主题和界面设置 |
 | 网页终端 | 在浏览器中使用命令行 |
 | 网络唤醒 | 远程唤醒局域网设备 |

@@ -11,7 +11,7 @@ import re
 import sys
 
 DEVICE = 'gemtek_w1700k-ubi'
-FORBIDDEN_PACKAGES = ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn')
+FORBIDDEN_PACKAGES = ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn', 'sing-box')
 
 
 def _native_profile(lines, targets, distro, *, installer=False):
@@ -41,10 +41,10 @@ def _native_profile(lines, targets, distro, *, installer=False):
         require(name, 'final target')
     require('TARGET_BOARD', 'final target', '"airoha"')
     require('TARGET_SUBTARGET', 'final target', '"an7581"')
-    apps = ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'wol', 'ttyd')
+    apps = ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'homeproxy', 'wol', 'ttyd')
     applications = ('luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn') + tuple(
         pkg for app in apps for pkg in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn'))
-    dependencies = ('curl', 'etherwake', 'ttyd', 'kmod-nft-tproxy', 'kmod-tun',
+    dependencies = ('curl', 'etherwake', 'ttyd', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun',
                     'kmod-inet-diag', 'kmod-netlink-diag', 'apk-openssl', 'wpad-openssl',
                     'kmod-crypto-hw-eip93', 'kmod-crypto-cbc', 'kmod-br-netfilter', 'kmod-tcp-bbr')
     for label, names in (('application', applications), ('dependency', dependencies)):

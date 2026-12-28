@@ -10,7 +10,8 @@ from test_device_runtime import FLASH_RUN, node
 from test_native_fixes import PLATFORM
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = ('luci-app-wifi7', 'luci-app-airoha-npu', 'luci-app-airoha-flowsense', 'luci-app-airoha-fancontrol')
+APPS = ('luci-app-wifi7', 'luci-app-airoha-npu', 'luci-app-airoha-flowsense', 'luci-app-airoha-fancontrol',
+        'luci-app-homeproxy', 'sing-box-tiny')
 FAN = 'target/linux/airoha/an7581/base-files/etc/init.d/airoha_fan'
 TEMPLATES = tuple('package/base-files/files/' + name for name in (
     'etc/banner', 'etc/device_info', 'etc/openwrt_release', 'etc/openwrt_version',
@@ -97,6 +98,7 @@ echo() { if [ "$*" = 2 ] && [ "$RESTORE" = no ]; then return 1; fi; command echo
                 donor = base / 'apps'
                 for app in APPS:
                     (donor / app).mkdir(parents=True)
+                    (donor / app / 'Makefile').write_text('# fixture\n')
                 work = base / 'source'
                 for name in ('package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh',
                              'package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc',
