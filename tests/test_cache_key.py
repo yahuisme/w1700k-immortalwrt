@@ -193,7 +193,7 @@ class KeyTests(unittest.TestCase):
         alternate.write_text(SCRIPT.read_text().replace('def pack(root, cache, kind, expected):',
                             'def pack(root, cache, kind, expected):\n    # unrelated upload edit'))
         self.assertEqual(before, load(alternate).key(self.root, 'image-sha'))
-        alternate.write_text(SCRIPT.read_text().replace('tc-inputs-v11', 'tc-inputs-test'))
+        alternate.write_text(SCRIPT.read_text().replace('tc-inputs-v12', 'tc-inputs-test'))
         self.assertNotEqual(before, load(alternate).key(self.root, 'image-sha'))
 
     def test_nonnoise_config_values_and_comments_participate(self):
@@ -266,24 +266,57 @@ class KeyTests(unittest.TestCase):
 
 
 class PreparedKernelKeyTests(unittest.TestCase):
+    @staticmethod
+    def copy_inputs(source, cache, tmp):
+        # Copy only the actual fingerprint domain, preserving links. No
+        # build, feeds or compilation prerequisites are needed for hashing.
+        root = Path(tmp) / 'prepared'
+        root.mkdir()
+        subprocess.run(['git', 'init', '-q', str(root)], check=True)
+        if (source / '.gitignore').exists():
+            shutil.copy2(source / '.gitignore', root / '.gitignore')
+        for name in cache.INPUTS:
+            src, dst = source / name, root / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if src.is_dir():
+                shutil.copytree(src, dst, symlinks=True)
+            else:
+                shutil.copy2(src, dst)
+        return root
+
+    def test_reviewed_board_patches_are_target_only(self):
+        source = prepared_source()
+        cache = load(SCRIPT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.copy_inputs(source, cache, tmp)
+            board = root / 'target/linux/airoha/patches-6.18'
+            probe = board / '928-cache-probe.patch'
+            before = cache.key(root, 'prepared-image')
+            probe.write_text('target change')
+            self.assertEqual(before, cache.key(root, 'prepared-image'))
+            probe.write_text('updated target change')
+            self.assertEqual(before, cache.key(root, 'prepared-image'))
+            for name in ('toolchain/kernel-headers/Makefile', 'include/quilt.mk',
+                         'include/kernel-defaults.mk', 'target/linux/airoha/Makefile'):
+                with self.subTest(name=name):
+                    recipe = root / name
+                    original = recipe.read_bytes()
+                    recipe.write_bytes(original + b'\n# unreviewed rules\n')
+                    changed = cache.key(root, 'prepared-image')
+                    self.assertNotEqual(before, changed)
+                    probe.write_text(name)
+                    self.assertNotEqual(changed, cache.key(root, 'prepared-image'))
+                    recipe.write_bytes(original)
+            probe.unlink()
+            probe.symlink_to('missing')
+            with self.assertRaisesRegex(ValueError, 'linked input'):
+                cache.key(root, 'prepared-image')
+
     def test_real_tree_same_path_kernel_inputs(self):
         source = prepared_source()
         cache = load(SCRIPT)
         with tempfile.TemporaryDirectory() as tmp:
-            # Copy only the actual fingerprint domain, preserving links. No
-            # build, feeds or compilation prerequisites are needed for hashing.
-            root = Path(tmp) / 'prepared'
-            root.mkdir()
-            subprocess.run(['git', 'init', '-q', str(root)], check=True)
-            if (source / '.gitignore').exists():
-                shutil.copy2(source / '.gitignore', root / '.gitignore')
-            for name in cache.INPUTS:
-                src, dst = source / name, root / name
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                if src.is_dir():
-                    shutil.copytree(src, dst, symlinks=True)
-                else:
-                    shutil.copy2(src, dst)
+            root = self.copy_inputs(source, cache, tmp)
             declared = (root / 'target/linux/airoha/Makefile').read_text()
             import re
             match = re.search(r'^KERNEL_PATCHVER\s*:?=\s*([0-9]+\.[0-9]+)', declared, re.M)

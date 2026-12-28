@@ -46,8 +46,24 @@ The three explicit generic/Airoha runtime `base-files` overlays and ignored
 declared by the Airoha platform/subtargets are also excluded when every version
 expression is understood and a normal KERNEL_PATCHVER is present. Unknown
 expressions/includes or missing normal versions retain the full generic tree;
-shared/unrecognized roots and symlinks are not excluded by version. Selected
-kernel files/patches and target recipes remain inputs. Input mtimes are normalized to `EPOCH`; completion stamps
+shared/unrecognized roots and symlinks are not excluded by version.
+
+**Airoha board patches (v12).** On ImmortalWrt `b84931d5`, GNU make expands
+`Host/Prepare` in `toolchain/kernel-headers` with the generic kernel inputs
+and its own `./patches`, not the board queue. In `target/linux/airoha` with
+`TARGET_BUILD=1 SUBTARGET=an7581`, `KERNEL_FILE_DEPENDS` includes the board
+queue. The target build directory is never restored from TC.
+
+Only direct `target/linux/airoha/patches-6.18/*.patch` files are omitted
+from the TC digest when the version and reviewed makefiles match. The lock
+hashes their consumer files' binary SHA-256 digests in `key()` order.
+Recheck both expansions before refreshing it. Unrecognized rules revert to
+full board hashing. Generic kernel inputs, toolchain patches, board recipes
+and the final configuration fingerprint remain covered. Runs `52230369017`
+and `52254124711` differed only in the board input group; adding patch 928
+reproduced that change. The new policy requires a new TC seed.
+
+Input mtimes are normalized to `EPOCH`; completion stamps
 are never touched. PAX archives preserve nanoseconds and restore matching
 `build_dir/host`, `build_dir/toolchain-*`, `staging_dir/host` and
 `staging_dir/toolchain-*` together after clearing old build/staging trees.

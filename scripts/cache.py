@@ -61,7 +61,7 @@ def record_input_group(groups, name, record):
 def key(root, builder):
     # Final defconfig; ignore only hash-only canonical unselected-package noise.
     # Separate zstd writers from old gzip-only workflow revisions.
-    digest = hashlib.sha256(json.dumps(['tc-inputs-v11', builder, os.uname().machine,
+    digest = hashlib.sha256(json.dumps(['tc-inputs-v12', builder, os.uname().machine,
                                       str(root), EPOCH, INPUTS,
                                       key_policy_source(),
                                       hashlib.sha256(cache_config.policy_bytes()).hexdigest()]).encode())
@@ -130,7 +130,20 @@ def key(root, builder):
                 files[str(rel)] = p.read_bytes()
                 modes[str(rel)] = p.stat().st_mode
                 os.utime(p, (EPOCH, EPOCH))
+    # The reviewed kernel-headers recipe uses ./patches, not the board's
+    # patch queue. Unknown consumers keep the full lock (CACHE_KEY_REVIEW.md).
+    consumers = ('toolchain/kernel-headers/Makefile', 'include/kernel.mk',
+                 'include/kernel-defaults.mk', 'include/target.mk', 'include/quilt.mk',
+                 'include/toolchain-build.mk', 'include/host-build.mk',
+                 'target/linux/airoha/Makefile', 'target/linux/airoha/an7581/target.mk')
+    reviewed = False
+    if versions == {'6.18'} and all(path in files for path in consumers):
+        hashes = b''.join(hashlib.sha256(files[path]).digest() for path in consumers)
+        reviewed = hashlib.sha256(hashes).hexdigest() == (
+            'e641b74732d2df6de20e04c668be4c5900e7f98b2028f25bee958221aac7e88c')
     for name, data in sorted(files.items()):
+        if reviewed and re.fullmatch(r'target/linux/airoha/patches-6\.18/[^/]+\.patch', name):
+            continue
         if name == '.config':
             data = cache_config.fingerprint_bytes(data)
         record = json.dumps([name, modes[name], hashlib.sha256(data).hexdigest()]).encode()
