@@ -22,7 +22,7 @@
 +		if (cfgvalue != null && /^\d+(?:\.\d+)?$/.test(cfgvalue) && Number(cfgvalue) < 255 &&
 +		    select.value !== String(cfgvalue)) {
 +			const saved = E('option', { value: cfgvalue, disabled: 'disabled' },
-+				`${cfgvalue} dBm`);
++				`${cfgvalue} dBm (${Math.floor(10 ** (Number(cfgvalue) / 10))} mW)`);
 +			select.add(saved);
 +			saved.selected = true;
 +		}
