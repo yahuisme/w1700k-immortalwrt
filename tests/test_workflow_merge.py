@@ -164,8 +164,12 @@ class WorkflowMergeTests(unittest.TestCase):
         block = render(step('cc_budget')['run'], {'steps.tc_restore.outputs.hit': 'true'})
         self.assertIn('dlcache.py check', block)
         stub = """
-        docker_exec() { [ "$4" != ccache ] || read -r < sync; touch "$4"; }
-        sudo() { if [ "$1" = chown ]; then test -f ccache; else echo ready > sync; echo save=true; fi; }
+        exec 3<>sync
+        docker_exec() {
+            if [ "$4" = ccache ]; then read -rt 2 <&3 || return 23; else echo ready >&3; fi
+            touch "$4"
+        }
+        sudo() { if [ "$1" = chown ]; then test -f ccache; else echo save=true; fi; }
         python3() { test -f dl; }
         """
         with tempfile.TemporaryDirectory() as tmp:
@@ -176,9 +180,10 @@ class WorkflowMergeTests(unittest.TestCase):
     def test_complete_cache_success_denial_and_early_failures(self):
         for warm in (False, True):
             for changed in (False, True):
-                expected = ['ccache'] + ([] if warm else ['toolchain']) + (['dl'] if changed else []) + ['chown', 'admit']
-                cases = [('', 'true', ''), ('', 'false', '')] + [(p, 'true', '') for p in expected]
-                cases += [(fail, 'true', rejected) for rejected in expected[:-2] for fail in ('', 'cleanup')]
+                workers = ['ccache', 'dl'] if changed else ['ccache']
+                expected = ([] if warm else ['toolchain']) + ['chown', 'admit']
+                cases = [('', 'true', ''), ('', 'false', '')] + [(p, 'true', '') for p in workers + expected]
+                cases += [(fail, 'true', rejected) for rejected in workers + expected[:-2] for fail in ('', 'cleanup')]
                 for fail, admit, rejected in cases:
                     with self.subTest(warm=warm, changed=changed, fail=fail, admit=admit, rejected=rejected), tempfile.TemporaryDirectory() as tmp:
                         base = Path(tmp)
@@ -192,10 +197,15 @@ class WorkflowMergeTests(unittest.TestCase):
                                                 LOG=str(base/'calls'), GITHUB_OUTPUT=str(base/'output')),
                                                 text=True, capture_output=True)
                         self.assertEqual(result.returncode == 0, not fail, result.stderr)
-                        calls = expected.copy()
-                        if rejected:
-                            calls.insert(calls.index(rejected) + 1, 'cleanup')
-                        self.assertEqual((base/'calls').read_text().splitlines(), calls if not fail else calls[:calls.index(fail)+1])
+                        calls = (base/'calls').read_text().splitlines()
+                        parallel = workers + (['cleanup'] if rejected in workers else [])
+                        self.assertCountEqual(calls[:len(parallel)], parallel)
+                        serial = expected.copy()
+                        if rejected in serial:
+                            serial.insert(serial.index(rejected) + 1, 'cleanup')
+                        if fail:
+                            serial = serial[:serial.index(fail)+1] if fail in serial else []
+                        self.assertEqual(calls[len(parallel):], serial)
                         self.assertEqual((base/'output').exists(), not fail)
                         if not fail:
                             self.assertEqual((base/'output').read_text(), f'save={admit}\ndl_save={str(changed).lower()}\n')

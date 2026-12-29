@@ -83,6 +83,16 @@ class ToolchainArchiveTests(unittest.TestCase):
         self.assertEqual(result.stdout, 'hit=true\nmatched-key=matched\npoisoned=false\n', result.stderr)
         self.assertRegex(result.stderr, r'Toolchain archive timing: format=gzip validate=\d+\.\d+s extract=\d+\.\d+s')
 
+    def test_internal_key_record_must_match_exactly(self):
+        for raw in (b' matched\n', b'matched', b'matched\r\n'):
+            with self.subTest(raw=raw):
+                self.archive_entries()
+                (self.archive / 'key').write_bytes(raw)
+                result = self.cli()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('toolchain key mismatch', result.stderr)
+                self.assertIn('hit=false\n', result.stdout)
+
     def test_gzip_trailer_rejected_before_native_extraction(self):
         archive = self.archive / 'toolchain.tar.gz'
         for failure in ('checksum', 'truncated'):

@@ -86,17 +86,17 @@ class RecoveryTests(unittest.TestCase):
                     self.pack_exact(kind)
                     key = self.archive / 'key'
                     reads = []
-                    read_text = Path.read_text
+                    read_bytes = Path.read_bytes
 
                     def read(path, *args, **kwargs):
                         if path == key:
                             reads.append(path)
                             if disappears:
                                 path.unlink()
-                        return read_text(path, *args, **kwargs)
+                        return read_bytes(path, *args, **kwargs)
 
                     outputs, diagnostics = io.StringIO(), io.StringIO()
-                    with patch.object(Path, 'read_text', read), redirect_stdout(outputs), redirect_stderr(diagnostics):
+                    with patch.object(Path, 'read_bytes', read), redirect_stdout(outputs), redirect_stderr(diagnostics):
                         cache_recovery.restore(kind, self.root, self.archive, 'matched', 'matched', 'success')
                     self.assertEqual(reads, [key])
                     if disappears:

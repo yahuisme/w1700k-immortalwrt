@@ -462,9 +462,11 @@ class BootstrapTests(unittest.TestCase):
         m = self.module()
         self.artifacts()
         m.pack(self.root, self.cache, 'tb-one')
-        (self.cache / 'key').write_text(' tb-one \n')
-        with self.assertRaises(ValueError):
-            m.restore(self.root, self.cache, 'tb-one')
+        for raw in (b' tb-one \n', b'tb-one\r\n'):
+            with self.subTest(raw=raw):
+                (self.cache / 'key').write_bytes(raw)
+                with self.assertRaisesRegex(ValueError, 'bootstrap key mismatch'):
+                    m.restore(self.root, self.cache, 'tb-one')
 
     def test_unknown_source_binds_full_toolchain_key(self):
         a = self.cli('key', self.root, self.cache, 'builder', 'tc-one')

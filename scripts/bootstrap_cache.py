@@ -231,7 +231,7 @@ def restore(root, cache, expected):
         print('cold bootstrap')
         return False
     if (archive.is_symlink() or (cache / 'key').is_symlink()
-            or (cache / 'key').read_text() != expected + '\n'):
+            or (cache / 'key').read_bytes() != expected.encode() + b'\n'):
         raise ValueError('bootstrap key mismatch')
     validate_archive(archive, root)
     clear_host(root)  # Only host roots; never remove an already restored toolchain.
