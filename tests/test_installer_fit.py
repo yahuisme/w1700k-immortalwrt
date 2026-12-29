@@ -27,6 +27,23 @@ class InstallerFit(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'FIT.*ramdisk'):
                         verify_embedded(image, {}, recovery=True)
 
+    def test_chainloader_requires_two_gib_and_matching_control_dtb(self):
+        from installer_payload import verify_fit
+        from installer_fit_fixture import make_fit
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / 'image.itb'
+            for external in (False, True):
+                def build(**kwargs):
+                    image.write_bytes(make_fit(tmp, kind='chainloader', external=external, **kwargs))
+                build()
+                verify_fit(image, kind='chainloader')
+                build(dram_size=8 << 30)
+                with self.assertRaisesRegex(ValueError, 'DRAM'):
+                    verify_fit(image, kind='chainloader')
+                build(kernel=(Path(tmp) / 'kernel.bin').read_bytes())
+                with self.assertRaisesRegex(ValueError, 'control DTB'):
+                    verify_fit(image, kind='chainloader')
+
     def test_temporary_and_chainloader_fit_roles(self):
         import installer_payload as helper
         import libfdt
@@ -56,9 +73,8 @@ class InstallerFit(unittest.TestCase):
             helper.verify_fit(image, kind='recovery')
             # The first-stage vendor U-Boot uses the Chainloader's default,
             # but the Chainloader asks for config-1 on both Linux initramfs FITs.
-            configs = tree.path_offset('/configurations')
-            tree.setprop_str(configs, 'default', 'conf-uboot')
-            tree.set_name(tree.path_offset('/configurations/config-1'), 'conf-uboot')
+            tree = libfdt.Fdt(make_fit(tmp, kind='chainloader', external=False))
+            tree.resize(tree.totalsize() + 1024)
             image.write_bytes(tree.as_bytearray())
             helper.verify_fit(image, kind='chainloader')
             with self.assertRaisesRegex(ValueError, 'FIT.*configuration'):

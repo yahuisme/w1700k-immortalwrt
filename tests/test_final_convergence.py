@@ -43,28 +43,28 @@ class ConvergenceTests(unittest.TestCase):
         path = 'target/linux/airoha/dts/an7581.dtsi'
         self.assertEqual((source / path).read_bytes(), subprocess.check_output(
             ['git', 'show', 'HEAD:' + path], cwd=source))
+        # Replay each reviewed delta against its pristine Git object. No
+        # unrelated changes to either the board or shared DTS are allowed.
+        def replay(path, patch):
+            official = subprocess.check_output(['git', 'show', f'HEAD:{path}'], cwd=source)
+            with tempfile.TemporaryDirectory() as temporary:
+                target = Path(temporary) / path
+                target.parent.mkdir(parents=True)
+                target.write_bytes(official)
+                subprocess.run(['patch', '-p1', '--fuzz=0', '--batch', '--forward',
+                                '--no-backup-if-mismatch', '-i', PATCHES / 'patches' / patch],
+                               cwd=temporary, check=True, capture_output=True)
+                patched = target.read_bytes()
+                self.assertNotEqual(official, patched)
+                self.assertEqual(list(Path(temporary).rglob('*.orig')), [])
+                return official, patched
+
         path = DTS_DIR / BOARD
-        official = subprocess.check_output(['git', 'show', f'HEAD:{path}'], cwd=source)
-        # Compare the entire DTS, allowing only the actual required CPUFreq
-        # payload and two LED aliases, not an inferred/duplicated resource block.
-        payload = PATCHES / 'patches/002-w1700k-cpufreq-resources.patch'
-        self.assertTrue(payload.is_file() and payload.stat().st_size > 0)
-        with tempfile.TemporaryDirectory() as temporary:
-            work = Path(temporary)
-            target = work / path
-            target.parent.mkdir(parents=True)
-            target.write_bytes(official)
-            result = subprocess.run(['patch', '-p1', '--fuzz=0', '--batch',
-                                     '--no-backup-if-mismatch', '-i', str(payload.resolve())],
-                                    cwd=work, text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            patched = target.read_bytes()
-            self.assertNotEqual(official, patched)
-            self.assertEqual(list(work.rglob('*.orig')), [])
+        official, patched = replay(path, '002-w1700k-cpufreq-resources.patch')
         expected = expected_status_dts(patched)
         self.assertNotEqual(patched, expected)
         self.assertEqual((source / path).read_bytes(), expected)
         if INCLUDE.encode() in official.splitlines():
             shared = DTS_DIR / COMMON
-            self.assertEqual((source / shared).read_bytes(), subprocess.check_output(
-                ['git', 'show', f'HEAD:{shared}'], cwd=source))
+            _, expected = replay(shared, '004-gemtek-disable-rtd2.patch')
+            self.assertEqual((source / shared).read_bytes(), expected)

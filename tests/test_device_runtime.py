@@ -68,7 +68,7 @@ class FlashReconnect(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content)
         script = (ROOT / 'user/default/custom.sh').read_text()
-        prefix = script[:script.index('# Fetch W1700K LuCI apps')]
+        prefix = script[:script.index('PKG_REPO=$(mktemp -d)')]
         result = subprocess.run(['bash', '-ec', prefix + '\necho CONTINUED'], cwd=work,
                                 text=True, capture_output=True)
         return result, target

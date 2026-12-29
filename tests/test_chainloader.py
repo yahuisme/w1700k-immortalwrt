@@ -10,7 +10,7 @@ import unittest
 PROFILE = Path(__file__).resolve().parents[1] / 'user/default'
 PATCHES = Path('package/boot/uboot-airoha/patches')
 NATIVE = '999-airoha-add-gemtek-w1700k.patch'
-LOCAL = '999-w1700k-recovery.patch'
+LOCAL = ('999-w1700k-dram.patch', '999-w1700k-recovery.patch')
 RECOVERY = 'immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-recovery.itb'
 PROD = '0x81800000'
 RAM = '0x89000000'
@@ -29,24 +29,33 @@ class ChainloaderProfile(unittest.TestCase):
             work = Path(tmp)
             profile = work / 'profile'
             shutil.copytree(PROFILE, profile)
-            target = work / PATCHES / LOCAL
             result = customize(work, profile)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue(target.is_file(), 'chainloader patch not installed')
             self.assertTrue(result.stdout.rstrip().endswith('Custom commands completed'))
-            self.assertEqual(target.read_bytes(), (PROFILE / LOCAL).read_bytes())
-            self.assertNotEqual(customize(work, profile).returncode, 0)
-            target.unlink()
-            for data in (b'', None):
-                if data is None:
-                    (profile / LOCAL).unlink()
-                else:
-                    (profile / LOCAL).write_bytes(data)
-                result = customize(work, profile)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('W1700K chainloader', result.stderr)
-                self.assertNotIn('Custom commands completed', result.stdout)
-                self.assertFalse(target.exists())
+            for name in LOCAL:
+                self.assertEqual((work / PATCHES / name).read_bytes(), (PROFILE / name).read_bytes())
+            for name in LOCAL:
+                for fault in ('conflict', 'empty', 'missing', 'linked'):
+                    with self.subTest(name=name, fault=fault):
+                        if (work / PATCHES).exists():
+                            shutil.rmtree(work / PATCHES)
+                        source = profile / name
+                        if fault == 'conflict':
+                            (work / PATCHES).mkdir()
+                            (work / PATCHES / name).symlink_to('absent')
+                        elif fault == 'empty':
+                            source.write_bytes(b'')
+                        else:
+                            source.unlink()
+                            if fault == 'linked':
+                                source.symlink_to(PROFILE / name)
+                        result = customize(work, profile)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn('W1700K chainloader patch: ' + name, result.stderr)
+                        self.assertNotIn('Custom commands completed', result.stdout)
+                        self.assertFalse((work / PATCHES / name).exists())
+                        source.unlink(missing_ok=True)
+                        shutil.copyfile(PROFILE / name, source)
 
 
 # Execute the reached env commands with only the U-Boot primitives substituted.
@@ -145,6 +154,10 @@ class ChainloaderSource(unittest.TestCase):
                                 capture_output=True, timeout=3)
         self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
         return result.stdout.splitlines()
+
+    def test_single_dram_bank(self):
+        self.assertIn('reg = <0x0 0x80000000 0x0 0x80000000>;', self.dts)
+        self.assertIn('linux,usable-memory-range = <0x0 0x80200000 0x0 0x7fe00000>;', self.dts)
 
     def test_board_and_menu(self):
         for option in ('PINCTRL_AIROHA_AN7581', 'BUTTON', 'BUTTON_GPIO', 'USE_PREBOOT',

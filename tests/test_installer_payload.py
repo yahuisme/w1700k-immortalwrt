@@ -37,18 +37,11 @@ class PayloadTests(unittest.TestCase):
                     path = Path(directory) / 'duplicate.itb'
                     # mkimage already pads the external FIT tree; don't shift
                     # its external data by resizing it to add a test node.
-                    tree = libfdt.Fdt(self.fit if kind == 'sysupgrade' else self.inline)
+                    original = self.fit if kind == 'sysupgrade' else make_fit(directory, kind=kind, external=False)
+                    tree = libfdt.Fdt(original)
                     if kind != 'sysupgrade':
-                        tree.resize(len(self.inline) + 1024)
-                    config = 'config-1'
-                    if kind != 'sysupgrade':
-                        tree.delprop(tree.path_offset('/configurations/config-1'), 'loadables')
-                        tree.del_node(tree.path_offset('/images/rootfs-1'))
-                        tree.setprop_str(tree.path_offset('/images/kernel-1'), 'compression', 'lzma')
-                    if kind == 'chainloader':
-                        config = 'conf-uboot'
-                        tree.setprop_str(tree.path_offset('/configurations'), 'default', config)
-                        tree.set_name(tree.path_offset('/configurations/config-1'), config)
+                        tree.resize(len(original) + 1024)
+                    config = 'conf-uboot' if kind == 'chainloader' else 'config-1'
                     good = bytes(tree.as_bytearray())
                     path.write_bytes(good)
                     verify_fit(path, kind=kind)

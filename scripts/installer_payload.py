@@ -19,6 +19,32 @@ def verify_fit(path, *, kind='sysupgrade'):
     _verify_fit(path, kind)
 
 
+def _verify_chainloader(kernel, dtb):
+    # Native an7581-chainloader ships the same DTB in the FIT and at the
+    # end of u-boot.bin. Check both: the latter controls DRAM discovery.
+    raw = bytearray(dtb)
+    if libfdt.fdt_check_full(raw, len(raw)) != 0:
+        raise ValueError('Invalid Chainloader DTB')
+    board = libfdt.Fdt(raw)
+    memory = [node for node in _children(board, 0)
+              if board.getprop(node, 'device_type', quiet=(libfdt.NOTFOUND,)) == b'memory\0']
+    if (memory != [board.path_offset('/memory@80000000')]
+            or board.getprop(0, '#address-cells').as_uint32() != 2
+            or board.getprop(0, '#size-cells').as_uint32() != 2
+            or board.getprop(memory[0], 'reg') != struct.pack('>QQ', 0x80000000, 0x80000000)
+            or board.getprop(board.path_offset('/chosen'), 'linux,usable-memory-range')
+            != struct.pack('>QQ', 0x80200000, 0x7fe00000)):
+        raise ValueError('Invalid Chainloader DRAM layout')
+    try:
+        decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64 << 20)
+        # Load at 0x80200000, below the FIT device tree at 0x82000000.
+        binary = decoder.decompress(kernel, max_length=0x82000000 - 0x80200000)
+    except lzma.LZMAError as error:
+        raise ValueError('Invalid Chainloader LZMA stream') from error
+    if not decoder.eof or decoder.unused_data or len(binary) <= len(raw) or not binary.endswith(raw):
+        raise ValueError('Invalid Chainloader control DTB or image size')
+
+
 def _verify_fit(path, kind, *, embedded=False):
     if kind not in ('sysupgrade', 'recovery', 'installer', 'chainloader'):
         raise ValueError('Unsupported FIT role')
@@ -54,7 +80,7 @@ def _verify_fit(path, kind, *, embedded=False):
             raise ValueError('Ambiguous FIT default configuration')
         compression = 'gzip' if kind == 'sysupgrade' else 'lzma'
         filesystems = set()
-        selected_kernel = None
+        selected_kernel = selected_fdt = None
         for config in configs.values():
             for property_name, expected_type in [('kernel', 'kernel'), ('fdt', 'flat_dt')]:
                 reference = _strings(tree, config, property_name, single=True)[0]
@@ -72,8 +98,13 @@ def _verify_fit(path, kind, *, embedded=False):
                             cells = tree.getprop(boot_kernel, address, quiet=(libfdt.NOTFOUND,))
                             if cells == -libfdt.NOTFOUND or len(cells) not in (4, 8):
                                 raise ValueError(f'Invalid FIT kernel {address} address')
-                        if embedded:
+                        if embedded or kind == 'chainloader':
                             selected_kernel = boot_kernel
+                elif config == boot_config and kind == 'chainloader':
+                    selected_fdt = tree.subnode_offset(images, reference)
+                    if selected_fdt != image_nodes[reference] or _strings(
+                            tree, selected_fdt, 'compression', single=True) != ['none']:
+                        raise ValueError('Invalid FIT Chainloader FDT reference or compression')
             if tree.getprop(config, 'ramdisk', quiet=(libfdt.NOTFOUND,)) != -libfdt.NOTFOUND:
                 # The outer installer is verified via its built-in archive;
                 # a separate ramdisk must not override any of that rootfs.
@@ -92,7 +123,7 @@ def _verify_fit(path, kind, *, embedded=False):
                 filesystems.update(rootfs)
             elif tree.getprop(config, 'loadables', quiet=(libfdt.NOTFOUND,)) != -libfdt.NOTFOUND:
                 raise ValueError('Unexpected FIT loadables for ' + kind)
-        compressed = None
+        compressed = dtb = None
         for image in image_nodes.values():
             # getprop's NOTFOUND sentinel also supports older runner libfdt versions.
             component = tree.getprop(image, 'data', quiet=(libfdt.NOTFOUND,))
@@ -136,9 +167,13 @@ def _verify_fit(path, kind, *, embedded=False):
                     digest = hashlib.new(algorithm, component).digest()
                 if digest != tree.getprop(node, 'value'):
                     raise ValueError('FIT component hash mismatch')
-            if inline and image == selected_kernel:
+            if image == selected_kernel and (inline or not embedded):
                 compressed = component
+            if image == selected_fdt:
+                dtb = component
             del component
+        if kind == 'chainloader':
+            _verify_chainloader(compressed, dtb)
         if embedded and compressed is None:
             raise ValueError('FIT installer kernel must use inline data')
         return compressed
