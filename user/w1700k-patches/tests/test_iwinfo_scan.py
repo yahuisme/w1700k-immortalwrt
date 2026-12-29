@@ -91,6 +91,15 @@ class IwinfoScan(unittest.TestCase):
         self.assertNotIn('nl80211_freq2channel(', callback)
         self.assertRegex(query, r'out:\s+\*len = 0;\s+return -1;')
 
+    def test_txpower_list_fits_uint16_mw_and_includes_ceiling_once(self):
+        query = function(self.source, 'nl80211_get_txpwrlist')
+        self.assertLess(int(10 ** 4.8), 2**16)
+        self.assertGreater(int(10 ** 4.9), 2**16 - 1)
+        self.assertIn('txpwrlist.dbm_max < 0 || txpwrlist.dbm_max > 48', query)
+        self.assertIn('for (i = 0; i <= txpwrlist.dbm_max; i++)', query)
+        self.assertEqual(query.count('iwinfo_dbm2mw('), 1)
+        self.assertIn('*len = i * sizeof(entry);', query)
+
     def test_uci_radio_index_is_explicit_and_bounded(self):
         body = function(self.source, 'nl80211_radio_mask_from_uci')
         self.assertIn('uci_lookup_option(uci_ctx, s, "radio")', body)

@@ -1,6 +1,34 @@
 --- a/htdocs/luci-static/resources/view/network/wireless.js
 +++ b/htdocs/luci-static/resources/view/network/wireless.js
-@@ -669,8 +669,9 @@
+@@ -476,7 +476,7 @@
+ 
+ 		for (let i = 0; vals && i < vals.length; i += 3)
+ 			if (vals[i+2]?.available)
+-				sel.add(E('option', { value: vals[i] }, [ vals[i+1] ]));
++				sel.add(E('option', { value: vals[i], 'data-indoor': vals[i+2].no_outdoor ? '1' : null }, [ vals[i+1] ]));
+ 
+ 		if (Number.isInteger(vals?.selected)) sel.selectedIndex = vals.selected;
+ 
+@@ -507,16 +507,8 @@
+ 	},
+ 
+ 	checkWifiChannelRestriction: function(elem) {
+-		const band = elem.querySelector('.band');
+-		const chan = elem.querySelector('.channel');
+-		const restricted_chan = elem.querySelector('.restricted_channel');
+-		const channels = this.channels[band.value];
+-
+-		if (chan.selectedIndex < 0)
+-			return;
+-
+-		const no_outdoor = channels[(chan.selectedIndex*3)+2].no_outdoor;
+-		restricted_chan.style.display = no_outdoor ? '': 'none';
++		const selected = elem.querySelector('.channel').selectedOptions[0];
++		elem.querySelector('.restricted_channel').style.display = selected?.dataset.indoor ? '' : 'none';
+ 	},
+ 
+ 	toggleWifiChannel: function(elem) {
+@@ -669,8 +661,9 @@
  
  			this.value('', _('driver default'));
  
@@ -12,7 +40,7 @@
  
  			return form.ListValue.prototype.load.apply(this, [section_id]);
  		}, this));
-@@ -679,7 +680,16 @@
+@@ -679,7 +672,16 @@
  	renderWidget: function(section_id, option_index, cfgvalue) {
  		const widget = form.ListValue.prototype.renderWidget.apply(this, [section_id, option_index, cfgvalue]);
  

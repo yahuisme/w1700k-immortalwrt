@@ -299,8 +299,7 @@ rm -rf "$PO_WORK"
 echo "Airoha LuCI configuration completed."
 
 # Reindex imported packages at defconfig; never proceed with stale metadata.
-rm -rf tmp/info
-rm -f tmp/.packageinfo
+rm -f tmp/info/.*packageinfo* tmp/.packageinfo
 
 
 # -------------------------------------------------

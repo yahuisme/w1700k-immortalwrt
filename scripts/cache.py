@@ -212,7 +212,7 @@ def pack(root, cache, kind, expected):
     try:
         try:
             # Keep nanosecond mtimes for make, not volatile access/change times.
-            subprocess.run(['tar', '--format=posix', '--pax-option=delete=atime,delete=ctime',
+            subprocess.run(['tar', '-b', '256', '--format=posix', '--pax-option=delete=atime,delete=ctime',
                             '-I', compressor, '-cf', str(archive), '-C', str(root), *names], check=True)
         except subprocess.CalledProcessError as exc:
             # GNU tar -c uses 1 for input changed during packing. Its fatal

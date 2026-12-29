@@ -68,7 +68,7 @@ class BuilderImageTests(unittest.TestCase):
         inputs = next(s['run'] for s in STEPS if s.get('id') == 'inputs')
         block = inputs[inputs.index('make defconfig'):inputs.index("\n'")]
         block += "\ntouch prepared\n"
-        stub = 'make() { if [ "$1" = defconfig ]; then printf "%s\\n" "$CONFIG" > .config; fi; };\n'
+        stub = 'python3() { :; }; make() { if [ "$1" = defconfig ]; then printf "%s\\n" "$CONFIG" > .config; fi; };\n'
         for config, allowed in (('CONFIG_USE_LLVM_HOST=y', False),
                                 ('CONFIG_BPF_TOOLCHAIN_BUILD_LLVM=y', True),
                                 ('# CONFIG_USE_LLVM is not set', True)):

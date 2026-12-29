@@ -135,6 +135,12 @@ jobs:
             printf "Feed %s: %s\n" "${feed##*/}" "$revision"
           done
           make defconfig
+          # scan.mk can return success after a failed package dump.
+          if [ -d logs ]; then
+            failed=$(find logs -name dump.txt -print -quit)
+            if [ -n "$failed" ]; then echo "::error::Metadata scan failed: $failed" >&2; exit 1; fi
+          fi
+          python3 /cache-scripts/validate_firmware.py --check-config "$DK_PROFILE/config.diff"
           # Host LLVM is optional upstream; this lean image does not provide it.
           if grep -qx CONFIG_USE_LLVM_HOST=y .config; then
             echo "::error::Host LLVM selected: builder needs clang, llc, llvm-dis, opt and llvm-strip; review include/bpf.mk" >&2

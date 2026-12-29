@@ -11,9 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SourceRevisionTests(unittest.TestCase):
+    def test_explicit_config_survives_defconfig(self):
+        from scripts.validate_firmware import check_config
+        request = 'CONFIG_PACKAGE_example=y\nCONFIG_OTHER=n\n'
+        valid = 'CONFIG_PACKAGE_example=y\n'
+        check_config(valid, request)
+        for change in ('', 'CONFIG_PACKAGE_example=m', 'CONFIG_PACKAGE_example=y\nCONFIG_OTHER=y',
+                       'CONFIG_PACKAGE_example=y\n# CONFIG_PACKAGE_example is not set'):
+            with self.assertRaisesRegex(ValueError, 'PACKAGE_example|OTHER'):
+                check_config(change, request)
+
     def test_nested_prepare_logs_and_failures(self):
         block = render(step('inputs')['run'], {})
-        for phase in ('', 'wrong-source', 'wrong-branch', 'fetch', 'git-access', 'feed-revision', 'update', 'index', 'install', 'custom', 'go-hook'):
+        for phase in ('', 'wrong-source', 'wrong-branch', 'fetch', 'git-access', 'feed-revision', 'update', 'index', 'partial', 'install', 'custom', 'go-hook'):
             with self.subTest(phase=phase), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 source = base / 'source'
@@ -39,11 +49,13 @@ class SourceRevisionTests(unittest.TestCase):
                                  'if [ "$1" = update ]; then\n'
                                  '  for f in packages luci routing telephony; do echo ok > "feeds/$f.index"; done\n'
                                  '  if [ "$FAIL" = index ]; then : > feeds/telephony.index; fi\n'
+                                 '  if [ "$FAIL" = partial ]; then mkdir -p logs/feeds/luci/bad; : > logs/feeds/luci/bad/dump.txt; fi\n'
                                  'fi\n'
                                  'if [ "$*" = "list -s" ]; then printf "luci src-git %s fixture-url\\n" "$FEED_SHA"; fi\n')
                 feeds.chmod(0o755)
                 env = dict(os.environ, DK_OPENWRT=str(source), DK_BIN=str(base / 'bin'),
-                           DK_PROFILE=str(profile), GITHUB_OUTPUT=str(base / 'output'),
+                           DK_PROFILE=str(profile), VALIDATOR=str(ROOT / 'scripts/validate_firmware.py'),
+                           GITHUB_OUTPUT=str(base / 'output'),
                            BUILDER_FINGERPRINT='fixture-builder', LOG=str(base / 'calls'), FAIL=phase,
                            SOURCE_SHA='1' * 40, FEED_SHA='2' * 40)
                 stub = '''
@@ -73,6 +85,8 @@ class SourceRevisionTests(unittest.TestCase):
                     [ "$2" = prepare ] || return 98
                     echo go-hook >> "$LOG"
                     [ "$FAIL" != go-hook ] || return 19
+                  elif [ "$1" = /cache-scripts/validate_firmware.py ]; then
+                    command python3 "$VALIDATOR" "$2" "$3"
                   else
                     printf 'key\\n' >> "$LOG"; printf 'fixture-key\\n'
                   fi
@@ -81,7 +95,7 @@ class SourceRevisionTests(unittest.TestCase):
                 '''
                 result = subprocess.run(['bash', '-eo', 'pipefail', '-c', stub + block],
                                         cwd=base, env=env, text=True, capture_output=True)
-                expected = 1 if phase in ('wrong-source', 'wrong-branch', 'update', 'index', 'install') else (19 if phase else 0)
+                expected = 1 if phase in ('wrong-source', 'wrong-branch', 'update', 'index', 'partial', 'install') else (19 if phase else 0)
                 self.assertEqual(result.returncode, expected, result.stderr)
                 if phase in ('wrong-source', 'wrong-branch'):
                     self.assertIn('Expected official ImmortalWrt master', result.stdout)
@@ -92,6 +106,8 @@ class SourceRevisionTests(unittest.TestCase):
                 if phase == 'index':
                     self.assertNotIn('feeds install', calls)
                     self.assertIn('telephony.index', result.stderr)
+                if phase == 'partial':
+                    self.assertIn('logs/feeds/luci/bad/dump.txt', result.stderr)
                 if phase:
                     self.assertNotIn('\nkey\n', '\n' + calls)
                     self.assertFalse((base / 'output').exists())

@@ -41,7 +41,7 @@ class CustomProfile(unittest.TestCase):
             self.assertIn(f'CONFIG_PACKAGE_{package}=y', config.splitlines())
 
     def test_stale_package_index_cannot_survive_success(self):
-        start = CUSTOM.index('rm -rf tmp/info')
+        start = CUSTOM.index('rm -f tmp/info')
         commands = CUSTOM[start:].split('\n\n', 1)[0]
         with tempfile.TemporaryDirectory() as tmp:
             index = Path(tmp) / 'tmp/.packageinfo'
@@ -51,8 +51,13 @@ class CustomProfile(unittest.TestCase):
             self.assertIn(b'.packageinfo', result.stderr)
             index.rmdir()
             index.touch()
+            info = index.parent / 'info'
+            info.mkdir(exist_ok=True)
+            (info / '.targetinfo-airoha').touch()
+            (info / '.packageinfo-example').touch()
             subprocess.run(['bash', '-ec', commands], cwd=tmp, check=True)
             self.assertFalse(index.exists())
+            self.assertEqual(list(info.iterdir()), [info / '.targetinfo-airoha'])
 
     def test_package_temp_cleanup_and_provenance(self):
         # Omit unrelated overlay/patch application; run real temporary clone/copy lifecycle.

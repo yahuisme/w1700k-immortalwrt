@@ -14,20 +14,33 @@ DEVICE = 'gemtek_w1700k-ubi'
 FORBIDDEN_PACKAGES = ('usteer', 'luci-app-usteer', 'luci-i18n-usteer-zh-cn', 'sing-box')
 
 
-def _native_profile(lines, targets, distro, *, installer=False):
-    if distro != 'immortalwrt':
-        raise ValueError('unsupported distribution: ' + distro)
-    image_name = f'{distro}-airoha-an7581-{DEVICE}-squashfs-sysupgrade.itb'
+def config_values(lines):
     # Index once, retaining duplicates and conflicting unset rows.
     selections = {}
     for line in lines:
         if line.startswith('CONFIG_') and '=' in line:
             symbol, _, value = line.partition('=')
         elif line.startswith('# CONFIG_') and line.endswith(' is not set'):
-            symbol, value = line[2:].removesuffix(' is not set'), None
+            symbol, value = line[2:].removesuffix(' is not set'), 'n'
         else:
             continue
         selections.setdefault(symbol, []).append(value)
+    return selections
+
+
+def check_config(text, requested):
+    values = config_values(text.splitlines())
+    for name, wanted in config_values(requested.splitlines()).items():
+        actual = values.get(name, ['n'])
+        if len(wanted) != 1 or actual != wanted:
+            raise ValueError(f'{name} wanted {wanted}, got {actual}')
+
+
+def _native_profile(lines, targets, distro, *, installer=False):
+    if distro != 'immortalwrt':
+        raise ValueError('unsupported distribution: ' + distro)
+    image_name = f'{distro}-airoha-an7581-{DEVICE}-squashfs-sysupgrade.itb'
+    selections = config_values(lines)
 
     def require(name, label, value='y', prefix='CONFIG_'):
         if selections.get(prefix + name) != [value]:
@@ -42,7 +55,8 @@ def _native_profile(lines, targets, distro, *, installer=False):
     require('TARGET_BOARD', 'final target', '"airoha"')
     require('TARGET_SUBTARGET', 'final target', '"an7581"')
     apps = ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'homeproxy', 'wol', 'ttyd')
-    applications = ('luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn') + tuple(
+    applications = ('luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
+                    'luci-app-package-manager', 'luci-theme-bootstrap') + tuple(
         pkg for app in apps for pkg in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn'))
     dependencies = ('curl', 'etherwake', 'ttyd', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun',
                     'kmod-inet-diag', 'kmod-netlink-diag', 'apk-openssl', 'wpad-openssl',
@@ -183,6 +197,9 @@ def finalize(config, targets, distro):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--check-config':
+        check_config(Path('.config').read_text(), Path(sys.argv[2]).read_text())
+        sys.exit(0)
     installer = '--installer' in sys.argv
     if installer:
         sys.argv.remove('--installer')

@@ -59,12 +59,12 @@ exports.createRuntime = function(fixture, calls, getFrame) {
    const response = messages.map(m=> {
     const method=m.params[2], name=m.params[3].device;
     calls.push({method,name});
-    if (method === 'info' && frame.infoHttpError) return null;
+    if (frame[method + 'HttpError']) return null;
     const value = method === 'freqlist' ? {results:fixture.freqs} :
      method === 'scan' ? {results:frame.scan || []} :
      Object.hasOwn(frame,'info') ? frame.info : {};
-    return {jsonrpc:'2.0',id:m.id,result:method === 'info' && frame.infoStatus ?
-     [frame.infoStatus] : [0,structuredClone(value)]};
+    return {jsonrpc:'2.0',id:m.id,result:frame[method + 'Status'] ?
+     [frame[method + 'Status']] : [0,structuredClone(value)]};
    });
    item.done = true;
    Object.assign(item.xhr,{readyState:4,status:response.includes(null)?503:200,

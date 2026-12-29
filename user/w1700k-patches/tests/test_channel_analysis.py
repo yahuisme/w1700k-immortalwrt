@@ -78,7 +78,7 @@ global.document = {
 };
 const pending = [];
 global.requestAnimationFrame = fn => pending.push(fn);
-global.cbi_update_table = (table, rows) => { table.rows = rows; };
+global.cbi_update_table = (table, rows, message) => { table.rows = rows; table.message = message; };
 const radioName = fixture.radio || 'radio2', configuredBand = fixture.band || '6g';
 fixture.radios ||= [{radio:radioName,band:configuredBand}];
 // Shared wiphy freqlist: overlapping channels 1 and 5 must not imply 2/6GHz identity.
@@ -157,10 +157,12 @@ const flatten = value => value instanceof Node ? value.textContent :
   return;
  }
  for (frame of fixture.frames) {
-  if (!snapshots.length) activate();
-  await runtime.run(view.handleScanRefresh());
+  if (frame.activate || !snapshots.length) activate();
+  await runtime.run(frame.activate ? Promise.resolve(radio.pending) :
+    frame.manual ? view.refreshTab() : view.handleScanRefresh());
   const groups = radio.graph.graph.firstElementChild.childNodes.filter(n => n.tag == 'g');
   snapshots.push({
+   loaded: radio.loadedOnce, error: radio.table.message === 'Error',
    rows: radio.table.rows.map(row => row.map(flatten)),
    cache: Object.fromEntries(Object.entries(radio.scanCache).map(([key, value]) =>
     [key, {data: structuredClone(value.data), hasGraph: !!value.graph,
@@ -217,6 +219,23 @@ class RealChannelAnalysisTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_failed_refresh_discards_graph_and_retries_on_activation(self):
+        neighbor = dict(bssid='02:00:00:00:06:01', ssid='Neighbor', band=6,
+                        channel=5, frequency=5975, signal=-67, mode='Master')
+        for failure in (dict(scanStatus=4), dict(scanStatus=7), dict(scanHttpError=True), dict(infoHttpError=True)):
+            with self.subTest(failure=failure):
+                result = self.replay(frames=[dict(scan=[neighbor]), dict(manual=True, **failure),
+                                             dict(activate=True), dict(activate=True)])
+                good, bad, empty, _ = result['snapshots']
+                self.assertEqual(good['groups'], ['Neighbor'])
+                self.assertTrue(bad['error'])
+                self.assertFalse(bad['loaded'])
+                self.assertEqual(bad['groups'], [])
+                self.assertTrue(empty['loaded'])
+                self.assertFalse(empty['error'])
+                self.assertEqual(empty['rows'], [])
+                self.assertEqual(sum(c['method'] == 'scan' for c in result['calls']), 3)
 
     def test_deferred_event_does_not_reselect_previous_radio(self):
         active = self.replay(radio='radio1', band='5g', lateTab='radio06',
