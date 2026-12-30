@@ -249,7 +249,7 @@ When the serial console shows the following prompt, check the transfer before an
 
 The filename requested in Tftpd64 must be `initramfs-installer.itb`. The transferred byte count must match the local Installer file size.
 
-- If the transfer failed or either check fails, **do not confirm installation**. If the prompt is waiting for an answer, enter `no` to cancel.
+- If the transfer failed or either check fails, **do not confirm installation**. If the prompt is waiting for an answer, enter `no` to cancel. `Installer stopped (exit 0)` and a serial diagnostic shell are expected after cancellation. The Installer will not retry automatically.
 - If both checks pass and you agree to erase UBI, type `yes` and press Enter.
 
 When you see `[installer] Install complete. Rebooting...`, close Tftpd64 and wait for the automatic restart. The Installer already contains the full system. **You do not need to flash a separate upgrade image.**
@@ -284,7 +284,7 @@ Do not hold Reset while powering on or press and hold it when the normal system 
 
 1. Verify that the hostname is `w1700k-rescue`, then upload the upgrade image under **System → Backup / Flash Firmware**.
 2. **Do not keep settings.** Recovery does not allow forced flashing. Confirm only after validation succeeds. Wait for the automatic restart without disconnecting power.
-3. After the restart, [sign in](#4-first-login) at `192.168.8.1`.
+3. A reboot alone does not confirm success. [Sign in](#4-first-login) at `192.168.8.1` and check the firmware version. If you still see `w1700k-rescue` or the version is wrong, stop flashing and check the TTL logs.
 
 If you cannot enter Recovery or validation fails, connect TTL to check the logs. A [full reinstallation](#1-preparation) erases UBI, including the `provisioning` volume.
 
@@ -306,7 +306,7 @@ cat /tmp/sysinfo/board_name
 uci -q get 'system.@system[0].compat_version'
 ```
 
-The two lines should show `gemtek,w1700k-ubi` and `2.0`, respectively. This only checks the board and compatibility version reported by the running system. **It does not prove the corrected Chainloader is installed.** Check your original installation records. Routine upgrades do not update the Chainloader.
+The two lines should show `gemtek,w1700k-ubi` and `2.0`, respectively. This only checks the board and compatibility version reported by the running system. **It does not prove the corrected Chainloader is installed.** Check the source of the `chainload-uboot.itb` you actually flashed. This project includes the [2 GiB memory fix](https://github.com/yahuisme/w1700k-immortalwrt/commit/8668d39306bd8d1326e7efaccef743593f88e109) starting with `r44751-26.12.30_02.21.52`. Routine upgrades do not update the Chainloader.
 
 </details>
 

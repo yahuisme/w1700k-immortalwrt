@@ -35,8 +35,7 @@ class InstallerAcceptance(unittest.TestCase):
     def test_native_installer_configuration_requires_one_explicit_selection(self):
         from validate_firmware import finalize
         system = json.loads((ROOT / 'user/default/build.json').read_text())['system']
-        for symbol in ('TARGET_ROOTFS_INITRAMFS', 'PACKAGE_u-boot-an7581_gemtek_w1700k',
-                       'PACKAGE_ubi-utils', 'PACKAGE_fitblk'):
+        for symbol in ('TARGET_ROOTFS_INITRAMFS', 'PACKAGE_u-boot-an7581_gemtek_w1700k'):
             name = 'CONFIG_' + symbol
             selected = name + '=y\n'
             disabled = '# ' + name + ' is not set\n'

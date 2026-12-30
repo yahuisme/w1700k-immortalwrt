@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -92,7 +93,7 @@ def recovery_page(page):
     return before + f'cntbtn.disabled={failed};' + after
 
 
-def rebuild(source, packages, phase, runtime):
+def rebuild(source, packages, phase, runtime, check_stop):
     """Use native package resolution/image generation, never another world."""
     environment = dict(os.environ, FORCE_UNSAFE_CONFIGURE='1', CCACHE_MAXSIZE='3G',
                        CCACHE_NOHASHDIR='true', CCACHE_COMPILERCHECK='content')
@@ -107,8 +108,10 @@ def rebuild(source, packages, phase, runtime):
         for targets in (['-j1', 'package/install'],
                         ['-j' + str(os.cpu_count() or 1), 'target/install', 'TARGET_FILESYSTEMS=', 'ARTIFACTS='],
                         ['-j1', 'json_overview_image_info']):
+            check_stop()
             subprocess.run(['make', *targets, *overrides], cwd=source,
-                           env=environment, check=True)
+                           env=environment, check=True, start_new_session=True)
+            check_stop()
             if phase == 'recovery' and 'package/install' in targets:
                 page = runtime / FLASH_PAGE
                 if page.is_symlink() or not page.is_file():
@@ -118,12 +121,41 @@ def rebuild(source, packages, phase, runtime):
     except subprocess.CalledProcessError as error:
         status = error.returncode
         raise
+    except SystemExit as error:
+        status = error.code
+        raise
     finally:
         print(f'Build timing: {phase}={time.monotonic() - started:.1f}s status={status}', flush=True)
 
 
 def build(source, installer, profile):
+    # Raising inside subprocess.run can kill make while its jobs keep writing.
+    # Let the isolated make finish and never interrupt restoration itself.
+    stop_signal = None
+
+    def request_stop(signum, frame):
+        nonlocal stop_signal
+        stop_signal = stop_signal or signum
+
+    def check_stop():
+        if stop_signal:
+            raise SystemExit(128 + stop_signal)
+
+    previous = {}
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous[sig] = signal.signal(sig, request_stop)
+        _build(source, installer, profile, check_stop)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def _build(source, installer, profile, check_stop):
     source, installer = Path(source).resolve(), Path(installer).resolve()
+    for backup in source.glob('.installer-*'):
+        if backup.is_dir() and any(p.name.startswith('formal-') for p in backup.iterdir()):
+            raise ValueError('Inspect existing formal build backup before retrying: ' + str(backup))
     directory = source / 'bin/targets' / profile['target']
     # Restoration replaces this directory; mount bin or targets instead.
     if directory.is_mount() or directory.is_symlink():
@@ -165,6 +197,7 @@ def build(source, installer, profile):
         subprocess.run([str(source / 'staging_dir/host/bin/fwtool'), '-i', str(metadata),
                         str(directory / upgrade)], check=True)
         verify_metadata(json.loads(metadata.read_text()))
+        check_stop()
         # An image with no proof is an interrupted publication, not an input.
         image_path.unlink(missing_ok=True)
         shutil.copytree(directory, work / 'formal-target', symlinks=True)
@@ -188,10 +221,12 @@ def build(source, installer, profile):
         (work / 'formal-rootfs.mk').write_text(original_rootfs)
         had_files = (source / 'files').exists()
         recipes_changed = rebuild_started = False
+        check_stop()
         restored = False
         try:
             if had_files:
                 (source / 'files').rename(work / 'formal-files')
+            check_stop()
             overlay = installer / 'recovery'
             expected = {name: entry(overlay / name)['digest'] for name in RECOVERY_FILES}
             shutil.copytree(overlay, source / 'files')
@@ -199,8 +234,9 @@ def build(source, installer, profile):
             package_make.write_text(original_make.replace(refresh, '\t@:\n'))
             rootfs_make.write_text(original_rootfs.replace(check_root, '\t@:\n'))
             # First create a clean, lean recovery without the auto-install hook.
+            check_stop()
             rebuild_started = True
-            rebuild(source, packages, 'recovery', runtime)
+            rebuild(source, packages, 'recovery', runtime, check_stop)
             if (source / '.config').read_bytes() != original_config:
                 raise ValueError('Installer configuration changed during native rebuild')
             validate_lean(runtime, rescue)
@@ -212,6 +248,7 @@ def build(source, installer, profile):
             for name in ('www/cgi-bin/luci', FLASH_PAGE):
                 expected[name] = entry(runtime / name)['digest']
             verify_embedded(directory / recovery, expected, recovery=True)
+            check_stop()
             # The outer Installer must never inherit web services or rescue defaults.
             packages.write_text('\n'.join(seeds) + '\n')
             shutil.rmtree(source / 'files')
@@ -229,7 +266,7 @@ def build(source, installer, profile):
                 'installer/' + upgrade, 'installer/' + recovery)}
             if frozen['installer/' + upgrade] != payload['digest'] or frozen['installer/' + recovery] != inner['digest']:
                 raise ValueError('Installer payload differs from frozen input')
-            rebuild(source, packages, 'installer', runtime)
+            rebuild(source, packages, 'installer', runtime, check_stop)
             if (source / '.config').read_bytes() != original_config:
                 raise ValueError('Installer configuration changed during native rebuild')
             validate_lean(runtime, seeds)
@@ -244,6 +281,7 @@ def build(source, installer, profile):
             if outer['digest'] == inner['digest']:
                 raise ValueError('Native recovery was not regenerated with installer payload')
             verify_embedded(directory / recovery, frozen)
+            check_stop()
             # Stay beneath the output mount but outside the tree restored below.
             publish = tempfile.TemporaryDirectory(prefix='.installer-publish-', dir=directory.parent)
             staged_image = Path(publish.name) / output
@@ -288,12 +326,15 @@ def build(source, installer, profile):
             if errors:
                 raise OSError('Formal build restoration failed: ' + '; '.join(errors))
             restored = True
+        check_stop()
         # The proof is the commit marker; never leave a partial proof or
         # publish it before the complete image is in place.
         staged_proof = Path(publish.name) / proof_path.name
         staged_proof.write_text(json.dumps(proof, indent=2) + '\n')
         try:
+            check_stop()
             staged_image.replace(image_path)
+            check_stop()
             staged_proof.replace(proof_path)
         finally:
             if not proof_path.exists():

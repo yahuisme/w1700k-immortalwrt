@@ -47,8 +47,7 @@ def _native_profile(lines, targets, distro, *, installer=False):
             raise ValueError(f'missing/duplicate required {label}: {name}')
 
     if installer:
-        for name in ('TARGET_ROOTFS_INITRAMFS', 'PACKAGE_u-boot-an7581_gemtek_w1700k',
-                     'PACKAGE_ubi-utils', 'PACKAGE_fitblk'):
+        for name in ('TARGET_ROOTFS_INITRAMFS', 'PACKAGE_u-boot-an7581_gemtek_w1700k'):
             require(name, 'native installer dependency')
     for name in ('TARGET_airoha', 'TARGET_airoha_an7581', f'TARGET_airoha_an7581_DEVICE_{DEVICE}'):
         require(name, 'final target')
@@ -58,7 +57,8 @@ def _native_profile(lines, targets, distro, *, installer=False):
     applications = ('luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
                     'luci-app-package-manager', 'luci-theme-bootstrap') + tuple(
         pkg for app in apps for pkg in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn'))
-    dependencies = ('curl', 'etherwake', 'ttyd', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun',
+    dependencies = ('curl', 'etherwake', 'ttyd', 'sing-box-tiny', 'ip-full', 'fitblk', 'ubi-utils',
+                    'kmod-nft-tproxy', 'kmod-tun',
                     'kmod-inet-diag', 'kmod-netlink-diag', 'apk-openssl', 'wpad-openssl',
                     'kmod-crypto-hw-eip93', 'kmod-crypto-cbc', 'kmod-br-netfilter', 'kmod-tcp-bbr')
     for label, names in (('application', applications), ('dependency', dependencies)):

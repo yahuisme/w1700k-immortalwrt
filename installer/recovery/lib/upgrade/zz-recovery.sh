@@ -8,7 +8,7 @@ nand_attach_ubi() {
 
 # Native lookup cannot distinguish a missing volume from a failed name read.
 recovery_inventory() {
-	local dir name count=0 fit='' root='' data=''
+	local dir name count=0 fit='' root='' data='' provisioning=0
 	for dir in "/sys/class/ubi/${1}_"*; do
 		[ -d "$dir" ] || continue
 		name="$(cat "$dir/name")" && [ -n "$name" ] || return 1
@@ -17,16 +17,18 @@ recovery_inventory() {
 			fit) fit="${dir##*/}" ;;
 			"$CI_ROOTPART") root="${dir##*/}" ;;
 			rootfs_data) data="${dir##*/}" ;;
+			provisioning) provisioning=1 ;;
 		esac
 	done
-	[ "$fit" = "$2" ] && [ "$root" = "$3" ] && [ "$data" = "$4" ] && echo "$count"
+	[ "$fit" = "$2" ] && [ "$root" = "$3" ] && [ "$data" = "$4" ] && echo "$count:$provisioning"
 }
 
 # Called by nand.sh for the exact volumes it is about to replace. UBI
 # charges the rounded FIT size; UBIFS needs at least 17 LEBs for rootfs_data.
+# Print the checked provisioning ID only if a new volume is needed.
 recovery_check_space() {
 	local ubi="$1" bytes="$2" data_max="$3" provision=0 max_volumes slot vol
-	local dev="/sys/class/ubi/$1" count tool
+	local dev="/sys/class/ubi/$1" inventory tool prov_id=''
 	for tool in ubirmvol ubimkvol ubiupdatevol; do
 		[ -x "$(command -v "$tool")" ] || {
 			echo "Recovery: missing required tool: $tool" >&2
@@ -34,15 +36,15 @@ recovery_check_space() {
 		}
 	done
 	shift 3
-	count="$(recovery_inventory "$ubi" "$@")" || {
+	inventory="$(recovery_inventory "$ubi" "$@")" || {
 		echo 'Recovery: cannot confirm UBI volume names' >&2
 		return 1
 	}
 	max_volumes="$(cat "$dev/max_vol_count")" || return 1
 	case "$max_volumes" in ''|0*|*[!0-9]*|????*) return 1;; esac
-	if [ "${UPGRADE_OPT_ADD_PROVISIONING:-0}" -gt 0 ] &&
-	   [ -z "$(nand_find_volume "$ubi" provisioning)" ]; then
-		slot="${ubi}_$((max_volumes - 1))"
+	if [ "${UPGRADE_OPT_ADD_PROVISIONING:-0}" -gt 0 ] && [ "${inventory#*:}" = 0 ]; then
+		prov_id=$((max_volumes - 1))
+		slot="${ubi}_$prov_id"
 		if [ -e "/sys/class/ubi/$slot" ] || [ -L "/sys/class/ubi/$slot" ]; then
 			case " $* " in
 				*" $slot "*) ;;
@@ -55,7 +57,7 @@ recovery_check_space() {
 		shift
 		[ -n "$vol" ] && set -- "$@" "/sys/class/ubi/$vol/reserved_ebs"
 	done
-	awk -v bytes="$bytes" -v data_max="$data_max" -v provision="$provision" -v slots="$max_volumes" -v count="$count" '
+	awk -v bytes="$bytes" -v data_max="$data_max" -v provision="$provision" -v slots="$max_volumes" -v count="${inventory%:*}" '
 		FNR != 1 || $0 !~ /^(0|[1-9][0-9]*)$/ || length($0) > 9 { exit 1 }
 		NR == 1 { leb = $0 + 0; next }
 		NR == 2 { if ($0 + 0 != count || count > slots) exit 1; slots -= count; next }
@@ -71,6 +73,7 @@ recovery_check_space() {
 		echo 'Recovery: insufficient UBI capacity or invalid volume information' >&2
 		return 1
 	}
+	echo "$prov_id"
 }
 
 # validate_firmware_image has already checked metadata and signatures.

@@ -44,7 +44,7 @@ def make_fit(directory, *, external=True, position=None, alignment=4096, rootfs_
         fdt-1 {
             description = "fdt";
             data = /incbin/("board.dtb");
-            type = "flat_dt"; arch = "arm64"; compression = "none";
+            type = "flat_dt"; arch = "arm64"; compression = "none"; @FDT_LOAD@
             hash-1 { algo = "sha256"; };
         };
         rootfs-1 {
@@ -60,6 +60,7 @@ def make_fit(directory, *, external=True, position=None, alignment=4096, rootfs_
     };
 };
 '''.replace('@COMPRESSION@', compression).replace('@CONFIG@', config).replace(
+        '@FDT_LOAD@', 'load = <0x82000000>;' if kind == 'chainloader' else '').replace(
         '@TYPE@', 'ramdisk' if ramdisk else 'filesystem').replace('@LOADABLES@',
         'loadables = "rootfs-1";' if kind == 'sysupgrade' else 'ramdisk = "rootfs-1";' if ramdisk else ''))
     command = ['mkimage', '-f', 'fixture.its']

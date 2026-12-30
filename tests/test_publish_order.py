@@ -479,7 +479,7 @@ export -f make docker_exec sudo git
 
     def test_missing_required_dependencies_never_stage_or_publish(self):
         for package in ('curl', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun',
-                        'kmod-inet-diag', 'kmod-netlink-diag'):
+                        'kmod-inet-diag', 'kmod-netlink-diag', 'fitblk', 'ubi-utils'):
             with self.subTest(package=package):
                 outcomes, _, inventory, log = self.replay('missing-' + package)
                 self.assertEqual(outcomes['Validate formal firmware'], 'failure', log)

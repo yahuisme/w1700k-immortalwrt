@@ -38,6 +38,18 @@ jobs:
     - name: Verify patch inventory
       run: python3 user/w1700k-patches/tests/test_patch_integrity.py
 
+    - name: Start container build
+      run: |
+        # Only docker/ is in the context. Hold the lock across step shells until status is written.
+        exec 9>"$RUNNER_TEMP/builder.lock"
+        flock 9
+        : > "$RUNNER_TEMP/builder.status"
+        (
+          status=0
+          docker build --platform linux/arm64 -t "$BUILDER_IMAGE" docker || status=$?
+          echo "$status" > "$RUNNER_TEMP/builder.status"
+        ) </dev/null > "$RUNNER_TEMP/builder.log" 2>&1 &
+
     # Rolling caches contain no staging or build stamps.
     - name: Restore compiler cache
       id: gh
@@ -49,18 +61,18 @@ jobs:
       continue-on-error: true
       uses: actions/cache/restore@v6
       with: {path: dlarchive, key: '${{ env.DL_PREFIX }}${{ github.run_id }}.${{ github.run_attempt }}', restore-keys: '${{ env.DL_PREFIX }}'}
-    - name: Build container image and extract rolling caches
+    - name: Extract rolling caches and check builder
       id: dl_restore
       run: |
-        # The Docker context contains neither cache. Join all workers before mounting either tree.
-        docker build --platform linux/arm64 -t "$BUILDER_IMAGE" docker &
-        image_pid=$!
         python3 scripts/cache_recovery.py restore ccache compiler ccarchive unused --restored '${{ steps.gh.outputs.cache-matched-key }}' --outcome '${{ steps.gh.outcome }}' &
         cc_pid=$!
         status=0
         python3 scripts/cache_recovery.py restore dl dlcache dlarchive unused --restored '${{ steps.dl.outputs.cache-matched-key }}' --outcome '${{ steps.dl.outcome }}' >> "$GITHUB_OUTPUT" || status=$?
         wait "$cc_pid" || status=$?
-        wait "$image_pid" || status=$?
+        flock -w 600 "$RUNNER_TEMP/builder.lock" true || status=1
+        cat "$RUNNER_TEMP/builder.log"
+        read -r image_status < "$RUNNER_TEMP/builder.status" || { echo '::error::Builder did not finish'; exit 1; }
+        if [ "$image_status" != 0 ]; then exit "$image_status"; fi
         exit "$status"
     - name: Prepare build environment
       id: environment
@@ -126,14 +138,19 @@ jobs:
           # Log actual source/feed revisions after customization; fail on broken Git access.
           revision=$(git rev-parse --verify HEAD)
           printf "Source %s/%s: %s\n" "$REPO_URL" "$REPO_BRANCH" "$revision"
-          for feed in feeds/*; do
-            [ -e "$feed/.git" ] || continue
+          # Use the configured Git feeds, not a glob that silently drops missing checkouts.
+          while read -r kind name url _ || [[ -n "$kind" ]]; do
+            [[ "$kind" = src-git || "$kind" = src-git-full ]] || continue
+            feed="feeds/$name"
+            [ -e "$feed/.git" ] || { echo "::error::Invalid feed checkout: $feed"; exit 1; }
             feed_root=$(git -C "$feed" rev-parse --show-toplevel)
             feed_path=$(realpath -- "$feed")
             [[ "$feed_root" = "$feed_path" ]] || { echo "::error::Invalid feed checkout: $feed"; exit 1; }
+            origin=$(git -C "$feed" remote get-url origin)
+            [[ -n "$origin" && "$origin" = "${url%%[;^]*}" ]] || { echo "::error::Unexpected feed origin: $feed"; exit 1; }
             revision=$(git -C "$feed" rev-parse --verify HEAD)
-            printf "Feed %s: %s\n" "${feed##*/}" "$revision"
-          done
+            printf "Feed %s: %s\n" "$name" "$revision"
+          done < feeds.conf
           make defconfig
           # scan.mk can return success after a failed package dump.
           if [ -d logs ]; then

@@ -437,6 +437,64 @@ read -r answer
                     self.assertIn(f'ubiupdatevol /dev/ubi0_4 -s {len(image)} -', self.calls)
                     self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), image)
 
+    def test_recovery_reuses_provisioning_inventory(self):
+        self.patch_native_nand()
+        self.put('tmp/sysinfo/board_name', 'gemtek,w1700k-ubi\n')
+        self.put('tmp/firmware.bin', b'fixture')
+        # All native removal targets sort before ID 87, so only the inventory
+        # needs that name. Fail reads after the first removal in Recovery.
+        script = """. /lib/functions.sh; include /lib/upgrade
+cat() {
+    case "$1" in
+        */ubi0_87/name|*/max_vol_count)
+            echo "${1##*/}" >> /reads
+            if [ "$mode" = formal ]; then
+                [ -s /calls ] || return 8
+            else
+                [ ! -s /calls ] || return 8
+            fi;;
+    esac
+    /bin/cat "$@" || return 1
+    case "$1" in */ubi0_87/name) [ "$mode" != unreadable ] || return 8;; esac
+}
+CI_KERNPART=fit
+nand_upgrade_fit /tmp/firmware.bin cat"""
+        for mode in ('existing', 'unreadable', 'missing', 'disabled', 'formal'):
+            with self.subTest(mode=mode):
+                self.put('calls', '')
+                self.put('reads', '')
+                shutil.rmtree(self.root / 'sys/class/ubi')
+                self.put('sys/class/ubi/ubi0/mtd_num', '2\n')
+                self.load_recovery()
+                if mode == 'formal':
+                    (self.root / 'lib/upgrade/zz-recovery.sh').unlink()
+                existing = mode in ('existing', 'unreadable')
+                self.put('sys/class/ubi/ubi0_87/name', 'provisioning\n' if existing else 'factory\n')
+                self.put('dev/ubi0_87', b'preserve')
+                self.put('sys/class/ubi/ubi0/volumes_count', '4\n')
+                self.put('sys/class/ubi/ubi0/max_vol_count', '96\n')
+                self.put('sys/class/ubi/ubi0/avail_eraseblocks', '2\n' if mode == 'missing' else '0\n')
+                for n, name in enumerate(('fit', 'rootfs', 'rootfs_data')):
+                    self.put(f'sys/class/ubi/ubi0_{n}/name', name + '\n')
+                    self.put(f'sys/class/ubi/ubi0_{n}/reserved_ebs', '16\n' if n == 2 else '1\n')
+                enabled = int(mode != 'disabled')
+                result = self.run_ash(f'mode={mode}; UPGRADE_OPT_ADD_PROVISIONING={enabled}; ' + script)
+                if mode == 'unreadable':
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn('cannot confirm UBI volume names', result.stdout)
+                    self.assertEqual(self.calls, '')
+                    continue
+                self.assertEqual(result.returncode, 0, result.stdout)
+                expected = [f'ubirmvol /dev/ubi0 -N {name}' for name in ('fit', 'rootfs', 'rootfs_data')]
+                if mode in ('missing', 'formal'):
+                    expected.append('ubimkvol /dev/ubi0 -N provisioning -n 95 -s 131072')
+                self.assertEqual(self.calls.splitlines(), expected + [
+                    'ubimkvol /dev/ubi0 -N fit -s 7', 'ubimkvol /dev/ubi0 -N rootfs_data -m',
+                    'ubiupdatevol /dev/ubi0_0 -s 7 -'])
+                reads = (self.root / 'reads').read_text().splitlines()
+                self.assertCountEqual(reads, ['name', 'max_vol_count'])
+                self.assertEqual((self.root / 'dev/ubi0_87').read_bytes(), b'preserve')
+
     def test_recovery_preflights_capacity_and_stops_on_failed_removal(self):
         self.patch_native_nand()
         self.load_recovery()
@@ -457,7 +515,8 @@ exit 1
             ('no-slots', '0', 18, ''), ('unreadable', '0', 18, ''), ('small-overlay', '0', 18, ''),
             ('reserve-exact', '0', 19, ''), ('reserve-short', '0', 18, ''),
             ('reserve-unknown', '0', 18, ''), ('provision-exact', '0', 20, ''),
-            ('provision-occupied', '0', 20, ''), ('missing-name', '64', 18, ''),
+            ('provision-occupied', '0', 20, ''), ('provision-short', '0', 19, ''),
+            ('missing-name', '64', 18, ''),
             ('missed-fit', '64', 18, ''), ('count-mismatch', '64', 18, ''),
             ('ubirmvol', '0', 18, ''), ('ubimkvol', '0', 18, ''), ('ubiupdatevol', '0', 18, ''),
         ):

@@ -148,7 +148,7 @@ class ReleaseTests(unittest.TestCase):
     def test_required_dependencies_are_enforced_at_formal_and_stage_gates(self):
         from scripts.validate_firmware import validate, finalize
         packages = ('curl', APK, WPAD, 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag', 'kmod-netlink-diag',
-                    'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
+                    'kmod-tcp-bbr', 'fitblk', 'ubi-utils', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
                     'luci-app-package-manager', 'luci-theme-bootstrap',
                     'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'luci-app-homeproxy',
                     'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full')
@@ -201,7 +201,7 @@ class ReleaseTests(unittest.TestCase):
                         gate(base / '.config', base / 'openwrt_bin/targets', MATRIX['system'])
             for package in ('curl', 'kmod-tun', 'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'kmod-br-netfilter',
                             'luci-app-homeproxy', 'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full',
-                            'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
+                            'kmod-tcp-bbr', 'fitblk', 'ubi-utils', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
                             'luci-app-package-manager', 'luci-theme-bootstrap'):
                 row = package + ' - 1-r1\n'
                 self.assertIn(row, original)

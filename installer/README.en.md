@@ -43,6 +43,8 @@ If you cannot identify the target NAND or verify both values, treat the specific
 2. The script restores the normal configuration, recipes, overlay and outputs. It stops if any restore fails. Do not resume a firmware build with temporary package or rootfs state.
 3. After a successful restore, the script places the Installer in the output directory, then writes `installer.json` with sizes and SHA-256 digests for the Installer and embedded images. Without this record, assembly is incomplete.
 
+If you press `Ctrl+C` or the script receives `SIGTERM` during assembly, it waits for the current `make` to exit before restoring files. If a `.installer-*` directory in the build source root still contains `formal-*` backups, the script reports the path and refuses to retry. Confirm the build processes have stopped, keep the backups and check the original files before retrying.
+
 Releases contain three ITB files.
 
 <details>

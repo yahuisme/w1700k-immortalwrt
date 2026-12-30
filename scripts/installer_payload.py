@@ -11,6 +11,8 @@ import zlib
 
 import libfdt
 
+CHAINLOADER_LOAD = 0x80200000
+CHAINLOADER_FDT = 0x82000000
 FITBLK_PAGE_SIZE = 4096  # W1700K's arm64 kernel page size, not the NAND page size.
 CHAINLOADER_BOOTM_LEN = 128 * 1024 * 1024  # SYS_BOOTM_LEN for Airoha ARM64 U-Boot.
 
@@ -37,8 +39,7 @@ def _verify_chainloader(kernel, dtb):
         raise ValueError('Invalid Chainloader DRAM layout')
     try:
         decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64 << 20)
-        # Load at 0x80200000, below the FIT device tree at 0x82000000.
-        binary = decoder.decompress(kernel, max_length=0x82000000 - 0x80200000)
+        binary = decoder.decompress(kernel, max_length=CHAINLOADER_FDT - CHAINLOADER_LOAD)
     except lzma.LZMAError as error:
         raise ValueError('Invalid Chainloader LZMA stream') from error
     if not decoder.eof or decoder.unused_data or len(binary) <= len(raw) or not binary.endswith(raw):
@@ -96,6 +97,8 @@ def _verify_fit(path, kind, *, embedded=False):
                             raise ValueError('Ambiguous FIT boot kernel reference')
                         for address in ('load', 'entry'):
                             cells = tree.getprop(boot_kernel, address, quiet=(libfdt.NOTFOUND,))
+                            if kind == 'chainloader' and cells != struct.pack('>I', CHAINLOADER_LOAD):
+                                raise ValueError(f'Invalid Chainloader kernel {address} address')
                             if cells == -libfdt.NOTFOUND or len(cells) not in (4, 8):
                                 raise ValueError(f'Invalid FIT kernel {address} address')
                         if embedded or kind == 'chainloader':
@@ -105,6 +108,8 @@ def _verify_fit(path, kind, *, embedded=False):
                     if selected_fdt != image_nodes[reference] or _strings(
                             tree, selected_fdt, 'compression', single=True) != ['none']:
                         raise ValueError('Invalid FIT Chainloader FDT reference or compression')
+                    if tree.getprop(selected_fdt, 'load', quiet=(libfdt.NOTFOUND,)) != struct.pack('>I', CHAINLOADER_FDT):
+                        raise ValueError('Invalid Chainloader FDT load address')
             if tree.getprop(config, 'ramdisk', quiet=(libfdt.NOTFOUND,)) != -libfdt.NOTFOUND:
                 # The outer installer is verified via its built-in archive;
                 # a separate ramdisk must not override any of that rootfs.

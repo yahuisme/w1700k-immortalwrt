@@ -249,7 +249,7 @@ reset
 
 Tftpd64 请求名应为 `initramfs-installer.itb`，传输字节数应与本地安装包一致。
 
-- 传输失败或核对不符：**不要确认安装**。若正在等待回答，输入 `no` 取消。
+- 传输失败或核对不符：**不要确认安装**。若正在等待回答，输入 `no` 取消。看到 `Installer stopped (exit 0)` 并进入串口诊断终端是正常的，不会自动重试。
 - 核对无误且同意清空 UBI：输入 `yes` 并按 Enter。
 
 看到 `[installer] Install complete. Rebooting...` 后，关闭 Tftpd64，等待自动重启。安装包已包含正式系统，**无需再刷升级包**。
@@ -284,7 +284,7 @@ Tftpd64 请求名应为 `initramfs-installer.itb`，传输字节数应与本地�
 
 1. 核对主机名。只有显示 `w1700k-rescue` 时，才在 **系统 → 备份与更新** 上传升级包。
 2. **不保留配置。** 救援系统不支持强刷。校验通过后确认，等待自动重启，期间不要断电。
-3. 重启后到 `192.168.8.1` [登录后台](#4-登录后台)。
+3. 重启不代表刷写成功。到 `192.168.8.1` [登录后台](#4-登录后台)，核对固件版本。若仍显示 `w1700k-rescue` 或版本不符，停止刷写，接 TTL 查日志。
 
 无法进入救援或校验失败，接 TTL 查日志。[完整重装](#1-准备)会清空 UBI，包括 `provisioning` 卷。
 
@@ -306,7 +306,7 @@ cat /tmp/sysinfo/board_name
 uci -q get 'system.@system[0].compat_version'
 ```
 
-两行应依次显示 `gemtek,w1700k-ubi` 和 `2.0`。这只能核对当前系统报告的型号和兼容版本，**不能证明已刷入修正版 Chainloader**。请对照当初的刷机记录确认引导版本，普通升级不会更新引导。
+两行应依次显示 `gemtek,w1700k-ubi` 和 `2.0`。这只能核对当前系统报告的型号和兼容版本，**不能证明已刷入修正版 Chainloader**。请核对当初实际写入的 `chainload-uboot.itb` 来源。本项目从 `r44751-26.12.30_02.21.52` 起包含 [2 GiB 内存修正](https://github.com/yahuisme/w1700k-immortalwrt/commit/8668d39306bd8d1326e7efaccef743593f88e109)。普通升级不会更新引导。
 
 </details>
 

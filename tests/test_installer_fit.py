@@ -44,6 +44,30 @@ class InstallerFit(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'control DTB'):
                     verify_fit(image, kind='chainloader')
 
+    def test_chainloader_uses_the_verified_load_window(self):
+        import libfdt
+        from installer_payload import verify_fit
+        from installer_fit_fixture import make_fit
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / 'image.itb'
+            data = make_fit(tmp, kind='chainloader', external=False)
+            image.write_bytes(data)
+            verify_fit(image, kind='chainloader')
+            for component, field, value in (('kernel-1', 'load', 0x81000000),
+                                             ('kernel-1', 'entry', 0x80200004),
+                                             ('fdt-1', 'load', 0x81000000),
+                                             ('fdt-1', 'load', None)):
+                with self.subTest(component=component, field=field, value=value):
+                    tree = libfdt.Fdt(data)
+                    node = tree.path_offset('/images/' + component)
+                    if value is None:
+                        tree.delprop(node, field)
+                    else:
+                        tree.setprop_u32(node, field, value)
+                    image.write_bytes(tree.as_bytearray())
+                    with self.assertRaisesRegex(ValueError, 'Chainloader.*address'):
+                        verify_fit(image, kind='chainloader')
+
     def test_temporary_and_chainloader_fit_roles(self):
         import installer_payload as helper
         import libfdt

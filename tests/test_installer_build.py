@@ -8,6 +8,7 @@ import lzma
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -55,7 +56,7 @@ def write_installed(root, names):
 
 
 class InstallerBuild(unittest.TestCase):
-    def exercise(self, fail=None, dns='dnsmasq-full'):
+    def exercise(self, fail=None, dns='dnsmasq-full', stop_signal=signal.SIGTERM):
         script = ROOT / 'scripts/build_installer.py'
         self.assertTrue(script.is_file(), 'missing native incremental installer assembly')
         spec = importlib.util.spec_from_file_location('isolated_build_installer', script)
@@ -130,17 +131,31 @@ class InstallerBuild(unittest.TestCase):
             injected = []
             output = prefix + 'initramfs-installer.itb'
             real_write_text, real_replace = Path.write_text, Path.replace
+            real_run = subprocess.run
+
+            # A missing build handler must not terminate the test runner.
+            def unexpected_term(signum, frame):
+                injected.append('unhandled ' + signal.Signals(signum).name)
+
+            if fail and fail.startswith('term-'):
+                previous = signal.signal(stop_signal, unexpected_term)
+                resources.callback(signal.signal, stop_signal, previous)
 
             def write_text(path, data, *args, **kwargs):
                 if fail == 'output-proof-interrupt' and path.name == 'installer.json':
                     real_write_text(path, '{', *args, **kwargs)
                     raise KeyboardInterrupt('injected output proof interruption')
-                return real_write_text(path, data, *args, **kwargs)
+                result = real_write_text(path, data, *args, **kwargs)
+                if fail == 'term-recipes' and path == rootfs_make:
+                    signal.raise_signal(signal.SIGTERM)
+                return result
 
             def replace(path, target):
                 result = real_replace(path, target)
                 if fail == 'output-rename-interrupt' and target == directory / output:
                     raise KeyboardInterrupt('injected output rename interruption')
+                if fail == 'term-publish' and target == directory / output:
+                    signal.raise_signal(signal.SIGTERM)
                 return result
 
             def rename(path, target):
@@ -151,6 +166,8 @@ class InstallerBuild(unittest.TestCase):
                         injected.append("rename")
                         raise OSError("injected rename failure")
                     result = real_rename(path, target)
+                    if fail == 'term-rename':
+                        signal.raise_signal(signal.SIGTERM)
                     if fail in ("rename-interrupt", "rename-error"):
                         injected.append("rename")
                         error = KeyboardInterrupt if fail == "rename-interrupt" else OSError
@@ -159,6 +176,10 @@ class InstallerBuild(unittest.TestCase):
                 return real_rename(path, target)
 
             def write(path, data):
+                if path == package_make and fail in ('term-inner', 'term-outer', 'term-restore'):
+                    if fail != 'term-restore':
+                        self.assertTrue((source / 'writer-done').exists(), 'rollback raced make')
+                    signal.raise_signal(signal.SIGTERM)  # First or repeated TERM during rollback.
                 if (len(calls) == 6 and fail in ("first-restore-failure", "multi-restore-failure")
                         and (path == package_make or (fail == "multi-restore-failure" and path == rootfs_make))):
                     injected.append(str(path))
@@ -289,6 +310,20 @@ class InstallerBuild(unittest.TestCase):
                     (directory / chain).write_bytes(b'not-the-formal-chainloader')
                     # Lean output accepts native per-image metadata, not a native checksum list.
                     (directory / 'sha256sums').unlink(missing_ok=True)
+                    if (fail, index) in (('term-inner', 1), ('term-outer', 4)):
+                        # A recursive make job writes after the driver receives INT or TERM.
+                        return real_run([sys.executable, '-c', '''
+import os, subprocess, sys
+if os.getsid(0) == os.getsid(os.getppid()):
+    raise RuntimeError('make shares the caller session')
+subprocess.run([sys.executable, '-c', """
+import os, sys
+from pathlib import Path
+os.kill(int(sys.argv[1]), int(sys.argv[2]))
+Path('.config').write_text('late make write')
+Path('writer-done').touch()
+""", str(os.getppid()), sys.argv[1]], check=True)
+''', str(int(stop_signal))], **kwargs)
                 else:
                     manifest()
                     if index == 5 and fail == 'config-mutated':
@@ -357,7 +392,27 @@ class InstallerBuild(unittest.TestCase):
                     fit_check.side_effect = ValueError('injected FIT mismatch')
                 if fail == 'metadata-corrupt':
                     metadata_check.side_effect = ValueError('injected metadata mismatch')
-                if fail:
+                if fail == 'retained-backup':
+                    backup = source / '.installer-previous'
+                    backup.mkdir()
+                    (backup / 'formal-config').write_bytes(original_config)
+                    (directory / output).write_bytes(b'uncommitted image')
+                    before = tree_bytes(source), tree_bytes(directory)
+                    with self.assertRaisesRegex(ValueError, 'backup') as caught:
+                        helper.build(source, installer, profile)
+                    self.assertIn(str(backup), str(caught.exception))
+                    self.assertEqual((tree_bytes(source), tree_bytes(directory)), before)
+                    self.assertEqual(list(source.glob('.installer-*')), [backup])
+                    self.assertFalse(calls)
+                    fit_check.assert_not_called()
+                    return
+                if fail and fail.startswith('term-'):
+                    with self.assertRaises(SystemExit) as caught:
+                        helper.build(source, installer, profile)
+                    self.assertEqual(caught.exception.code, 128 + stop_signal)
+                    self.assertIs(signal.getsignal(stop_signal), unexpected_term)
+                    self.assertFalse(injected)
+                elif fail:
                     exception, pattern = errors[fail]
                     with (self.assertRaisesRegex(exception, pattern) if pattern else
                           self.assertRaises(exception)) as caught:
@@ -406,6 +461,7 @@ class InstallerBuild(unittest.TestCase):
                     self.assertEqual(frozen['installer/' + upgrade], digest(original[upgrade][0]))
                     self.assertEqual(frozen['installer/' + recovery], digest(LEAN_RECOVERY))
                 reached = {'inner-build-failure': 2, 'outer-build-failure': 5,
+                           'term-inner': 2, 'term-outer': 5, 'term-rename': 0, 'term-recipes': 0,
                            'inner-app-leaked': 3, 'inner-entrypoint': 3, 'stale-inner-image': 3,
                            'missing-flash': 3, 'flash-drift': 1,
                            'fit-corrupt': 0, 'metadata-corrupt': 0, 'mounted-target': 0,
@@ -420,6 +476,8 @@ class InstallerBuild(unittest.TestCase):
                         self.assertTrue(any('status=not-started' in str(line) for line in timing))
                     elif fail in ('inner-build-failure', 'outer-build-failure'):
                         self.assertTrue(any(str(line).endswith('status=9') for line in timing))
+                    elif fail in ('term-inner', 'term-outer'):
+                        self.assertTrue(timing[-1].endswith(f'status={128 + stop_signal}'))
                     else:
                         self.assertTrue(all(str(line).endswith('status=0') for line in timing))
             self.assertEqual(package_make.read_text(),
@@ -433,7 +491,8 @@ class InstallerBuild(unittest.TestCase):
             self.assertEqual((source / 'bin').readlink(), backing_bin)
             self.assertFalse(list(directory.parent.glob('.installer-publish-*')))
             self.assertFalse(copied_outer)
-            if fail in ('mounted-target', 'rename-before', 'rename-error', 'rename-interrupt'):
+            if fail in ('mounted-target', 'rename-before', 'rename-error', 'rename-interrupt',
+                        'term-rename', 'term-recipes'):
                 self.assertTrue(os.path.samefile(directory / upgrade, target_handle.fileno()),
                                 'an untouched formal target must not be deleted and recopied')
             if fail in ('restore-failure', 'first-restore-failure', 'multi-restore-failure'):
@@ -477,6 +536,17 @@ class InstallerBuild(unittest.TestCase):
 
     def test_rejects_mounted_target_before_rebuild(self):
         self.exercise('mounted-target')
+
+    def test_retained_backup_blocks_retry_before_touching_formal_state(self):
+        self.exercise('retained-backup')
+
+    def test_sigterm_waits_for_make_restores_and_never_commits(self):
+        for fail in ('term-rename', 'term-recipes', 'term-inner', 'term-outer', 'term-restore', 'term-publish'):
+            with self.subTest(fail=fail):
+                self.exercise(fail)
+
+    def test_sigint_waits_for_recursive_make_before_restoring(self):
+        self.exercise('term-inner', stop_signal=signal.SIGINT)
 
     def test_staging_rename_failure_restores_formal_outputs(self):
         self.exercise('stage-rename-error')
