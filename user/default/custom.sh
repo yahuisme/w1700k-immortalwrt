@@ -105,6 +105,7 @@ for file in \
     tree/package/network/utils/iwinfo/patches/998-fix-multi-radio-scan.patch \
     tree/package/network/utils/iwinfo/patches/999-fix-txpower-list.patch \
     tree/package/system/procd/patches/001-watchdog-reconcile-timeout.patch \
+    tree/package/system/rpcd/patches/100-iwinfo-scan.patch \
     tree/package/system/uci/patches/100-check-commit-writes.patch; do
     [ -s "$PATCH_DIR/$file" ] || { echo "ERROR: Required patch missing or empty: $file" >&2; exit 1; }
 done

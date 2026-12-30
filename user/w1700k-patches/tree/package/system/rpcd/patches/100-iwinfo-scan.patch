@@ -1,0 +1,61 @@
+Subject: [PATCH] rpcd: let iwinfo scan callers opt into error reporting
+
+--- a/iwinfo.c
++++ b/iwinfo.c
+@@ -44,6 +44,17 @@ static const struct blobmsg_policy rpc_device_policy[__RPC_D_MAX] = {
+ 	[RPC_D_DEVICE] = { .name = "device", .type = BLOBMSG_TYPE_STRING },
+ };
+ 
++enum {
++	RPC_S_DEVICE,
++	RPC_S_STRICT,
++	__RPC_S_MAX,
++};
++
++static const struct blobmsg_policy rpc_scan_policy[__RPC_S_MAX] = {
++	[RPC_S_DEVICE] = { .name = "device", .type = BLOBMSG_TYPE_STRING },
++	[RPC_S_STRICT] = { .name = "strict", .type = BLOBMSG_TYPE_BOOL },
++};
++
+ enum {
+ 	RPC_A_DEVICE,
+ 	RPC_A_MACADDR,
+@@ -383,17 +394,27 @@ rpc_iwinfo_scan(struct ubus_context *ctx, struct ubus_object *obj,
+ 	char mac[18];
+ 	char res[IWINFO_BUFSIZE];
+ 	struct iwinfo_scanlist_entry *e;
++	struct blob_attr *tb[__RPC_S_MAX];
+ 
+-	rv = rpc_iwinfo_open(msg);
++	blobmsg_parse(rpc_scan_policy, __RPC_S_MAX, tb, blob_data(msg), blob_len(msg));
++	rv = __rpc_iwinfo_open(tb[RPC_S_DEVICE]);
+ 
+ 	if (rv)
+ 		return rv;
+ 
++	len = 0;
++	rv = iw->scanlist(ifname, res, &len);
++	if (rv && tb[RPC_S_STRICT] && blobmsg_get_bool(tb[RPC_S_STRICT]))
++	{
++		rpc_iwinfo_close();
++		return UBUS_STATUS_UNKNOWN_ERROR;
++	}
++
+ 	blob_buf_init(&buf, 0);
+ 
+ 	c = blobmsg_open_array(&buf, "results");
+ 
+-	if (!iw->scanlist(ifname, res, &len) && (len > 0))
++	if (!rv && len > 0)
+ 	{
+ 		for (i = 0; i < len; i += sizeof(struct iwinfo_scanlist_entry))
+ 		{
+@@ -928,7 +949,7 @@ rpc_iwinfo_api_init(const struct rpc_daemon_ops *o, struct ubus_context *ctx)
+ 	static const struct ubus_method iwinfo_methods[] = {
+ 		UBUS_METHOD_NOARG("devices", rpc_iwinfo_devices),
+ 		UBUS_METHOD("info",        rpc_iwinfo_info,        rpc_device_policy),
+-		UBUS_METHOD("scan",        rpc_iwinfo_scan,        rpc_device_policy),
++		UBUS_METHOD("scan",        rpc_iwinfo_scan,        rpc_scan_policy),
+ 		UBUS_METHOD("assoclist",   rpc_iwinfo_assoclist,   rpc_assoclist_policy),
+ 		UBUS_METHOD("freqlist",    rpc_iwinfo_freqlist,    rpc_device_policy),
+ 		UBUS_METHOD("txpowerlist", rpc_iwinfo_txpowerlist, rpc_device_policy),

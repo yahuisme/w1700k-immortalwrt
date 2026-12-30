@@ -8,7 +8,7 @@ directly and reject scan errors only here, keeping nobatch enabled.
 
 Validate the local interface's channel and actual MHz against this tab's
 freqlist before caching or drawing it, and remove obsolete local graphs
-without expiring scanned neighbors. Only build the configured radio band.
+and expire neighbors after two missed scans. Only build the configured radio band.
 Keep the wide-channel highlight inside its owning SVG group and drop it
 from both the DOM and graph cache when that BSSID narrows to 20 MHz.
 Draw each separated 80 MHz segment independently; contiguous 160/320 MHz
@@ -34,7 +34,7 @@ Scan each tab on demand without starting or stopping global polling.
 +	callScan: rpc.declare({
 +		object: 'iwinfo',
 +		method: 'scan',
-+		params: [ 'device' ],
++		params: [ 'device', 'strict' ],
 +		nobatch: true,
 +		reject: true,
 +		expect: { results: [] }
@@ -49,10 +49,12 @@ Scan each tab on demand without starting or stopping global polling.
  	}),
  
  	render_signal_badge(signalPercent, signalValue) {
-@@ -57,59 +66,64 @@
+@@ -55,61 +64,69 @@
+ 		const offset_tbl = chan_analysis.offset_tbl;
+ 		const height = chan_analysis.graph.offsetHeight - 2;
  		const step = chan_analysis.col_width;
- 		const height_diff = (height-(height-(res.signal*-4)));
- 
+-		const height_diff = (height-(height-(res.signal*-4)));
+-
 -		if (scanCache[res.bssid].color == null)
 -			scanCache[res.bssid].color = random.derive_color(res.bssid);
 -
@@ -63,7 +65,12 @@ Scan each tab on demand without starting or stopping global polling.
 -			const color = scanCache[res.bssid].color;
 -
 -			line.setAttribute('style', 'fill:'+color+'4f'+';stroke:'+color+';stroke-width:0.5');
++		const height_diff = res.local ? 40 : -4 * res.signal;
++
 +		const entry = scanCache[res.bssid];
++		entry.data = res;
++		entry.channels = channels;
++		entry.width = channel_width;
 +		const ns = 'http://www.w3.org/2000/svg';
 +		if (entry.color == null)
 +			entry.color = random.derive_color(res.bssid);
@@ -80,8 +87,9 @@ Scan each tab on demand without starting or stopping global polling.
 -
  			chan_analysis.graph.firstElementChild.appendChild(group);
 -			scanCache[res.bssid].graph = { group : group, line : line, text : text };
--		}
--
++			entry.graph = { group: group, lines: [], text: text };
+ 		}
+ 
 -		channels.forEach(function(channel) {
 -			if (channel_width > 2) {
 -				if (!("main" in scanCache[res.bssid].graph)) {
@@ -107,9 +115,6 @@ Scan each tab on demand without starting or stopping global polling.
 -				(chan_offset-(step*(channel_width-1)))+','+height_diff,
 -				(chan_offset+(step*(channel_width-1)))+','+height_diff,
 -				(chan_offset+(step*(channel_width  )))+','+height
-+			entry.graph = { group: group, lines: [], text: text };
-+		}
-+
 +		const graph = entry.graph;
 +		function points(channel, width) {
 +			const offset = offset_tbl[channel];
@@ -158,12 +163,12 @@ Scan each tab on demand without starting or stopping global polling.
 +			graph.text.textContent = label;
 +		graph.text.setAttribute('x', offset_tbl[res.channel]-step);
 +		graph.text.setAttribute('y', height_diff - 2);
-+		graph.group.style.zIndex = res.signal*-1;
++		graph.group.style.zIndex = height_diff / 4;
 +		graph.group.style.opacity = res.stale ? '0.5' : null;
  	},
  
  	create_channel_graph(chan_analysis, freq_tbl, band) {
-@@ -162,7 +176,8 @@
+@@ -162,7 +179,8 @@
  				/* Check if we are transitioning to another 5/6Ghz band range */
  				if ((next_channel - channel) == 4) {
  					for (let j=1; j < 4; j++) {
@@ -173,7 +178,7 @@ Scan each tab on demand without starting or stopping global polling.
  						if (j == 2)
  							createGraphHLine(G,curr_offset+step, 0.1, 0);
  						else
-@@ -185,24 +199,28 @@
+@@ -185,24 +203,27 @@
  			}
  		}
  		createGraphHLine(G,curr_offset+step, 0.1, 1);
@@ -199,8 +204,7 @@ Scan each tab on demand without starting or stopping global polling.
 +		if (!radio || radio.pending)
 +			return radio?.pending;
 +
-+		if (!radio.graph.col_width)
-+			this.create_channel_graph(radio.graph, radio.channels, radio.band);
++		radio.layout();
 +
 +		cbi_update_table(radio.table, [], E('em', { class: 'spinning' }, _('Starting wireless scan...')));
  		let q;
@@ -208,16 +212,25 @@ Scan each tab on demand without starting or stopping global polling.
 -		return Promise.all([
 -			radio.dev.getScanList(),
 -			this.callInfo(radio.dev.getName())
-+		const scan = this.callScan(radio.dev.getName());
++		const scan = this.callScan(radio.dev.getName(), true);
 +		return radio.pending = Promise.all([scan,
 +			this.callInfo(radio.dev.getName()).catch(async err => { await scan; throw err; })
  		]).then(L.bind(function([results, local_wifi]) {
  			const table = radio.table;
  			const chan_analysis = radio.graph;
-@@ -211,6 +229,19 @@
+@@ -211,52 +232,83 @@
  
  			const rows = [];
  
+-			for (let res of results) {
+-				if (scanCache[res.bssid] == null)
+-					scanCache[res.bssid] = {};
+-
+-				scanCache[res.bssid].data = res;
+-				scanCache[res.bssid].data.stale = false;
+-			}
+-
+-			if (band + 'g' == radio.dev.get('band')) {
 +			const local_valid = local_wifi.bssid && local_wifi.center_chan1 && local_wifi.frequency > 0 &&
 +				typeof local_wifi.htmode == 'string' && band + 'g' == radio.dev.get('band') &&
 +				radio.freq.some(freq => freq.band == band &&
@@ -230,22 +243,13 @@ Scan each tab on demand without starting or stopping global polling.
 +				delete scanCache[radio.localBssid];
 +				radio.localBssid = null;
 +			}
-+			results = results.filter(res => res.band == band);
- 			for (let res of results) {
- 				if (scanCache[res.bssid] == null)
- 					scanCache[res.bssid] = {};
-@@ -219,7 +250,8 @@
- 				scanCache[res.bssid].data.stale = false;
- 			}
- 
--			if (band + 'g' == radio.dev.get('band')) {
 +			if (local_valid) {
 +				radio.localBssid = local_wifi.bssid;
  				if (scanCache[local_wifi.bssid] == null)
  					scanCache[local_wifi.bssid] = {};
  
-@@ -227,19 +259,29 @@
- 
+-				scanCache[local_wifi.bssid].data = local_wifi;
+-
  				if (chan_analysis.offset_tbl[local_wifi.channel] != null && local_wifi.center_chan1) {
  					const center_channels = [local_wifi.center_chan1];
 -					const chan_width_text = local_wifi.htmode.replace(/[EV]*H[TE]/,''); /* Handle HT VHT HE EHT */
@@ -263,14 +267,17 @@ Scan each tab on demand without starting or stopping global polling.
 -						chan_width = 8;
  					}
  
- 					local_wifi.signal = -10;
- 					local_wifi.ssid = 'Local Interface';
- 					q = Math.min((local_wifi.signal + 110) / 70 * 100, 100);
- 
+-					local_wifi.signal = -10;
+-					local_wifi.ssid = 'Local Interface';
+-					q = Math.min((local_wifi.signal + 110) / 70 * 100, 100);
+-
 -					this.add_wifi_to_graph(chan_analysis, local_wifi, scanCache, center_channels, chan_width);
++					const marker = { bssid: local_wifi.bssid, channel: local_wifi.channel, ssid: 'Local Interface', local: true };
++					scanCache[radio.localBssid].data = marker;
++
 +					if (chan_width_text) {
 +						const chan_width = chan_width_text == '80+80' ? 8 : Number(chan_width_text) / 10;
-+						this.add_wifi_to_graph(chan_analysis, local_wifi, scanCache, center_channels, chan_width);
++						this.add_wifi_to_graph(chan_analysis, marker, scanCache, center_channels, chan_width);
 +					} else {
 +						const entry = scanCache[local_wifi.bssid];
 +						entry.graph?.group.remove();
@@ -278,10 +285,12 @@ Scan each tab on demand without starting or stopping global polling.
 +						entry.color ??= random.derive_color(local_wifi.bssid);
 +					}
  					rows.push([
- 						this.render_signal_badge(q, local_wifi.signal),
+-						this.render_signal_badge(q, local_wifi.signal),
++						'—',
  						[
-@@ -247,7 +289,7 @@
- 							local_wifi.ssid
+ 							E('span', { 'style': 'color:'+scanCache[local_wifi.bssid].color }, '⬤ '),
+-							local_wifi.ssid
++							marker.ssid
  						],
  						'%d'.format(local_wifi.channel),
 -						'%h MHz'.format(chan_width_text),
@@ -289,18 +298,51 @@ Scan each tab on demand without starting or stopping global polling.
  						'%h'.format(local_wifi.mode),
  						'%h'.format(local_wifi.bssid)
  					]);
-@@ -283,8 +325,8 @@
+ 				}
+ 			}
+ 
+-			for (let k in scanCache)
+-				if (scanCache[k].data.stale)
+-					results.push(scanCache[k].data);
++			const missing = new Set(Object.keys(scanCache));
++			missing.delete(radio.localBssid);
++			results = results.filter(res => res.band == band && res.bssid !== radio.localBssid &&
++				chan_analysis.offset_tbl[res.channel] != null);
++			for (const res of results) {
++				scanCache[res.bssid] ??= {};
++				scanCache[res.bssid].data = res;
++				missing.delete(res.bssid);
++				res.stale = false;
++			}
++
++			// Fade a missing neighbor once, then release its row and graph.
++			for (const bssid of missing) {
++				const entry = scanCache[bssid];
++				if (entry.data.stale) {
++					entry.graph?.group.remove();
++					delete scanCache[bssid];
++				} else {
++					entry.data.stale = true;
++					results.push(entry.data);
++				}
++			}
+ 
+ 			results.sort(function(a, b) {
+ 				if (a.channel !== b.channel)
+@@ -282,12 +334,6 @@
+ 				const s = res.stale ? 'opacity:0.5' : '';
  				const center_channels = [res.channel];
  				let chan_width = 2;
- 
+-
 -				/* Skip WiFi not supported by the current band */
 -				if (band != res.band)
-+				/* The valid local BSSID already has its own row and graph. */
-+				if (res.bssid === radio.localBssid)
- 					continue;
- 				if (chan_analysis.offset_tbl[res.channel] == null)
- 					continue;
-@@ -326,8 +368,8 @@
+-					continue;
+-				if (chan_analysis.offset_tbl[res.channel] == null)
+-					continue;
+ 
+ 				res.channel_width = "20 MHz";
+ 				if (res.ht_operation != null) {
+@@ -326,8 +372,8 @@
  							if (diff == 8) {
  								chan_width = 16;
  								res.channel_width = "160 MHz";
@@ -311,7 +353,7 @@ Scan each tab on demand without starting or stopping global polling.
  								chan_width = 8;
  								res.channel_width = "80+80 MHz";
  								center_channels.push(res.vht_operation.center_freq_2);
-@@ -336,7 +378,9 @@
+@@ -336,7 +382,9 @@
  					} else if (res.vht_operation.channel_width == 8080) {
  						res.channel_width = "80+80 MHz";
  						chan_width = 8;
@@ -322,7 +364,7 @@ Scan each tab on demand without starting or stopping global polling.
  					} else if (res.vht_operation.channel_width == 160) {
  						res.channel_width = "160 MHz";
  						chan_width = 16;
-@@ -344,6 +388,7 @@
+@@ -344,6 +392,7 @@
  				}
  
  				if (res.he_operation?.channel_width > 20) {
@@ -330,7 +372,7 @@ Scan each tab on demand without starting or stopping global polling.
  					center_channels[0] = res.he_operation.center_freq_1;
  					chan_width = res.he_operation.channel_width / 10;
  					switch (res.he_operation.channel_width) {
-@@ -353,17 +398,28 @@
+@@ -353,17 +402,28 @@
  						case 80:
  							res.channel_width = "80 MHz";
  							break;
@@ -362,7 +404,13 @@ Scan each tab on demand without starting or stopping global polling.
  				}
  
  				this.add_wifi_to_graph(chan_analysis, res, scanCache, center_channels, chan_width);
-@@ -385,11 +441,15 @@
+@@ -379,17 +439,19 @@
+ 					E('span', { 'style': s }, '%h'.format(res.mode)),
+ 					E('span', { 'style': s }, '%h'.format(res.bssid))
+ 				]);
+-
+-				scanCache[res.bssid].data.stale = true;
+ 			}
  
  			cbi_update_table(table, rows);
  
@@ -383,7 +431,7 @@ Scan each tab on demand without starting or stopping global polling.
  	},
  
  	radios: {},
-@@ -415,7 +475,7 @@
+@@ -415,7 +477,7 @@
  				for (let d of data) {
  					ret[d.getName()] = { dev : d };
  
@@ -392,7 +440,7 @@ Scan each tab on demand without starting or stopping global polling.
  					.then(L.bind(function(radio, data) {
  						ret[radio.getName()].freq = data;
  					}, this, d)));
-@@ -432,7 +492,7 @@
+@@ -432,7 +494,7 @@
  			E('div', {'class': 'cbi-title-buttons'  }, [
  				E('button', {
  					'class': 'cbi-button cbi-button-edit',
@@ -401,7 +449,7 @@ Scan each tab on demand without starting or stopping global polling.
  				}, [ _('Refresh Channels') ])])
  			]);
  
-@@ -453,6 +513,14 @@
+@@ -453,6 +515,14 @@
  
  			for (let band in bands) {
  				if (bands[band].channels.length == 0)
@@ -416,7 +464,7 @@ Scan each tab on demand without starting or stopping global polling.
  					continue;
  
  				const csvg = svg.cloneNode(true);
-@@ -475,8 +543,10 @@
+@@ -475,8 +545,10 @@
  					tab: tab,
  				};
  
@@ -428,7 +476,7 @@ Scan each tab on demand without starting or stopping global polling.
  					band: band,
  					graph: graph_data,
  					table: table,
-@@ -484,18 +554,21 @@
+@@ -484,18 +556,44 @@
  					loadedOnce: false,
  				};
  
@@ -437,12 +485,35 @@ Scan each tab on demand without starting or stopping global polling.
 -				tabs.firstElementChild.appendChild(tab)
 -
 -				requestAnimationFrame(L.bind(this.create_channel_graph, this, graph_data, bands[band].channels, band));
++				radio.layout = () => {
++					const width = csvg.offsetWidth;
++					if (width === graph_data.width || (!width && graph_data.col_width))
++						return;
++					if (graph_data.col_width)
++						csvg.replaceChildren(svg.firstElementChild.cloneNode(true));
++					graph_data.width = width;
++					this.create_channel_graph(graph_data, radio.channels, band);
++					for (const entry of Object.values(radio.scanCache)) {
++						if (!entry.graph)
++							continue;
++						delete entry.graph;
++						this.add_wifi_to_graph(graph_data, entry.data, radio.scanCache, entry.channels, entry.width);
++					}
++				};
++				if (typeof ResizeObserver !== 'undefined')
++					new ResizeObserver(() => {
++						if (graph_data.col_width && csvg.offsetWidth)
++							radio.layout();
++					}).observe(csvg);
++
 +				tab.addEventListener('cbi-tab-active', () => {
 +					// Ignore the deferred initial event if the user already switched tabs.
 +					if (tab.dataset.tabActive !== 'true')
 +						return;
 +					this.active_tab = ifname+band;
-+					if (!radio.loadedOnce)
++					if (radio.loadedOnce)
++						radio.layout();
++					else
 +						this.refreshTab();
 +				});
 +				tabs.firstElementChild.appendChild(tab);

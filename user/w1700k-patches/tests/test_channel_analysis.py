@@ -68,6 +68,7 @@ class Node {
   while (this.childNodes.length) this.childNodes[0].remove();
   this.attrs.text = String(value);
  }
+ replaceChildren(child) { this.textContent = ''; this.appendChild(child); }
  cloneNode() { return new Node(this.tag, this.attrs, this.childNodes.map(c=>c.cloneNode())); }
 }
 global._ = text => text;
@@ -160,6 +161,10 @@ const flatten = value => value instanceof Node ? value.textContent :
   if (frame.activate || !snapshots.length) activate();
   await runtime.run(frame.activate ? Promise.resolve(radio.pending) :
     frame.manual ? view.refreshTab() : view.handleScanRefresh());
+  if (frame.width) {
+   radio.graph.graph.offsetWidth = frame.width;
+   radio.layout();
+  }
   const groups = radio.graph.graph.firstElementChild.childNodes.filter(n => n.tag == 'g');
   snapshots.push({
    loaded: radio.loadedOnce, error: radio.table.message === 'Error',
@@ -254,7 +259,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
         wire = before['wire'][1:]
         self.assertEqual(len(wire), 2)
         scan = next(payload for payload in wire if isinstance(payload, dict))
-        self.assertEqual(scan['params'][2:], ['scan', {'device': 'radio2'}])
+        self.assertEqual(scan['params'][2:], ['scan', {'device': 'radio2', 'strict': True}])
         info = next(payload for payload in wire if isinstance(payload, list))
         self.assertEqual([msg['params'][2] for msg in info], ['info'])
 
@@ -362,12 +367,24 @@ class RealChannelAnalysisTests(unittest.TestCase):
         neighbor = dict(bssid='02:00:00:00:06:01', ssid='Neighbor', channel=1, mhz=5955,
                         band=6, signal=-67, mode='Master')
         other = dict(neighbor, band=2, mhz=2412)
-        first, *later = self.replay(frames=[{'scan': [neighbor]}, {'scan': [other]}, {}])['snapshots']
-        for frame in later:
-            self.assertEqual(frame['rows'], first['rows'])
-            self.assertEqual(frame['points'], first['points'])
-            self.assertEqual(frame['opacity'], ['0.5'])
-            self.assertEqual(frame['cache'][neighbor['bssid']]['data']['mhz'], 5955)
+        first, faded, gone, back = self.replay(frames=[{'scan': [neighbor]}, {'scan': [other]},
+                                                      {}, {'scan': [neighbor]}])['snapshots']
+        self.assertEqual(faded['rows'], first['rows'])
+        self.assertEqual(faded['points'], first['points'])
+        self.assertEqual(faded['opacity'], ['0.5'])
+        self.assertEqual(faded['cache'][neighbor['bssid']]['data']['mhz'], 5955)
+        self.assertEqual((gone['rows'], gone['groups'], gone['cache']), ([], [], {}))
+        self.assertEqual(back['rows'], first['rows'])
+        self.assertEqual(back['opacity'], first['opacity'])
+
+    def test_resize_redraws_without_another_scan(self):
+        neighbor = dict(bssid='02:00:00:00:06:01', ssid='Neighbor', channel=37, band=6, signal=-67)
+        result = self.replay(frames=[{'scan': [neighbor]}, {'scan': [neighbor], 'width': 360}])
+        before, after = result['snapshots']
+        self.assertEqual(before['rows'], after['rows'])
+        self.assertNotEqual(before['points'], after['points'])
+        self.assertEqual(after['groups'], ['Neighbor'])
+        self.assertEqual(sum(c['method'] == 'scan' for c in result['calls']), 2)
 
     def test_six_ghz_channel_two_precedes_one_on_the_graph(self):
         frames = [{'info': dict(bssid='02:00:00:00:06:01', channel=c, frequency=f,
@@ -377,7 +394,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
         self.assertLess(positions[0], positions[1])
         self.assertLess(positions[1], positions[2])
 
-    def test_normal_local_interfaces_keep_native_signal_width_and_graph(self):
+    def test_local_interfaces_show_width_and_graph_without_rssi(self):
         cases = [
             ('radio0', '2g', 1, 2412, 1, 'HT20', '20 MHz'),
             ('radio0', '2g', 14, 2484, 14, 'HT20', '20 MHz'),
@@ -393,7 +410,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
                         bssid=bssid, channel=channel, frequency=frequency,
                         center_chan1=center, htmode=htmode, mode='Master')}])
                 snapshot = result['snapshots'][0]
-                self.assertEqual(snapshot['rows'], [['-10\u00a0dBm', '⬤ Local Interface',
+                self.assertEqual(snapshot['rows'], [['—', '⬤ Local Interface',
                     str(channel), width, 'Master', bssid]])
                 self.assertEqual(snapshot['groups'], ['Local Interface'])
                 self.assertEqual(list(snapshot['cache']), [bssid])
@@ -407,9 +424,9 @@ class RealChannelAnalysisTests(unittest.TestCase):
         neighbor = dict(bssid='02:00:00:00:02:01', ssid='Neighbor', band=2,
                         channel=11, frequency=2462, signal=-67, mode='Master')
         frames = [{'info': local, 'scan': [neighbor]}]
-        frames.extend({'info': {**local, 'htmode': mode, 'center_chan1': 6}}
+        frames.extend({'info': {**local, 'htmode': mode, 'center_chan1': 6}, 'scan': [neighbor]}
                       for mode in ('NOHT', 'HT20-invalid'))
-        frames.append({'info': local})
+        frames.append({'info': local, 'scan': [neighbor]})
         before, noht, malformed, restored = self.replay(
             radio='radio0', band='2g', trackNodes=True, frames=frames)['snapshots']
         self.assertEqual(before['rows'][0][3], '40 MHz')
@@ -420,7 +437,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
             self.assertEqual(snapshot['nodes'], [before['nodes'][1]])
             self.assertEqual(snapshot['points'], [before['points'][-1]])
             self.assertFalse(snapshot['cache'][local['bssid']]['hasGraph'])
-            self.assertTrue(snapshot['cache'][neighbor['bssid']]['data']['stale'])
+            self.assertFalse(snapshot['cache'][neighbor['bssid']]['data']['stale'])
         self.assertCountEqual(restored['points'], before['points'])
         self.assertCountEqual(restored['groups'], before['groups'])
         self.assertEqual(restored['mainOwners'], before['mainOwners'])
@@ -437,9 +454,9 @@ class RealChannelAnalysisTests(unittest.TestCase):
                              ['⬤ Local Interface', '⬤ Neighbor'])
             self.assertEqual(snapshot['groups'], ['Local Interface', 'Neighbor'])
             self.assertEqual(set(snapshot['cache']), {local['bssid'], neighbor['bssid']})
-            self.assertEqual(snapshot['cache'][local['bssid']]['data']['signal'], -10)
+            self.assertNotIn('signal', snapshot['cache'][local['bssid']]['data'])
             self.assertEqual(snapshot['cache'][neighbor['bssid']]['data']['signal'], -67)
-            self.assertTrue(snapshot['cache'][neighbor['bssid']]['data']['stale'])
+            self.assertEqual(snapshot['cache'][neighbor['bssid']]['data']['stale'], index == 2)
             if index == 2:
                 self.assertEqual(snapshot['rows'][1][0], '-67\u00a0dBm')
 
@@ -453,7 +470,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
         before, after = result['snapshots']
         self.assertEqual([row[1] for row in before['rows']], ['⬤ Local Interface'])
         self.assertEqual(before['groups'], ['Local Interface'])
-        self.assertEqual(before['cache'][local['bssid']]['data']['signal'], -10)
+        self.assertNotIn('signal', before['cache'][local['bssid']]['data'])
         self.assertFalse(before['cache'][local['bssid']]['data'].get('stale', False))
         self.assertEqual([row[1] for row in after['rows']], ['⬤ Scanned same BSSID'])
         self.assertEqual(after['groups'], ['Scanned same BSSID'])
@@ -467,7 +484,8 @@ class RealChannelAnalysisTests(unittest.TestCase):
                          center_chan1=1, htmode='EHT20', mode='Master')
         result = self.replay(frames=[{'info': unrelated, 'scan': [neighbor]},
                                    {'info': unrelated}, {'info': {}}])
-        for snapshot in result['snapshots']:
+        self.assertEqual(result['snapshots'][2]['cache'], {})
+        for snapshot in result['snapshots'][:2]:
             self.assertEqual([row[1] for row in snapshot['rows']], ['⬤ Real neighbor'])
             self.assertEqual(snapshot['groups'], ['Real neighbor'])
             self.assertEqual(list(snapshot['cache']), [bssid])
@@ -506,7 +524,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
         neighbor = dict(bssid='02:00:00:00:06:01', ssid='Neighbor', band=6,
                         channel=5, frequency=5975, signal=-67, mode='Master')
         result = self.replay(frames=[{'info': local, 'scan': [neighbor]},
-                                     {'info': {**local, 'center_chan1': 31, 'htmode': 'EHT320'}},
+                                     {'info': {**local, 'center_chan1': 31, 'htmode': 'EHT320'}, 'scan': [neighbor]},
                                      {'info': {}}])
         narrow, wide, removed = result['snapshots']
         self.assertEqual(narrow['groups'], ['Local Interface', 'Neighbor'])
