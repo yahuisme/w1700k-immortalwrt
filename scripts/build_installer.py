@@ -43,8 +43,14 @@ def installed_packages(root):
             if line.startswith('P:')}
 
 
+# Wired-only initramfs. Keep the Airoha NPU firmware (including the MT7996
+# variant), Realtek PHY firmware and every other non-radio driver.
+WIFI_PACKAGES = {'kmod-cfg80211', 'kmod-mac80211', 'kmod-mt76-core', 'kmod-mt76-connac',
+                 'kmod-mt7996e', 'kmod-mt7996-firmware', 'kmod-mt7996-firmware-common'}
+
+
 def lean_packages(root):
-    """Let native APK resolve dependencies; retain the existing driver set."""
+    """Let native APK resolve dependencies for Installer and Recovery only."""
     installed = installed_packages(root)
     seeds = set('busybox dropbear fstools fwtool jsonfilter logd mtd netifd procd '
                 'procd-seccomp uboot-envtools ubox ubus ubusd uci ubi-utils ucode '
@@ -53,7 +59,7 @@ def lean_packages(root):
     if len(dns) != 1 or not seeds <= installed:
         raise ValueError('Missing/ambiguous native recovery packages')
     seeds |= dns | {name for name in installed if name.startswith('kmod-') or name.endswith('-firmware')}
-    return sorted(seeds)
+    return sorted(seeds - WIFI_PACKAGES)
 
 
 WEB = {'luci-light', 'luci-i18n-base-zh-cn', 'firewall4', 'rpcd-mod-rpcsys'}
@@ -63,6 +69,9 @@ RECOVERY_FILES = ('etc/config/network', 'etc/uci-defaults/99-rescue-identity',
 
 def validate_lean(root, seeds):
     installed = installed_packages(root)
+    if installed & WIFI_PACKAGES:
+        raise ValueError('Unexpected wireless packages in wired initramfs: ' +
+                         ', '.join(sorted(installed & WIFI_PACKAGES)))
     required = set(seeds)
     if 'luci-light' in required:
         required.update(('luci-base', 'luci-mod-system', 'luci-theme-bootstrap', 'cgi-io',

@@ -123,6 +123,18 @@ class EmbeddedInstaller(unittest.TestCase):
         image.write_bytes(make_fit(fit, external=False, kernel=compressed, kind=role))
         return image, expected
 
+    def test_temporary_archives_exclude_wireless_files(self):
+        for rescue in (False, True):
+            for path in ('lib/firmware/mediatek/mt7996/mt7996_wm.bin',
+                         'lib/modules/6.18.68/mt7996e.ko', 'lib/modules/6.18.68/mac80211.ko'):
+                with self.subTest(rescue=rescue, path=path), tempfile.TemporaryDirectory() as tmp:
+                    def inject(records):
+                        fields = next(f for f, n, body in records if body)
+                        return records + [(fields, path, b'unexpected')]
+                    image, expected = self.fixture(Path(tmp), 'rescue' if rescue else '', archive=inject)
+                    with self.assertRaisesRegex(ValueError, 'wireless'):
+                        installer_payload.verify_embedded(image, expected, recovery=rescue)
+
     def test_rescue_verifies_native_overlay_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             image, expected = self.fixture(Path(tmp), 'rescue')

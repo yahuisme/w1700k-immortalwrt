@@ -50,7 +50,7 @@ Releases contain three ITB files.
 <details>
 <summary>Temporary images and FIT layout</summary>
 
-Both temporary images retain hardware fixes, drivers, Ethernet, SSH, UBI and flashing tools. Neither includes Aurora, everyday apps or normal presets. Only Recovery includes LuCI, Bootstrap and Simplified Chinese.
+Installer and Recovery are Ethernet-only. They retain hardware fixes, Ethernet drivers, SSH, UBI and flashing tools, but omit Wi-Fi drivers and radio firmware, Aurora, everyday apps and normal presets. Wi-Fi in the installed system is unchanged. Only Recovery includes LuCI, Bootstrap and Simplified Chinese.
 
 The Chainloader defaults to `conf-uboot` and selects `config-1` for Linux. The upgrade image stores its filesystem in the external FIT data area, with offset and length aligned to 4 KiB. The Installer uses the built-in initramfs, not a separate ramdisk.
 

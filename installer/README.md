@@ -50,7 +50,7 @@
 <details>
 <summary>临时镜像与 FIT 格式</summary>
 
-两份临时镜像均保留硬件修复、驱动、有线网络、SSH、UBI 和刷写工具，不包含 Aurora、日常应用或默认设置。仅 Recovery 包含 LuCI、Bootstrap 主题和简体中文。
+Installer 和 Recovery 仅支持有线网络，不含 Wi-Fi 驱动和无线固件。两者保留硬件修复、有线驱动、SSH、UBI 和刷写工具，不含 Aurora、日常应用或默认设置。正式系统的 Wi-Fi 功能不变。仅 Recovery 包含 LuCI、Bootstrap 主题和简体中文。
 
 Chainloader 默认使用 `conf-uboot`，启动 Linux 时选择 `config-1`。正式升级包的文件系统位于 FIT 外部数据区，起始位置和长度均按 4 KiB 对齐。Installer 只用内置 initramfs，不接受独立 ramdisk。
 

@@ -25,9 +25,11 @@ class LeanInstaller(unittest.TestCase):
                      'luci', 'luci-theme-aurora', 'ttyd', 'curl', 'rpcd', 'nano'}
             database.write_text(''.join('P:' + n + '\nV:1\n\n' for n in sorted(names)))
             selected = select(root)
-            self.assertTrue({'dropbear', 'dnsmasq-full', 'kmod-mt7996e', 'rtl8261c-firmware'} <= set(selected))
+            self.assertTrue({'dropbear', 'dnsmasq-full', 'rtl8261c-firmware'} <= set(selected))
+            wifi = {'kmod-mt7996e', 'kmod-mt7996-firmware'}
+            self.assertFalse(wifi & set(selected))
             self.assertFalse({'luci', 'luci-theme-aurora', 'ttyd', 'curl', 'rpcd', 'nano'} & set(selected))
-            lean = {name for name in names if name not in {'luci', 'luci-theme-aurora', 'ttyd', 'curl', 'rpcd', 'nano'}}
+            lean = names - wifi - {'luci', 'luci-theme-aurora', 'ttyd', 'curl', 'rpcd', 'nano'}
             database.write_text(''.join('P:' + n + '\nV:1\n\n' for n in sorted(lean)))
             helper.validate_lean(root, selected)
             database.write_text(database.read_text() + 'P:luci-theme-aurora\nV:1\n\n')

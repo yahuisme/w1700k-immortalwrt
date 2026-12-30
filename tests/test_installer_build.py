@@ -23,9 +23,11 @@ BASE = {'busybox', 'dropbear', 'fitblk', 'ubi-utils', 'netifd',
         'uci', 'ubus', 'ubusd', 'ubox', 'fstools', 'fwtool', 'jsonfilter',
         'logd', 'mtd', 'procd', 'procd-seccomp', 'uboot-envtools', 'ucode',
         'ucode-mod-digest', 'ucode-mod-fs', 'urandom-seed', 'urngd', 'usign'}
-DRIVERS = {'kmod-mt7996e', 'kmod-mt7996-firmware',
-           'kmod-airoha-eth', 'kmod-usb3', 'airoha-en7581-npu-firmware',
-           'rtl8261c-firmware'}
+WIFI = {'kmod-mt7996e', 'kmod-mt7996-firmware', 'kmod-mt7996-firmware-common',
+        'kmod-mt76-core', 'kmod-mt76-connac', 'kmod-mac80211', 'kmod-cfg80211'}
+DRIVERS = {'kmod-airoha-eth', 'kmod-usb3', 'airoha-en7581-npu-firmware',
+           'airoha-en7581-mt7996-npu-firmware', 'kmod-phy-realtek', 'rtl826x-firmware',
+           'rtl8261c-firmware', 'kmod-hwmon-nct7802'}
 WEB = {'luci-light', 'luci-i18n-base-zh-cn', 'firewall4', 'rpcd-mod-rpcsys'}
 WEB_DEPS = {'luci-base', 'luci-app-firewall', 'luci-mod-system', 'luci-theme-bootstrap',
             'rpcd', 'rpcd-mod-file', 'cgi-io', 'uhttpd', 'uhttpd-mod-ubus'}
@@ -92,7 +94,7 @@ class InstallerBuild(unittest.TestCase):
             (source / '.config').write_bytes(b'formal-config\nCONFIG_PACKAGE_luci=y\n')
             original_config = (source / '.config').read_bytes()
             roots = source / 'build_dir/target-test/root-airoha'
-            formal_packages = BASE | DRIVERS | APPS | WEB | WEB_DEPS | {dns, 'kernel', 'base-files'}
+            formal_packages = BASE | DRIVERS | WIFI | APPS | WEB | WEB_DEPS | {dns, 'kernel', 'base-files'}
             write_installed(roots, formal_packages)
             flash = 'www/luci-static/resources/view/system/flash.js'
             native_flash = ('if((!is_valid||is_too_big||res[2].code!=0)&&is_forceable){'
@@ -237,6 +239,7 @@ class InstallerBuild(unittest.TestCase):
                     self.assertTrue(seed_file.is_absolute())
                     seeds = set(seed_file.read_text().split())
                     self.assertTrue(BASE | DRIVERS | {dns} <= seeds, 'all necessary base, driver and firmware seeds must survive')
+                    self.assertFalse(WIFI & seeds)
                     self.assertFalse(APPS & seeds, 'formal applications must not become lean seeds')
                     self.assertTrue(seeds <= formal_packages, 'derive seeds from formal installed metadata')
                     self.assertEqual(seeds & (WEB | WEB_DEPS), WEB if not round_number else set())
@@ -305,7 +308,9 @@ class InstallerBuild(unittest.TestCase):
                         path.parent.mkdir(parents=True, exist_ok=True)
                         path.write_text('#!/bin/sh\nexit 0\n')
                     if fail == 'driver-missing' and round_number == 1:
-                        installed.remove('kmod-mt7996e')
+                        installed.remove('kmod-phy-realtek')
+                    if fail == ('outer-wifi' if round_number else 'inner-wifi'):
+                        installed.add('kmod-mt7996-firmware-common')
                     write_installed(roots, installed)
                 elif stage == 1:
                     (directory / upgrade).write_bytes(b'not-the-formal-sysupgrade')
@@ -378,6 +383,8 @@ Path('writer-done').touch()
                     'stale-inner-image': (ValueError, 'not regenerated'),
                     'app-leaked': (ValueError, None),
                     'driver-missing': (ValueError, None),
+                    'inner-wifi': (ValueError, 'wireless'),
+                    'outer-wifi': (ValueError, 'wireless'),
                     'inner-app-leaked': (ValueError, None),
                     'inner-entrypoint': (ValueError, None),
                     'flash-drift': (ValueError, 'flash.js'),
@@ -465,7 +472,7 @@ Path('writer-done').touch()
                     self.assertEqual(frozen['installer/' + recovery], digest(LEAN_RECOVERY))
                 reached = {'inner-build-failure': 2, 'outer-build-failure': 5,
                            'term-inner': 2, 'term-outer': 5, 'term-rename': 0, 'term-recipes': 0,
-                           'inner-app-leaked': 3, 'inner-entrypoint': 3, 'stale-inner-image': 3,
+                           'inner-wifi': 3, 'inner-app-leaked': 3, 'inner-entrypoint': 3, 'stale-inner-image': 3,
                            'missing-flash': 3, 'flash-drift': 1,
                            'fit-corrupt': 0, 'metadata-corrupt': 0, 'mounted-target': 0,
                            'rename-before': 0, 'rename-error': 0, 'rename-interrupt': 0}
@@ -560,7 +567,8 @@ Path('writer-done').touch()
                 self.exercise(fail)
 
     def test_rejects_stale_or_nonlean_native_root(self):
-        for fail in ('stale-inner-image', 'stale-rootfs', 'app-leaked', 'driver-missing',
+        for fail in ('inner-wifi', 'outer-wifi', 'stale-inner-image', 'stale-rootfs',
+                     'app-leaked', 'driver-missing',
                      'inner-app-leaked', 'inner-entrypoint', 'missing-flash', 'flash-drift', 'outer-web'):
             with self.subTest(fail=fail):
                 self.exercise(fail)

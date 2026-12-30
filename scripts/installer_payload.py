@@ -268,6 +268,12 @@ def verify_embedded(path, expected, *, recovery=False):
             name = '.'
         elif any(part in ('', '.', '..') for part in name.split('/')):
             raise ValueError('Invalid embedded newc path: ' + name)
+        # Inspect the actual archive as well as the staging APK inventory.
+        # The embedded formal sysupgrade is opaque here and retains Wi-Fi.
+        if (name.startswith('lib/firmware/mediatek/mt7996/') or
+                (name.startswith('lib/modules/') and name.rsplit('/', 1)[-1].startswith(
+                    ('mt7996', 'mt76', 'mac80211.', 'cfg80211.')))):
+            raise ValueError('Unexpected wireless file in wired initramfs: ' + name)
         if recovery and name in ('installer', 'lib/preinit/00_installer'):
             raise ValueError('Recovery contains installer entrypoint')
         if name in seen:
