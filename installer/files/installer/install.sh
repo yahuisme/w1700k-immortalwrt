@@ -182,6 +182,8 @@ hex_to_bytes() {
 
 write_hex() {
   local bytes actual
+  # Checking against the converted value alone would accept a short prefix.
+  [ "${#1}" -eq "$((2 * $3))" ] || die "Factory field length mismatch at $2"
   # Check conversion separately: printf with a command substitution hides errors.
   bytes="$(hex_to_bytes "$1")" || die "Factory hex conversion failed"
   printf '%b' "$bytes" > "$FACTORY_TMP/field.bin"
@@ -318,14 +320,14 @@ build_factory_volume() {
   log "Writing WAN/LAN MACs as hex bytes..."
   WAN_HEX="$(mac_to_hex "$WAN_MAC")"
   LAN_HEX="$(mac_to_hex "$LAN_MAC")"
-  write_hex "$WAN_HEX" "$WAN_MAC_OFF"
-  write_hex "$LAN_HEX" "$LAN_MAC_OFF"
+  write_hex "$WAN_HEX" "$WAN_MAC_OFF" 6
+  write_hex "$LAN_HEX" "$LAN_MAC_OFF" 6
 
   log "Writing fan_id and serial_number as hex bytes..."
   FAN_HEX="$(str_to_hex "$FAN_ID")"
   SER_HEX="$(str_to_hex "$SERIAL_NUMBER")"
-  write_hex "$FAN_HEX" "$FAN_ID_OFF"
-  write_hex "$SER_HEX" "$SERIAL_OFF"
+  write_hex "$FAN_HEX" "$FAN_ID_OFF" "${#FAN_ID}"
+  write_hex "$SER_HEX" "$SERIAL_OFF" "${#SERIAL_NUMBER}"
 
   log "Factory volume built at $FACTORY_BLOB."
 }

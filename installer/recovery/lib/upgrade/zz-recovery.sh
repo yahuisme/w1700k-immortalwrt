@@ -2,6 +2,32 @@
 # Recovery runs from the existing UBI layout. Never let nand.sh format it
 # on an attach failure. Loaded after nand.sh, also in sysupgrade stage 2.
 # shellcheck disable=SC3043 # BusyBox ash supports local variables.
+RAMFS_COPY_BIN="$RAMFS_COPY_BIN cmp"
+
+# The generic NAND dispatcher probes the file again in stage 2 and can
+# select a whole-partition writer. Recovery only accepts the checked FIT.
+nand_do_flash_file() {
+	local bytes ubi fit
+	fit_check_image "$1" || return 1
+	bytes="$(wc -c < "$1")" && [ "$bytes" -gt 0 ] || return 1
+	# Prove that cmp accepts the matching FIT prefix despite the longer file.
+	printf '\320\015\376\355' | cmp -n 4 - "$1" || {
+		echo 'Recovery: cmp -n FIT prefix check failed' >&2
+		return 1
+	}
+	nand_upgrade_fit "$1" cat || return 1
+	if ! ubi="$(nand_find_ubi "$CI_UBIPART")" || [ -z "$ubi" ] ||
+	   ! fit="$(nand_find_volume "$ubi" fit)" || [ -z "$fit" ] ||
+	   ! cmp -n "$bytes" "$1" "/dev/$fit"; then
+		echo 'Recovery: FIT readback failed' >&2
+		return 1
+	fi
+}
+
+# Native nand.sh otherwise restores any /tmp/sysupgrade.tgz it finds,
+# even when this upgrade did not request a backup.
+nand_do_restore_config() { return 0; }
+
 nand_attach_ubi() {
 	[ "$1" = ubi ] && nand_find_ubi "$1"
 }

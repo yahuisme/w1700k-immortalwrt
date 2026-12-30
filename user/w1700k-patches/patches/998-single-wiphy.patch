@@ -51,7 +51,8 @@ Scan each tab on demand without starting or stopping global polling.
  	render_signal_badge(signalPercent, signalValue) {
 @@ -55,61 +64,69 @@
  		const offset_tbl = chan_analysis.offset_tbl;
- 		const height = chan_analysis.graph.offsetHeight - 2;
+-		const height = chan_analysis.graph.offsetHeight - 2;
++		const height = chan_analysis.height;
  		const step = chan_analysis.col_width;
 -		const height_diff = (height-(height-(res.signal*-4)));
 -
@@ -476,7 +477,7 @@ Scan each tab on demand without starting or stopping global polling.
  					band: band,
  					graph: graph_data,
  					table: table,
-@@ -484,18 +556,44 @@
+@@ -484,18 +556,45 @@
  					loadedOnce: false,
  				};
  
@@ -489,6 +490,7 @@ Scan each tab on demand without starting or stopping global polling.
 +					const width = csvg.offsetWidth;
 +					if (width === graph_data.width || (!width && graph_data.col_width))
 +						return;
++					graph_data.height = csvg.offsetHeight - 2;
 +					if (graph_data.col_width)
 +						csvg.replaceChildren(svg.firstElementChild.cloneNode(true));
 +					graph_data.width = width;

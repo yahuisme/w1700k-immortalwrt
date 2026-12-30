@@ -159,6 +159,7 @@ const flatten = value => value instanceof Node ? value.textContent :
  }
  for (frame of fixture.frames) {
   if (frame.activate || !snapshots.length) activate();
+  if (frame.hideDuringScan) radio.graph.graph.offsetHeight = 0;
   await runtime.run(frame.activate ? Promise.resolve(radio.pending) :
     frame.manual ? view.refreshTab() : view.handleScanRefresh());
   if (frame.width) {
@@ -376,6 +377,13 @@ class RealChannelAnalysisTests(unittest.TestCase):
         self.assertEqual((gone['rows'], gone['groups'], gone['cache']), ([], [], {}))
         self.assertEqual(back['rows'], first['rows'])
         self.assertEqual(back['opacity'], first['opacity'])
+
+    def test_scan_finishing_on_hidden_tab_keeps_visible_baseline(self):
+        ap = dict(bssid='02:00:00:00:06:01', channel=37, band=6, signal=-67)
+        frames = [{'scan': [ap], 'hideDuringScan': True, 'activate': True}]
+        graph, = self.replay(frames=frames)['snapshots']
+        self.assertTrue(graph['points'])
+        self.assertTrue(all(p.endswith(',398') for p in graph['points']), graph['points'])
 
     def test_resize_redraws_without_another_scan(self):
         neighbor = dict(bssid='02:00:00:00:06:01', ssid='Neighbor', channel=37, band=6, signal=-67)

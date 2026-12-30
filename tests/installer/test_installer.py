@@ -388,6 +388,102 @@ read -r answer
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.put('lib/upgrade/nand.sh', source.read_bytes())
 
+    def recovery_stage2(self):
+        self.patch_native_nand()
+        self.load_recovery()
+        # The platform patch (006) changes stage 1 only. Use the real stage 2
+        # dispatch, not a direct call to nand_upgrade_fit.
+        self.put('lib/upgrade/platform.sh',
+                 (ROOT / 'tests/fixtures/w1700k-native-fixes/platform.sh.fixture').read_bytes())
+        self.put('tmp/sysinfo/board_name', 'gemtek,w1700k-ubi\n')
+        self.put('sys/firmware/devicetree/base/chosen/rootdisk', b'\0\0\0\x01')
+        self.put('sys/class/mtd/mtd2/of_node/volumes/fit/phandle', b'\0\0\0\x01')
+        self.put('sys/class/mtd/mtd2/of_node/volumes/fit/volname', b'fit\0')
+        for n, name in enumerate(('ubootenv', 'ubootenv2', 'factory', 'recovery', 'fit', 'rootfs_data')):
+            self.put(f'sys/class/ubi/ubi0_{n}/name', name + '\n')
+            self.put(f'sys/class/ubi/ubi0_{n}/reserved_ebs', '1\n')
+            self.put(f'dev/ubi0_{n}', name.encode())
+        for cmd in ('mount', 'umount', 'ubiblock', 'ubiformat', 'ubiattach'):
+            self.stub(cmd, f'echo "{cmd} $*" >> /calls\nexit 1\n')
+        self.stub('ubidetach', 'echo "ubidetach $*" >> /calls\n')
+        for cmd in ('find', 'sort'):
+            (self.root / 'bin' / cmd).symlink_to('busybox')
+        self.stub('fit_check_sign', '/bin/busybox cmp /tmp/accepted "$2"')
+        self.put('tmp/accepted', b'\xd0\x0d\xfe\xedfixture')
+        self.put('tmp/firmware.bin', (self.root / 'tmp/accepted').read_bytes())
+        # Model a non-returning reboot so the native success path cannot
+        # fall through to nand_do_upgrade_failed in the test shell.
+        return '''. /lib/functions.sh; include /lib/upgrade
+reboot() { echo "reboot $*" >> /calls; exit 0; }
+UPGRADE_OPT_ADD_PROVISIONING=1
+platform_do_upgrade /tmp/firmware.bin'''
+
+    def test_recovery_stage2_rechecks_fit_before_any_volume_change(self):
+        script = self.recovery_stage2()
+        check = '''. /lib/functions.sh; include /lib/upgrade
+notify_firmware_no_backup() { :; }
+VALID=1; platform_check_image /tmp/firmware.bin'''
+        image = (self.root / 'tmp/accepted').read_bytes()
+        for changed in (b'UBI#fixture', image[:-1], image):
+            with self.subTest(changed=changed):
+                self.put('calls', '')
+                self.put('tmp/firmware.bin', image)
+                self.assertEqual(self.run_ash(check).returncode, 0)
+                self.put('tmp/firmware.bin', changed)
+                result = self.run_ash(script)
+                if changed == image:
+                    self.assertIn('sysupgrade successful', result.stdout)
+                    self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), image)
+                else:
+                    self.assertNotRegex(self.calls, 'ubidetach|ubiformat|ubiattach|ubirmvol|ubimkvol|ubiupdatevol')
+                    self.assertIn('sysupgrade failed', result.stdout)
+                    self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), b'fit')
+                self.assertEqual((self.root / 'dev/ubi0_2').read_bytes(), b'factory')
+                self.assertEqual((self.root / 'dev/ubi0_3').read_bytes(), b'recovery')
+
+    def test_recovery_stage2_requires_bounded_compare_before_removal(self):
+        script = self.recovery_stage2()
+        self.stub('cmp', 'shift 2; exec /bin/busybox cmp "$@"')  # ignores -n
+        result = self.run_ash(script)
+        self.assertIn('cmp -n', result.stdout)
+        self.assertNotIn('ubirmvol', self.calls)
+        self.assertNotIn('ubiupdatevol', self.calls)
+
+    def test_recovery_stage2_checks_written_fit_before_success(self):
+        script = self.recovery_stage2()
+        self.stub('ubiupdatevol', '''echo "ubiupdatevol $*" >> /calls
+cat > "$1" || exit 1
+case "$(cat /damage)" in
+    short) head -c 5 /tmp/accepted > "$1";;
+    mismatch) printf X | dd of="$1" bs=1 conv=notrunc;;
+    padded) printf 'padding' >> "$1";;
+esac
+''')
+        for damage in ('short', 'mismatch', 'padded'):
+            with self.subTest(damage=damage):
+                self.put('calls', '')
+                self.put('damage', damage)
+                # The mock UBI tools don't maintain these kernel counters.
+                if (self.root / 'sys/class/ubi/ubi0_127').exists():
+                    self.put('sys/class/ubi/ubi0/volumes_count', '7\n')
+                    for n in (4, 5):
+                        self.put(f'sys/class/ubi/ubi0_{n}/reserved_ebs', '1\n')
+                result = self.run_ash(script)
+                self.assertEqual(self.calls.count('ubiupdatevol '), 1, result.stdout)
+                self.assertEqual('sysupgrade successful' in result.stdout, damage == 'padded', result.stdout)
+                if damage != 'padded':
+                    self.assertIn('FIT readback failed', result.stdout)
+                    self.assertIn('sysupgrade failed', result.stdout)
+        self.assertEqual((self.root / 'dev/ubi0_127').read_bytes(), b'')
+
+    def test_recovery_stage2_does_not_restore_leftover_backup(self):
+        script = self.recovery_stage2()
+        self.put('tmp/sysupgrade.tgz', b'stale')
+        result = self.run_ash(script)
+        self.assertNotIn('mount -t ubifs', self.calls)
+        self.assertIn('sysupgrade successful', result.stdout)
+        self.assertEqual((self.root / 'tmp/sysupgrade.tgz').read_bytes(), b'stale')
+
     def test_recovery_upgrade_never_formats_unattached_ubi(self):
         self.patch_native_nand()
         self.load_recovery()
@@ -612,6 +708,7 @@ cat() {
                 self.put('tmp/busy', str(busy) + '\n')
                 self.put('calls', '')
                 self.stub('fitblk', 'echo "fitblk $*" >> /calls\n: > /tmp/released\n')
+                self.stub('fit_check_sign', 'test "$2" = /tmp/firmware.bin\n')
                 self.stub('umount', 'exit 1\n')
                 self.stub('ubiblock', '''echo "ubiblock $*" >> /calls
 [ "$*" = '-r /dev/ubi0_4' ] && [ -f /tmp/released ] || exit 1
@@ -866,6 +963,47 @@ esac
         self.assertEqual(p.returncode, 8, p.stdout)
         self.assertNotIn("ubiformat", self.calls, p.stdout)
         self.assertIn("stage=read factory data", p.stdout)
+
+    def test_short_factory_conversion_stops_before_erase(self):
+        for tool, body in (('hexdump', '''case " $* " in
+  *" -n "*|*" -s "*) exec /bin/busybox hexdump "$@";;
+esac
+head -c 2 | /bin/busybox hexdump "$@"'''),
+                           ('sed', '''case "$1" in
+  *'s/://g'*) /bin/busybox sed "$@" | head -c 10;;
+  *) exec /bin/busybox sed "$@";;
+esac''')):
+            with self.subTest(tool=tool):
+                self.put('calls', '')
+                self.stub(tool, body)
+                result = self.run_installer()
+                (self.root / 'bin' / tool).unlink()
+                (self.root / 'bin' / tool).symlink_to('busybox')
+                self.assertIn('stage=read factory data', result.stdout)
+                self.assertIn('Factory field length', result.stdout)
+                self.assertEqual(self.calls, '')
+
+    def test_installer_interruption_after_partial_recovery_write_does_not_retry(self):
+        self.patch_native_nand()
+        vendor = (self.root / 'dev/mtd0').read_bytes()
+        self.stub('ubiupdatevol', '''echo "ubiupdatevol $1" >> /calls
+if [ "$1" = /dev/ubi0_3 ]; then
+  head -c 5 "$2" > "$1" || exit 1
+  kill -TERM "$PPID"
+  exit 0
+fi
+cp "$2" "$1"
+''')
+        result = self.run_installer()
+        self.assertIn('stage=write recovery exit=143', result.stdout)
+        self.assertEqual((self.root / 'dev/ubi0_3').stat().st_size, 5)
+        self.assertEqual(self.calls.count('ubiformat '), 1)
+        self.assertNotIn('-N fit', self.calls)
+        self.assertNotIn('reboot', self.calls)
+        self.assertEqual((self.root / 'dev/mtd0').read_bytes(), vendor)
+        self.put('calls', '')
+        self.assertIn('User aborted', self.run_installer('').stdout)
+        self.assertEqual(self.calls, '')
 
     def test_factory_read_io_failure_reports_backup_conditionally(self):
         for offset, what in ((0x405000, 'EEPROM data'), (0x400000, 'DSD data')):
