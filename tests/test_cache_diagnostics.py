@@ -160,7 +160,7 @@ class CacheDiagnosticsTests(unittest.TestCase):
                 for module in (legacy, self.cache):
                     trace = []
                     with contextlib.ExitStack() as stack:
-                        for method in ('read_bytes', 'read_text', 'rglob'):
+                        for method in ('read_bytes', 'read_text', 'iterdir'):
                             original = getattr(Path, method)
                             def tracked(path, *args, _original=original, _method=method, **kwargs):
                                 # inspect reads module source itself, not fixture inputs.

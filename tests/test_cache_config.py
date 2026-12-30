@@ -45,6 +45,19 @@ class FinalConfigTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             return (self.tc.key(self.root, 'builder'), self.tb.key(self.root, 'builder', 'tc'))
 
+    def test_scan_error_cannot_produce_partial_keys(self):
+        self.keys()
+        with patch('os.scandir', side_effect=OSError('scan failed')):
+            with self.assertRaisesRegex(OSError, 'scan failed'):
+                self.tc.key(self.root, 'builder')
+            with self.assertRaisesRegex(OSError, 'scan failed'):
+                self.tb.key(self.root, 'builder', 'tc')
+
+    def test_special_source_cannot_disappear_from_key(self):
+        os.mkfifo(self.root / 'tools/input')
+        with self.assertRaisesRegex(ValueError, 'special input'):
+            self.tc.key(self.root, 'builder')
+
     def test_unique_canonical_unset_package_is_hash_only_noise(self):
         before = self.keys()
         raw = self.raw + b'# CONFIG_PACKAGE_luci-app-argon-config is not set\n'

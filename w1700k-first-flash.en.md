@@ -247,7 +247,7 @@ When the serial console shows the following prompt, check the transfer before an
 
 `Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)`
 
-The filename requested in Tftpd64 must be `initramfs-installer.itb`. The transferred byte count must match the local Installer file size.
+Check that Tftpd64 requested `initramfs-installer.itb` (see [Troubleshooting](#troubleshooting) if it requested the full original name). The transferred byte count must match the local Installer file size.
 
 - If the transfer failed or either check fails, **do not confirm installation**. If the prompt is waiting for an answer, enter `no` to cancel. `Installer stopped (exit 0)` and a serial diagnostic shell are expected after cancellation. The Installer will not retry automatically.
 - If both checks pass and you agree to erase UBI, type `yes` and press Enter.
@@ -357,7 +357,7 @@ Optional: Run `sysupgrade -T -n <image-path>` over SSH on the current system to 
 <details>
 <summary>Missed the Chainloader menu or Installer file not found</summary>
 
-- If the Chainloader write, comparison and save all succeeded and installation has not started, restart and [select the Installer again](#boot-the-installer). Do not rewrite the Chainloader.
+- Proceed only if the Chainloader write, comparison and save succeeded and installation has not started. If you missed the menu, restart. If the download failed and the console prompts for a key, press it to return to the menu instead. [Select the Installer again](#boot-the-installer) without rewriting the Chainloader.
 - Restore the PC copy's original filename only if Tftpd64 requests the exact full Installer filename from the same release. Select the menu item again and verify the filename and byte count before confirming.
 
 </details>

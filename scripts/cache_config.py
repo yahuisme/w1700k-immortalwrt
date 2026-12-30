@@ -1,6 +1,19 @@
-"""Hash-only projection of final defconfig bytes; never rewrite .config."""
+"""Source inventory and hash-only config projection for build caches."""
+import os
 from pathlib import Path
 import re
+import stat
+
+
+def tree_entries(directory):
+    """Walk in stable order without following links or hiding scan errors."""
+    with os.scandir(directory) as entries:
+        children = sorted(entries, key=lambda entry: entry.name)
+    for entry in children:
+        mode = entry.stat(follow_symlinks=False).st_mode
+        yield entry.path, mode
+        if stat.S_ISDIR(mode):
+            yield from tree_entries(entry.path)
 
 
 def fingerprint_bytes(raw):

@@ -9,6 +9,11 @@ import subprocess
 import sys
 import tempfile
 
+if __package__:
+    from . import cache_config
+else:
+    import cache_config
+
 
 OUTPUTS = ('bin', 'pkg/tool', 'pkg/include', 'src')
 
@@ -17,13 +22,14 @@ def digest(root, inputs):
     value = hashlib.sha256()
     for name in inputs:
         directory = root / name
-        if directory.is_symlink() or not directory.is_dir():
+        mode = directory.lstat().st_mode
+        if not stat.S_ISDIR(mode):
             raise ValueError(name)
-        for path in sorted(directory.rglob('*')):
-            mode = path.lstat().st_mode
-            value.update(json.dumps([str(path.relative_to(root)), mode]).encode())
+        value.update(json.dumps([name, mode]).encode())
+        for path, mode in cache_config.tree_entries(directory):
+            value.update(json.dumps([os.path.relpath(path, root), mode]).encode())
             if stat.S_ISREG(mode):
-                with path.open('rb') as stream:
+                with open(path, 'rb') as stream:
                     value.update(hashlib.file_digest(stream, 'sha256').digest())
             elif not stat.S_ISDIR(mode):
                 raise ValueError(path)

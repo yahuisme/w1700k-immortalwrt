@@ -247,7 +247,7 @@ reset
 
 `Initialize/reinstall UBI2 on mtd2 and erase its contents? (yes/no)`
 
-Tftpd64 请求名应为 `initramfs-installer.itb`，传输字节数应与本地安装包一致。
+Tftpd64 请求名应为 `initramfs-installer.itb`（[请求完整原名时的处理](#遇到问题)），传输字节数须与本地安装包一致。
 
 - 传输失败或核对不符：**不要确认安装**。若正在等待回答，输入 `no` 取消。看到 `Installer stopped (exit 0)` 并进入串口诊断终端是正常的，不会自动重试。
 - 核对无误且同意清空 UBI：输入 `yes` 并按 Enter。
@@ -357,7 +357,7 @@ uci -q get 'system.@system[0].compat_version'
 <details>
 <summary>错过 Chainloader 菜单或找不到安装包</summary>
 
-- 引导已写入、比对并保存成功，尚未开始安装：重启后[重新选安装项](#启动-installer)，无需重刷引导。
+- 仅限引导已写入、比对并保存成功，且尚未开始安装。错过菜单可重启；下载失败后若提示按键，按提示返回菜单即可。[重新选安装项](#启动-installer)，无需重刷引导。
 - 仅当 Tftpd64 请求名与同次发布的 Installer 完整原名一致时，才把电脑上的安装包改回原名。再选安装项，核对文件名和传输字节数后再确认。
 
 </details>

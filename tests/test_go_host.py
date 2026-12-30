@@ -9,6 +9,26 @@ from scripts import go_host
 
 
 class HostGo(unittest.TestCase):
+    def test_digest_requires_complete_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / 'src/nested'
+            nested.mkdir(parents=True)
+            (nested / 'input.go').write_text('input')
+            expected = go_host.digest(root, ['src'])
+            scan = os.scandir
+
+            def interrupted(path):
+                if Path(path) == nested:
+                    raise OSError('incomplete scan')
+                return scan(path)
+
+            with patch.object(os, 'scandir', interrupted):
+                with self.assertRaisesRegex(OSError, 'incomplete scan'):
+                    go_host.digest(root, ['src'])
+            (root / 'src').chmod((root / 'src').stat().st_mode ^ 0o010)
+            self.assertNotEqual(go_host.digest(root, ['src']), expected)
+
     def test_exact_reuse(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
