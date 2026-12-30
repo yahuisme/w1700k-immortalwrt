@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from build_profile import load
-from installer_payload import verify_fit, verify_metadata, verify_embedded
+from installer_payload import INSTALLER_LOAD, verify_fit, verify_metadata, verify_embedded
 
 
 def entry(path):
@@ -109,6 +109,8 @@ def rebuild(source, packages, phase, runtime, check_stop):
                         ['-j' + str(os.cpu_count() or 1), 'target/install', 'TARGET_FILESYSTEMS=', 'ARTIFACTS='],
                         ['-j1', 'json_overview_image_info']):
             check_stop()
+            if phase == 'installer' and 'target/install' in targets:
+                targets += [f'KERNEL_LOADADDR={INSTALLER_LOAD:#x}', f'KERNEL_ENTRY={INSTALLER_LOAD:#x}']
             subprocess.run(['make', *targets, *overrides], cwd=source,
                            env=environment, check=True, start_new_session=True)
             check_stop()

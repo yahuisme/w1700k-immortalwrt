@@ -13,6 +13,9 @@ import libfdt
 
 CHAINLOADER_LOAD = 0x80200000
 CHAINLOADER_FDT = 0x82000000
+# 0x80200000 leaves only 62 MiB before the NPU at 0x84000000.
+# Place the outer Installer above the TFTP source and both trees' reservations.
+INSTALLER_LOAD = 0xA0000000
 FITBLK_PAGE_SIZE = 4096  # W1700K's arm64 kernel page size, not the NAND page size.
 CHAINLOADER_BOOTM_LEN = 128 * 1024 * 1024  # SYS_BOOTM_LEN for Airoha ARM64 U-Boot.
 
@@ -117,6 +120,10 @@ def _verify_fit(path, kind, *, embedded=False):
                 if (kind != 'recovery' or embedded or ramdisk not in image_nodes or
                         _strings(tree, image_nodes[ramdisk], 'type', single=True)[0] != 'ramdisk'):
                     raise ValueError('Invalid FIT ramdisk reference')
+            if config == boot_config and kind == 'installer':
+                for address in ('load', 'entry'):
+                    if tree.getprop(boot_kernel, address) != struct.pack('>I', INSTALLER_LOAD):
+                        raise ValueError(f'Invalid FIT kernel {address} address for Installer')
             if kind == 'sysupgrade':
                 loadables = _strings(tree, config, 'loadables')
                 if any(reference not in image_nodes for reference in loadables):
@@ -201,6 +208,15 @@ def verify_embedded(path, expected, *, recovery=False):
         raise ValueError('Installer expanded kernel exceeds Chainloader boot limit')
     if not decoder.eof:
         raise ValueError('Truncated installer kernel compression')
+
+    if not recovery:
+        # booti_setup can relocate an ARM64 Image despite correct FIT addresses.
+        # Require zero text_offset and the physical placement flag (bit 3).
+        if len(data) < 64 or data[56:60] != b'ARMd':
+            raise ValueError('Invalid ARM64 Installer header')
+        offset, span, flags = struct.unpack_from('<QQQ', data, 8)
+        if offset or not flags & 8 or not len(data) <= span <= 128 * 1024 * 1024:
+            raise ValueError('Invalid ARM64 Installer placement or memory span')
 
     def header_at(position, *, scanning=False):
         header = data[position + 6:position + 110]

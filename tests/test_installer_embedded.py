@@ -107,13 +107,20 @@ class EmbeddedInstaller(unittest.TestCase):
             cpio = extra + cpio if fault == 'first-crc' else cpio + extra
         if archive is not None: cpio = rewrite_newc(cpio, archive)
         if fault == 'truncated': cpio = cpio[:-1024]
-        kernel = b'fake arm64 kernel header\0' + b'070701 not an archive\0'
+        kernel = bytearray(64)
+        kernel[16:24] = (0x200000).to_bytes(8, 'little')
+        kernel[24] = 10  # 4 KiB pages, position-independent physical placement.
+        kernel[56:60] = b'ARMd'
+        if fault == 'relocate': kernel[24] &= ~8
+        if fault == 'oversized-span': kernel[16:24] = (0x8000001).to_bytes(8, 'little')
+        kernel += b'070701 not an archive\0'
         kernel += bytes((-len(kernel)) % 4) + cpio
         fit = work / 'fit'; fit.mkdir()
         image = work / 'installer.itb'
         compressed = lzma.compress(kernel, format=lzma.FORMAT_ALONE)
         if fault == 'compressed-truncated': compressed = compressed[:-8]
-        image.write_bytes(make_fit(fit, external=False, kernel=compressed, kind='recovery'))
+        role = 'recovery' if fault.startswith('rescue') or fault == 'wrong-root' else 'installer'
+        image.write_bytes(make_fit(fit, external=False, kernel=compressed, kind=role))
         return image, expected
 
     def test_rescue_verifies_native_overlay_bytes(self):
@@ -132,9 +139,16 @@ class EmbeddedInstaller(unittest.TestCase):
 
     def test_rescue_must_not_contain_the_installer(self):
         with tempfile.TemporaryDirectory() as tmp:
-            image, expected = self.fixture(Path(tmp))
+            image, expected = self.fixture(Path(tmp), 'wrong-root')
             with self.assertRaisesRegex(ValueError, 'installer entrypoint'):
                 installer_payload.verify_embedded(image, expected, recovery=True)
+
+    def test_installer_requires_arm64_placement_and_memory_span(self):
+        for fault in ('relocate', 'oversized-span'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                image, expected = self.fixture(Path(tmp), fault)
+                with self.assertRaisesRegex(ValueError, 'ARM64 Installer'):
+                    installer_payload.verify_embedded(image, expected)
 
     def test_expanded_kernel_boot_limit_accepts_exact_size_and_rejects_one_over(self):
         with tempfile.TemporaryDirectory() as tmp:

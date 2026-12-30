@@ -16,7 +16,7 @@ class InstallerFit(unittest.TestCase):
         from installer_fit_fixture import make_fit
         with tempfile.TemporaryDirectory() as tmp:
             image = Path(tmp) / 'image.itb'
-            image.write_bytes(make_fit(tmp, external=False, kind='recovery'))
+            image.write_bytes(make_fit(tmp, external=False, kind='installer'))
             verify_fit(image, kind='installer')
             for external in (False, True):
                 with self.subTest(external=external):
@@ -142,7 +142,7 @@ class InstallerFit(unittest.TestCase):
             image.write_bytes(raw)
             verify_fit(image, kind='installer')
             for name in ('load', 'entry'):
-                for invalid in (None, b'', b'\x80\x20\x00'):
+                for invalid in (None, b'', b'\x80\x20\x00', bytes.fromhex('80200000')):
                     with self.subTest(name=name, invalid=invalid):
                         tree = libfdt.Fdt(raw)
                         tree.resize(len(raw) + 1024)

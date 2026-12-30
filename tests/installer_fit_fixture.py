@@ -59,7 +59,8 @@ def make_fit(directory, *, external=True, position=None, alignment=4096, rootfs_
         @CONFIG@ { kernel = "kernel-1"; fdt = "fdt-1"; @LOADABLES@ };
     };
 };
-'''.replace('@COMPRESSION@', compression).replace('@CONFIG@', config).replace(
+'''.replace('0x80200000', '0xa0000000' if kind == 'installer' else '0x80200000').replace(
+        '@COMPRESSION@', compression).replace('@CONFIG@', config).replace(
         '@FDT_LOAD@', 'load = <0x82000000>;' if kind == 'chainloader' else '').replace(
         '@TYPE@', 'ramdisk' if ramdisk else 'filesystem').replace('@LOADABLES@',
         'loadables = "rootfs-1";' if kind == 'sysupgrade' else 'ramdisk = "rootfs-1";' if ramdisk else ''))

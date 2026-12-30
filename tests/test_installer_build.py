@@ -248,6 +248,9 @@ class InstallerBuild(unittest.TestCase):
                     self.assertIn('ARTIFACTS=', command)
                 else:
                     self.assertTrue(set(METADATA) <= set(command))
+                addresses = [arg for arg in command if arg.startswith(('KERNEL_LOADADDR=', 'KERNEL_ENTRY='))]
+                self.assertEqual(addresses, ['KERNEL_LOADADDR=0xa0000000', 'KERNEL_ENTRY=0xa0000000']
+                                 if round_number == 1 and stage == 1 else [])
                 targets = [arg for arg in command[1:] if not arg.startswith('-j') and '=' not in arg]
                 self.assertEqual(targets, [['package/install'], ['target/install'], list(METADATA)][stage])
                 self.assertEqual((source / 'files/lib/upgrade/zz-recovery.sh').exists(), not round_number)
