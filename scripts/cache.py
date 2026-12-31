@@ -106,7 +106,7 @@ def key(root, builder):
         if not base.exists():
             raise ValueError('missing input: ' + name)
         mode = base.lstat().st_mode
-        entries = cache_config.tree_entries(base) if stat.S_ISDIR(mode) else [(base, mode)]
+        entries = cache_config.source_entries(base) if stat.S_ISDIR(mode) else [(base, mode)]
         for path, mode in entries:
             p = Path(path)
             rel = p.relative_to(root)
@@ -125,10 +125,6 @@ def key(root, builder):
                             versioned[1] in ('backport', 'pending', 'hack', 'files') and version_root.is_dir()
                             or versioned[1] in ('config', 'kernel') and version_root.is_file()):
                         continue
-            # Generated Kconfig binaries must not fingerprint the previous host.
-            if rel.parts[:2] == ('scripts', 'config') and subprocess.run(
-                    ['git', 'check-ignore', '-q', str(rel)], cwd=root).returncode == 0:
-                continue
             if stat.S_ISLNK(mode):
                 raise ValueError('unsupported linked input: ' + str(rel))
             if stat.S_ISREG(mode):

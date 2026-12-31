@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 
 
 def tree_entries(directory):
@@ -14,6 +15,26 @@ def tree_entries(directory):
         yield entry.path, mode
         if stat.S_ISDIR(mode):
             yield from tree_entries(entry.path)
+
+
+def source_entries(directory):
+    """Exclude generated Kconfig files from both keys with one Git lookup."""
+    if directory.name != 'scripts':
+        yield from tree_entries(directory)
+        return
+    root = directory.parent
+    entries = [(Path(path), mode) for path, mode in tree_entries(directory)]
+    paths = [os.fsencode(p.relative_to(root)) for p, _ in entries if directory / 'config' in p.parents]
+    ignored = set()
+    if paths:
+        result = subprocess.run(['git', 'check-ignore', '--stdin', '-z'], cwd=root,
+                                input=b'\0'.join(paths) + b'\0', stdout=subprocess.PIPE)
+        if result.returncode not in (0, 1):
+            raise ValueError(f'git check-ignore failed: {result.returncode}')
+        ignored = {root / os.fsdecode(path) for path in result.stdout.split(b'\0') if path}
+    for path, mode in entries:
+        if path not in ignored:
+            yield path, mode
 
 
 def fingerprint_bytes(raw):

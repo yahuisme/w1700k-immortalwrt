@@ -441,13 +441,23 @@ VALID=1; platform_check_image /tmp/firmware.bin'''
                 self.assertEqual((self.root / 'dev/ubi0_2').read_bytes(), b'factory')
                 self.assertEqual((self.root / 'dev/ubi0_3').read_bytes(), b'recovery')
 
-    def test_recovery_stage2_requires_bounded_compare_before_removal(self):
+    def check_recovery_cmp_rejected(self, body):
         script = self.recovery_stage2()
-        self.stub('cmp', 'shift 2; exec /bin/busybox cmp "$@"')  # ignores -n
+        self.stub('cmp', body)
         result = self.run_ash(script)
         self.assertIn('cmp -n', result.stdout)
-        self.assertNotIn('ubirmvol', self.calls)
-        self.assertNotIn('ubiupdatevol', self.calls)
+        self.assertIn('sysupgrade failed', result.stdout)
+        self.assertNotRegex(self.calls, 'ubidetach|ubiformat|ubiattach|ubirmvol|ubimkvol|ubiupdatevol')
+        self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), b'fit')
+
+    def test_recovery_stage2_requires_bounded_compare_before_removal(self):
+        self.check_recovery_cmp_rejected('shift 2; exec /bin/busybox cmp "$@"')
+
+    def test_recovery_stage2_rejects_cmp_always_equal(self):
+        self.check_recovery_cmp_rejected('exit 0')
+
+    def test_recovery_stage2_rejects_cmp_error_on_mismatch(self):
+        self.check_recovery_cmp_rejected('/bin/busybox cmp "$@" || exit 2')
 
     def test_recovery_stage2_checks_written_fit_before_success(self):
         script = self.recovery_stage2()

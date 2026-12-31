@@ -177,6 +177,26 @@ class WorkflowMergeTests(unittest.TestCase):
             subprocess.run(['bash', '-e', '-c', stub + block], cwd=tmp, check=True, timeout=5,
                            env=dict(os.environ, GITHUB_OUTPUT=os.devnull))
 
+    def test_cold_pack_overlaps_compiler_and_toolchain_without_download_changes(self):
+        block = render(step('cc_budget')['run'], {'steps.tc_restore.outputs.hit': 'false'})
+        stub = """
+        exec 3<>sync
+        docker_exec() {
+            case "$4" in
+                ccache) read -rt 2 <&3 || return 23;;
+                toolchain) echo ready >&3;;
+                *) return 99;;
+            esac
+            touch "$4"
+        }
+        sudo() { if [ "$1" = chown ]; then test -f ccache && test -f toolchain; else echo save=false; fi; }
+        python3() { test -f toolchain && test -f ccache; }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkfifo(Path(tmp) / 'sync')
+            subprocess.run(['bash', '-e', '-c', stub + block], cwd=tmp, check=True, timeout=5,
+                           env=dict(os.environ, GITHUB_OUTPUT=os.devnull))
+
     def test_complete_cache_success_denial_and_early_failures(self):
         for warm in (False, True):
             for changed in (False, True):
@@ -198,14 +218,24 @@ class WorkflowMergeTests(unittest.TestCase):
                                                 text=True, capture_output=True)
                         self.assertEqual(result.returncode == 0, not fail, result.stderr)
                         calls = (base/'calls').read_text().splitlines()
-                        parallel = workers + (['cleanup'] if rejected in workers else [])
-                        self.assertCountEqual(calls[:len(parallel)], parallel)
+                        # The foreground worker packs downloads then the toolchain;
+                        # compiler packing may finish anywhere before chown.
                         serial = expected.copy()
-                        if rejected in serial:
+                        if changed:
+                            serial.insert(0, 'dl')
+                        if rejected and rejected != 'ccache':
                             serial.insert(serial.index(rejected) + 1, 'cleanup')
-                        if fail:
-                            serial = serial[:serial.index(fail)+1] if fail in serial else []
-                        self.assertEqual(calls[len(parallel):], serial)
+                        if fail == 'ccache' or (fail == 'cleanup' and rejected == 'ccache'):
+                            serial = serial[:serial.index('chown')]
+                        elif fail:
+                            serial = serial[:serial.index(fail) + 1]
+                        self.assertEqual(calls.count('ccache'), 1)
+                        if 'chown' in calls:
+                            self.assertLess(calls.index('ccache'), calls.index('chown'))
+                        calls.remove('ccache')
+                        if rejected == 'ccache':
+                            calls.remove('cleanup')
+                        self.assertEqual(calls, serial)
                         self.assertEqual((base/'output').exists(), not fail)
                         if not fail:
                             self.assertEqual((base/'output').read_text(), f'save={admit}\ndl_save={str(changed).lower()}\n')

@@ -17,14 +17,14 @@ ff58b2ff6f830cda5e2bc4a50fd7c58a11bc1bbf962adb2a22f9221677820059  w1700k-patches
 d5be1acd56980d3e2c13b77a45fc05ece07fd721390a29e60143ec8850ac0db8  w1700k-patches/patches/610-w1700k-power-30.patch
 1f2226403a444e57c21c268ac5186c7be3525be32da3ba9baa5e57c36f12e945  w1700k-patches/patches/920-wifi-non-mlo-ap-txpower.patch
 4c86b1ee361860ef872ba5a67368afb86f5d95ef77418a78d6f0e2a2990908b0  w1700k-patches/patches/921-wifi-fractional-txpower.patch
-f49ec2bc06f7e93005480cb16aabef8d6c61ac38bcc999d943866ce2fd165408  w1700k-patches/patches/922-wifi-iwinfo-band.patch
+4206ee3f50ff1167f7b5f6c01d40fddc29a4c7bdfb485351914234db2438971e  w1700k-patches/patches/922-wifi-iwinfo-band.patch
 0e88e4724e68c1201ecbaddaff9e68a7aba590dfe13e2710aec406bbea542bc7  w1700k-patches/patches/998-single-wiphy.patch
 5252a8f5410ea12047f4fdc56b24710f005036b54e938ff8200ea96ea58c7766  w1700k-patches/patches/999-luci-txpower.patch
 d69d4e4f403ef969cad3380bb8fe2ca4585df6c6890b2c987e34d698befb9238  w1700k-patches/tree/package/kernel/mt76/patches/910-mt76-mt7996-disable-unneeded-puncturing.patch
 3cce12978a4ddb4dc5f2bbe0fef8352ef647449eb40bafe026475e45b24df617  w1700k-patches/tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch
 bca64b195f83f50b6ce1177aa21053e769fb35f0ee6812a650f548cebe0c39e4  w1700k-patches/tree/package/kernel/mt76/patches/913-mt76-mt7996-clean-up-truncated-txfree.patch
 39c3c9a03e013e2bdea0f67312e40f622840b16d8dc6d57154e86b9d0148622b  w1700k-patches/tree/package/kernel/mt76/patches/914-mt76-mt7996-free-rro-drop-buffers.patch
-102c27c7f074dad4f1874973cab950d2ddd11734995aa76b4ccc4e9246cc7523  w1700k-patches/tree/package/network/utils/iwinfo/patches/998-fix-multi-radio-scan.patch
+bb5a4db53bbe95e0f4aa90047fdeb07736709800e5e6cbffc4a6b6d5930b7af5  w1700k-patches/tree/package/network/utils/iwinfo/patches/998-fix-multi-radio-scan.patch
 7bf427e5f3364c6cc5f482e8b1223164961fde12a1ebfc7ff1d6c2aaf21368dd  w1700k-patches/tree/package/network/utils/iwinfo/patches/999-fix-txpower-list.patch
 16a42226fff4471547b92ceb0e496166a6cdc436035c8a2e26b23d873188c1f6  w1700k-patches/tree/package/system/procd/patches/001-watchdog-reconcile-timeout.patch
 95b95cf230bb87e9ab7fca339365c968d3e075836c099be121a55b0cf6cec73d  w1700k-patches/tree/package/system/rpcd/patches/100-iwinfo-scan.patch

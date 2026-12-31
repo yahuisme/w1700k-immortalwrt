@@ -142,6 +142,8 @@ class PreparedEnvironmentTests(BootstrapFixture):
         import shutil
         m = self.module
         source = Path(os.environ['BOOTSTRAP_SOURCE'])
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        shutil.copy2(source / '.gitignore', self.root / '.gitignore')
         for name in ('tools', 'scripts'):
             shutil.rmtree(self.root / name)
             shutil.copytree(source / name, self.root / name, symlinks=True)

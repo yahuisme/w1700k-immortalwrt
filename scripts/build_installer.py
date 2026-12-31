@@ -109,6 +109,7 @@ def rebuild(source, packages, phase, runtime, check_stop):
     overrides = ['PACKAGE_INSTALL_FILES=' + str(packages),
                  'EXTERNAL_PACKAGES=', 'EXTERNAL_REPOSITORIES=']
     started, status = time.monotonic(), 'not-started'
+    web_inputs = {}
     try:
         # Lean outputs use profiles.json and the frozen payload proof. The
         # native sha256sums belongs to the formal target restored after assembly.
@@ -127,8 +128,14 @@ def rebuild(source, packages, phase, runtime, check_stop):
                 page = runtime / FLASH_PAGE
                 if page.is_symlink() or not page.is_file():
                     raise ValueError('Missing native LuCI flash.js')
-                page.write_text(recovery_page(page.read_text()))
+                # Freeze the intended bytes before target/install can replace
+                # both the staged page and the copy embedded in Recovery.
+                transformed = recovery_page(page.read_text()).encode()
+                page.write_bytes(transformed)
+                web_inputs[FLASH_PAGE] = 'sha256:' + hashlib.sha256(transformed).hexdigest()
+                web_inputs['www/cgi-bin/luci'] = entry(runtime / 'www/cgi-bin/luci')['digest']
         status = 0
+        return web_inputs
     except subprocess.CalledProcessError as error:
         status = error.returncode
         raise
@@ -247,7 +254,7 @@ def _build(source, installer, profile, check_stop):
             # First create a clean, lean recovery without the auto-install hook.
             check_stop()
             rebuild_started = True
-            rebuild(source, packages, 'recovery', runtime, check_stop)
+            expected.update(rebuild(source, packages, 'recovery', runtime, check_stop))
             if (source / '.config').read_bytes() != original_config:
                 raise ValueError('Installer configuration changed during native rebuild')
             validate_lean(runtime, rescue)
@@ -256,8 +263,9 @@ def _build(source, installer, profile, check_stop):
             inner = native(directory, recovery, native_images(directory))
             if inner['digest'] == formal_recovery['digest']:
                 raise ValueError('Lean recovery was not regenerated')
-            for name in ('www/cgi-bin/luci', FLASH_PAGE):
-                expected[name] = entry(runtime / name)['digest']
+            for name, digest in expected.items():
+                if entry(runtime / name)['digest'] != digest:
+                    raise ValueError('Native recovery rootfs differs from frozen input: ' + name)
             verify_embedded(directory / recovery, expected, recovery=True)
             check_stop()
             # The outer Installer must never inherit web services or rescue defaults.

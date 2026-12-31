@@ -484,6 +484,33 @@ platform_check_image "$@"
         self.assertTrue(rejected(rfc, flags={}, ethernet=True))
         self.assertFalse(rejected(b'normal', flags={}, ethernet=True))
 
+    def test_patch_destinations_are_checked_before_any_native_write(self):
+        for name in ('package/system/rpcd/patches/100-iwinfo-scan.patch',
+                     'target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch',
+                     'feeds/luci/modules/luci-mod-status/patches/998-single-wiphy.patch',
+                     'feeds/luci/modules/luci-mod-network/patches/999-luci-txpower.patch',
+                     'package/firmware/wireless-regdb/patches/610-w1700k-power-30.patch'):
+            for link in (False, True):
+                with self.subTest(name=name, link=link), tempfile.TemporaryDirectory() as tmp:
+                    base = Path(tmp)
+                    recipe = self.recipe(base)
+                    work = self.setup_source(base)
+                    target = work / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if link:
+                        target.symlink_to('missing')
+                    else:
+                        target.write_bytes(b'native')
+                    before = (work / PLATFORM).read_bytes()
+                    result = self.production(work, recipe)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('conflicting native patch: ' + name, result.stderr)
+                    self.assertEqual((work / PLATFORM).read_bytes(), before)
+                    if link:
+                        self.assertEqual(os.readlink(target), 'missing')
+                    else:
+                        self.assertEqual(target.read_bytes(), b'native')
+
     def test_source_drift_absorption_and_conflicts_stop_before_copy(self):
         for fault in ('version', 'mirror', 'native-patch', 'native-extra', 'series', 'series-link', 'cbc-absorbed',
                       'collision', 'symlink', 'mailbox-drift', 'mailbox-collision',

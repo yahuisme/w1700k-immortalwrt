@@ -7,12 +7,17 @@ RAMFS_COPY_BIN="$RAMFS_COPY_BIN cmp"
 # The generic NAND dispatcher probes the file again in stage 2 and can
 # select a whole-partition writer. Recovery only accepts the checked FIT.
 nand_do_flash_file() {
-	local bytes ubi fit
+	local bytes ubi fit status=0
 	fit_check_image "$1" || return 1
 	bytes="$(wc -c < "$1")" && [ "$bytes" -gt 0 ] || return 1
-	# Prove that cmp accepts the matching FIT prefix despite the longer file.
+	# Require a matching prefix and a real mismatch at its last byte.
 	printf '\320\015\376\355' | cmp -n 4 - "$1" || {
 		echo 'Recovery: cmp -n FIT prefix check failed' >&2
+		return 1
+	}
+	printf '\320\015\376\354' | cmp -n 4 - "$1" >/dev/null 2>&1 || status=$?
+	[ "$status" -eq 1 ] || {
+		echo 'Recovery: cmp -n FIT mismatch check failed' >&2
 		return 1
 	}
 	nand_upgrade_fit "$1" cat || return 1

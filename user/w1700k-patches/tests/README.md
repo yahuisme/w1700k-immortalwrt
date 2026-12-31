@@ -11,7 +11,7 @@
   python3 -m unittest discover -s user/w1700k-patches/tests -v
 ```
 
-下列测试使用仓库内的固定输入，无需下载。未提供源码和归档时，`test_regdb.py` 会跳过[完整回放](#regdb-完整回放)。
+默认使用仓库内的固定输入，无需下载。`test_iwinfo_scan.py` 的频段过滤回放另需原生 `ucode` 和指向未定制 ImmortalWrt 源码根目录的 `TXPOWER_SOURCE`。未提供对应输入时，该用例和 `test_regdb.py` 的[完整回放](#regdb-完整回放)会分别跳过。
 
 | 测试 | 校验范围 |
 | --- | --- |
@@ -42,8 +42,9 @@
 
 ## 构建路径回归
 
-在仓库根目录直接测试已签入的 `user/default`。`test_native_fixes.py` 和 `test_mt76_payloads.py` 用固定夹具回放平台与 mt76 补丁；`test_shared_patch_source.py` 检查完整定制流程。仓库 `tests/` 下的可选源码回放需区分两类输入：
+在仓库根目录直接测试已签入的 `user/default`。`test_native_fixes.py` 和 `test_mt76_payloads.py` 用固定夹具回放平台与 mt76 补丁；`test_shared_patch_source.py` 检查完整定制流程。仓库 `tests/` 下的可选源码回放需区分以下输入：
 
+- 完整定制：`TXPOWER_SOURCE` 指向**未定制**的 ImmortalWrt 源码根目录。按同一构建记录的 `revisions.json` 准备 `feeds/packages` 和 `feeds/luci`，分别提供 curl 的 `Makefile` 和原生 `flash.js`。可用 `DEVICE_FLASH_JS` 单独指定该文件；设置 `DEVICE_BASE_PO` 可同时使用原生简体中文翻译。
 - 配置、DTS、迁移和缓存键：`W1700K_PREPARED_SOURCE` 指向已定制、含 `.config` 的 ImmortalWrt Git 工作树，`HEAD` 为定制前的官方提交。不要使用启动器提供的通用运行时目录。
 - FullCone：`FIREWALL4_SOURCE` 指向独立的 firewall4 `3722eadc` 源码根目录（含 `root/`），模板回放需要 `ucode`。刷新测试另需从未定制的 ImmortalWrt `package/network/config/firewall4/` 指定 `FIREWALL4_NATIVE_RECIPE`（`Makefile`）和 `FIREWALL4_NATIVE_PATCH`（`patches/001-firewall4-add-support-for-fullcone-nat.patch`）。
 

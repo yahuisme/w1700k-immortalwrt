@@ -70,6 +70,7 @@ done
 
 # Required patches are versioned with the firmware workflow.
 PATCH_DIR="$DK_USER/w1700k-patches"
+overlay_targets=()
 for file in \
     patches/002-w1700k-cpufreq-resources.patch \
     patches/003-airoha-fan-init.patch \
@@ -108,6 +109,7 @@ for file in \
     tree/package/system/rpcd/patches/100-iwinfo-scan.patch \
     tree/package/system/uci/patches/100-check-commit-writes.patch; do
     [ -s "$PATCH_DIR/$file" ] || { echo "ERROR: Required patch missing or empty: $file" >&2; exit 1; }
+    if [[ $file == tree/* ]]; then overlay_targets+=("${file#tree/}"); fi
 done
 # The remaining deltas and the formerly backported 915–919 fixes are
 # reviewed together on this source and its native predecessor. Do not
@@ -195,6 +197,16 @@ if [ "$EIP93_SHA" != '7e9de5195ddd98c8112f82ce4f8c18d697e503adf951b33de9cb747a8e
     echo 'ERROR: unreviewed EIP93 package; review CBC dependency absorption' >&2
     exit 1
 fi
+# FullCone has its own reviewed replacement; all other copied patches are additions.
+for target in "${overlay_targets[@]}" \
+    feeds/luci/modules/luci-mod-status/patches/998-single-wiphy.patch \
+    feeds/luci/modules/luci-mod-network/patches/999-luci-txpower.patch \
+    package/firmware/wireless-regdb/patches/610-w1700k-power-30.patch; do
+    if [[ -e $target || -L $target ]]; then
+        echo "ERROR: conflicting native patch: $target" >&2
+        exit 1
+    fi
+done
 apply_patch() {
     local name=$1
     shift

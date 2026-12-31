@@ -514,17 +514,10 @@ class PreparedBootstrapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'source'
             root.mkdir()
-            def ignored_generated(directory, names):
-                return [name for name in names
-                        if (Path(directory) / name).relative_to(source).as_posix().startswith('scripts/config/')
-                        and subprocess.run(['git', 'check-ignore', '-q', '--',
-                                            str((Path(directory) / name).relative_to(source))],
-                                           cwd=source, stdout=subprocess.DEVNULL,
-                                           stderr=subprocess.DEVNULL).returncode == 0]
-
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            shutil.copy2(source / '.gitignore', root / '.gitignore')
             for name in ('tools', 'scripts'):
-                shutil.copytree(source / name, root / name, symlinks=True,
-                                ignore=ignored_generated)
+                shutil.copytree(source / name, root / name, symlinks=True)
             for name in (*module.FIXED_INPUTS, *module.PREBUILT_INPUTS, '.config', '.external-packages.mk'):
                 src, dst = source / name, root / name
                 if src.is_file():

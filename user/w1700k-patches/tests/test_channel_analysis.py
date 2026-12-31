@@ -334,7 +334,7 @@ class RealChannelAnalysisTests(unittest.TestCase):
             self.assertEqual(snapshot['cache'], {})
 
     def test_native_radio_queries_do_not_require_interface_enumeration(self):
-        for radio, band in (('radio0', '2g'), ('radio1', '5g'), ('radio2', '6g')):
+        for radio, band in (('radio0', '2g'), ('radio1', '5g'), ('radio2', '6g'), ('upstairs', '5g')):
             for disabled in (False, True):
                 with self.subTest(radio=radio, disabled=disabled):
                     result = self.replay(radio=radio, band=band,

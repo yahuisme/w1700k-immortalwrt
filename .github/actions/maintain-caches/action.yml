@@ -34,11 +34,12 @@ runs:
         if [ "$change" = save=true ]; then
           pack_cache dl /dlcache dlarchive unused || status=$?
         fi
+        # Reuse the second packer slot for a cold toolchain. Join before admission.
+        if [ "$status" -eq 0 ] && [ '${{ env.TC_HIT }}' != true ] && [ '${{ env.TC_POISONED }}' != true ]; then
+          pack_cache toolchain "$DK_OPENWRT" tcarchive '${{ env.TC_KEY }}' || status=$?
+        fi
         wait "$cc_pid"
         [ "$status" -eq 0 ] || exit "$status"
-        if [ '${{ env.TC_HIT }}' != true ] && [ '${{ env.TC_POISONED }}' != true ]; then
-          pack_cache toolchain "$DK_OPENWRT" tcarchive '${{ env.TC_KEY }}'
-        fi
         sudo chown -R "$(id -u):$(id -g)" tcarchive ccarchive dlarchive
         # Retire confirmed rolling compiler generations before admitting toolchain.
         python3 scripts/cache_helper.py admit '${{ env.CC_PREFIX }}' ccarchive/ccache.tar.zst '${{ env.CC_KEY }}'

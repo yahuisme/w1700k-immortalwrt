@@ -2,7 +2,8 @@ From: Fil Dunsky <filipp.dunsky@gmail.com>
 Subject: [PATCH] wifi-scripts: scope iwinfo scans to the configured radio band
 
 Backport OpenWrt #28029 (2fc4130c9dd4b6b8333ae97693d92869779efe0e).
-Keep the shared scan cache intact for MLO and unindexed radios.
+Keep the shared scan cache intact for MLO and unindexed radios, including
+the wifi-device schema's -1 sentinel. Radio index zero is valid.
 
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
@@ -64,7 +65,7 @@ Keep the shared scan cache intact for MLO and unindexed radios.
  	let scan = nl80211.request(nl80211.const.NL80211_CMD_GET_SCAN, nl80211.const.NLM_F_DUMP, { dev });
  
 +	let iface = ifaces[dev];
-+	let band = !iface?.multi_radio && iface?.radio?.radio != null ? iface.radio.band : null;
++	let band = !iface?.multi_radio && (iface?.radio?.radio ?? -1) >= 0 ? iface.radio.band : null;
  	let cells = [];
  	for (let k, bss in scan) {
  		bss = bss.bss;

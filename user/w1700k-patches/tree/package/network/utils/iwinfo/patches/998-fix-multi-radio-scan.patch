@@ -5,6 +5,8 @@ Extend the official 100-multi_radio patch using the UCI radio index and
 NL80211_ATTR_VIF_RADIO_MASK. Do not resolve a disabled radio to another
 radio or a multi-radio MLO interface. Let the existing temporary-STA scan
 path create an interface restricted to the requested radio instead.
+LuCI passes the wifi-device section name, not necessarily radioX. Follow
+the backend's netdev and PHY precedence before resolving a UCI section.
 
 Based on the upstream multi-radio ABI introduced by Felix Fietkau.
 Scan filtering adapted from Klein Tan's iwinfo PR #56
@@ -240,7 +242,7 @@ Never stop an AP or reload hostapd to make room for a scan.
  	};
  
  	if (nl80211_request(ifname, NL80211_CMD_TRIGGER_SCAN, 0, NULL, NULL))
-@@ -3142,13 +3197,14 @@
+@@ -3142,13 +3197,16 @@
  
  static int nl80211_get_scanlist(const char *ifname, char *buf, int *len)
  {
@@ -252,13 +254,16 @@ Never stop an AP or reload hostapd to make room for a scan.
  
  	*len = 0;
  
- 	/* Got a radioX pseudo interface, find some interface on it or create one */
+-	/* Got a radioX pseudo interface, find some interface on it or create one */
 -	if (!strncmp(ifname, "radio", 5))
-+	if (!strncmp(ifname, "radio", 5) && !nl80211_is_ifname(ifname))
++	/* Resolve UCI sections only after ruling out a real netdev or PHY. */
++	if (!nl80211_is_ifname(ifname) &&
++	    nl80211_phy_idx_from_phy(ifname) < 0 &&
++	    nl80211_phy_idx_from_uci(ifname) >= 0)
  	{
  		/* Reuse existing interface */
  		if ((res = nl80211_phy2ifname(ifname)) != NULL)
-@@ -3171,65 +3227,38 @@
+@@ -3171,65 +3229,38 @@
  		return 0;
  	}
  

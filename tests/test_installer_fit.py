@@ -155,6 +155,24 @@ class InstallerFit(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, 'FIT kernel ' + name + ' address'):
                             verify_fit(image, kind='installer')
 
+    def test_recovery_requires_native_arm64_kernel_and_addresses(self):
+        from installer_payload import verify_fit
+        from installer_fit_fixture import make_fit
+        import libfdt
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / 'recovery.itb'
+            raw = make_fit(tmp, external=False, kind='recovery')
+            image.write_bytes(raw)
+            verify_fit(image, kind='recovery')
+            for field, value in (('load', bytes.fromhex('a0000000')),
+                                 ('entry', bytes.fromhex('80200004')), ('arch', b'arm\0')):
+                with self.subTest(field=field):
+                    tree = libfdt.Fdt(raw)
+                    tree.setprop(tree.path_offset('/images/kernel-1'), field, value)
+                    image.write_bytes(tree.as_bytearray())
+                    with self.assertRaisesRegex(ValueError, 'FIT kernel ' + field):
+                        verify_fit(image, kind='recovery')
+
     def test_linux_fit_defaults_match_the_chainloader_requested_config(self):
         from installer_payload import verify_fit
         from installer_fit_fixture import make_fit

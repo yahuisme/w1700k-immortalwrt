@@ -1,8 +1,12 @@
-"""Pinned iwinfo patch-chain/source contracts, not executed C or RF tests."""
+"""Pinned libiwinfo source contracts and optional wifi-scripts ucode replay.
+No executed C or real RF scans.
+"""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -120,6 +124,18 @@ class IwinfoScan(unittest.TestCase):
                 self.assertRegex(function(self.source, name),
                     r'if \(nl80211_radio_mask_from_uci\(ifname, &radio_mask\)\)\s+return NULL;')
 
+    def test_scan_resolves_custom_uci_names_but_not_netdevs_or_raw_phys(self):
+        # LuCI passes the section name unchanged, e.g. "upstairs". Match
+        # nl80211_msg() precedence, including a real netdev named radio0.
+        scan = function(self.source, 'nl80211_get_scanlist')
+        dispatch = scan[:scan.index('nl80211_phy2ifname(ifname)')]
+        self.assertNotIn('"radio"', dispatch)
+        self.assertIn('if (!nl80211_is_ifname(ifname) && nl80211_phy_idx_from_phy(ifname) < 0 && '
+                      'nl80211_phy_idx_from_uci(ifname) >= 0)', ' '.join(dispatch.split()))
+        self.assertIn('return nl80211_get_scanlist(res, buf, len);', scan)
+        self.assertLess(scan.index('nl80211_ifadd(ifname)'), scan.index('nl80211_get_scanlist_wpactl('))
+        self.assertLess(scan.index('nl80211_get_scanlist_wpactl('), scan.index('nl80211_get_netdev_data('))
+
     def test_disabled_radio_preserves_native_temporary_scan_and_cleanup(self):
         body = function(self.source, 'nl80211_get_scanlist')
         self.assertIn('else if ((res = nl80211_ifadd(ifname)) != NULL)', body)
@@ -156,6 +172,71 @@ class IwinfoScan(unittest.TestCase):
         self.assertIn('PKG_SOURCE_VERSION:=' + manifest['revisions']['iwinfo'], recipe)
         self.assertEqual(list(self.root.rglob('*.orig')), [])
         self.assertTrue(PATCH.is_file(), 'radio scan fix must be shipped')
+
+
+@unittest.skipUnless(os.environ.get('TXPOWER_SOURCE') and shutil.which('ucode'),
+                     'set TXPOWER_SOURCE to pristine core and provide native ucode')
+class WifiScriptsScan(unittest.TestCase):
+    def test_only_indexed_single_radio_interfaces_filter_the_shared_dump(self):
+        # Substitute the module's imports and connections, not update() or scan().
+        mocks = """
+let status = {};
+let ubus = { call: () => status };
+let libubus = { STATUS_TIMEOUT: 7 };
+let bss_ubus = { call: () => null, error: () => 0 };
+let wifi_devices = {}, countries = {}, wlan_data = {};
+let stat = () => null, readfile = () => '';
+let nl80211 = {
+    const: { NL80211_CMD_GET_WIPHY: 0, NL80211_CMD_GET_INTERFACE: 1, NL80211_CMD_GET_SCAN: 2,
+             NL80211_CMD_NEW_SCAN_RESULTS: 3, NL80211_CMD_SCAN_ABORTED: 4 },
+    error: () => null,
+    waitfor: (cmds, timeout) => timeout ? { cmd: 3, msg: { dev: 'ap0' } } : null,
+    request: (cmd) => {
+        if (cmd === 0) return [{ wiphy: 0, wiphy_bands: [] }];
+        if (cmd === 1) return [{ ifname: 'ap0', iftype: 3, wiphy: 0 }];
+        if (cmd == 2) return map([2484, 5180, 5935], (frequency) => ({ bss: {
+            frequency, bssid: 'aa:bb:cc:dd:ee:ff', signal_mbm: -6000, information_elements: []
+        } }));
+        return [];
+    }
+};
+"""
+        harness = """
+function bands(configs) {
+    status = {};
+    for (let i, config in configs)
+        status['radio' + i] = { config, interfaces: [{ ifname: 'ap0', config: {} }] };
+    update();
+    return map(scan('ap0'), (cell) => cell.band);
+}
+printf('%J', map(json(ARGV[0]), bands));
+"""
+        all_bands = ['2.4', '5', '6']
+        cases = [([{'band': '5g'}], all_bands),
+                 *[([{'band': '5g', 'radio': idx}], all_bands) for idx in (None, -1, '-1')],
+                 ([{'band': '2g', 'radio': 0}], ['2.4']),
+                 ([{'band': '5g', 'radio': '0'}], ['5']),
+                 ([{'band': '6g', 'radio': 2}], ['6']),
+                 ([{'band': '2g', 'radio': 0}, {'band': '6g', 'radio': 2}], all_bands)]
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path('package/network/config/wifi-scripts')
+            module = package / 'files-ucode/usr/share/ucode/iwinfo.uc'
+            for path in (package / 'Makefile', module):
+                (tmp / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(Path(os.environ['TXPOWER_SOURCE']) / path, tmp / path)
+            subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0', '-i',
+                            ROOT / 'patches/922-wifi-iwinfo-band.patch'], cwd=tmp, check=True)
+            source = (tmp / module).read_text()
+            body = source[source.index('export let phys;'):].replace('export ', '')
+            result = subprocess.run(['ucode', '-e', mocks + body + harness,
+                                     json.dumps([configs for configs, _ in cases])],
+                                    cwd=tmp, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        actual = json.loads(result.stdout)
+        self.assertEqual(len(actual), len(cases))
+        for (configs, expected), bands in zip(cases, actual):
+            with self.subTest(configs=configs):
+                self.assertEqual(bands, expected)
 
 
 if __name__ == '__main__':

@@ -38,7 +38,7 @@ def rewrite_newc(archive, edit):
 
 
 class EmbeddedInstaller(unittest.TestCase):
-    def fixture(self, work, fault='', paths=None, archive=None):
+    def fixture(self, work, fault='', paths=None, archive=None, edit_kernel=None):
         files = work / 'files'; files.mkdir()
         content = {'installer/install.sh': b'#!/bin/sh\nexit 0\n',
                    'lib/preinit/00_installer': b'/installer/install.sh\n',
@@ -51,6 +51,7 @@ class EmbeddedInstaller(unittest.TestCase):
             overlay = Path(__file__).resolve().parents[1] / 'installer/recovery'
             content = {str(p.relative_to(overlay)): p.read_bytes() for p in overlay.rglob('*') if p.is_file()}
             content['www/cgi-bin/luci'] = b'native LuCI'
+            content['www/luci-static/resources/view/system/flash.js'] = b'checked flash page'
         expected = {}
         for name, data in content.items():
             path = files / name; path.parent.mkdir(parents=True, exist_ok=True)
@@ -108,13 +109,14 @@ class EmbeddedInstaller(unittest.TestCase):
         if archive is not None: cpio = rewrite_newc(cpio, archive)
         if fault == 'truncated': cpio = cpio[:-1024]
         kernel = bytearray(64)
-        kernel[16:24] = (0x200000).to_bytes(8, 'little')
         kernel[24] = 10  # 4 KiB pages, position-independent physical placement.
         kernel[56:60] = b'ARMd'
         if fault == 'relocate': kernel[24] &= ~8
-        if fault == 'oversized-span': kernel[16:24] = (0x8000001).to_bytes(8, 'little')
         kernel += b'070701 not an archive\0'
         kernel += bytes((-len(kernel)) % 4) + cpio
+        kernel[16:24] = (0x8000001 if fault == 'oversized-span' else len(kernel)).to_bytes(8, 'little')
+        if edit_kernel:
+            edit_kernel(kernel)
         fit = work / 'fit'; fit.mkdir()
         image = work / 'installer.itb'
         compressed = lzma.compress(kernel, format=lzma.FORMAT_ALONE)
@@ -139,9 +141,9 @@ class EmbeddedInstaller(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             image, expected = self.fixture(Path(tmp), 'rescue')
             installer_payload.verify_embedded(image, expected, recovery=True)
-            expected['lib/upgrade/zz-recovery.sh'] = 'sha256:' + '0' * 64
-            with self.assertRaisesRegex(ValueError, 'differs from frozen bytes'):
-                installer_payload.verify_embedded(image, expected, recovery=True)
+            for path in ('lib/upgrade/zz-recovery.sh', 'www/luci-static/resources/view/system/flash.js'):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'differs from frozen bytes'):
+                    installer_payload.verify_embedded(image, {**expected, path: 'sha256:' + '0' * 64}, recovery=True)
 
     def test_rescue_requires_executable_luci(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,17 +164,36 @@ class EmbeddedInstaller(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'ARM64 Installer'):
                     installer_payload.verify_embedded(image, expected)
 
+    def test_recovery_arm64_span_must_fit_below_the_npu(self):
+        window = 0x84000000 - 0x80200000
+        for fault in ('exact', 'over', 'short', 'offset', 'relocate', 'magic'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                def edit(kernel):
+                    span = {'over': window + 1, 'short': len(kernel) - 1}.get(fault, window)
+                    kernel[16:24] = span.to_bytes(8, 'little')
+                    if fault == 'offset': kernel[8] = 1
+                    if fault == 'relocate': kernel[24] &= ~8
+                    if fault == 'magic': kernel[56] = 0
+                image, expected = self.fixture(Path(tmp), 'rescue', edit_kernel=edit)
+                if fault == 'exact':
+                    installer_payload.verify_embedded(image, expected, recovery=True)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'ARM64 Recovery'):
+                        installer_payload.verify_embedded(image, expected, recovery=True)
+
     def test_expanded_kernel_boot_limit_accepts_exact_size_and_rejects_one_over(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            image, expected = self.fixture(Path(tmp))
-            compressed = installer_payload._verify_fit(image, 'installer', embedded=True)
-            size = len(lzma.decompress(compressed, format=lzma.FORMAT_ALONE))
-            self.assertEqual(installer_payload.CHAINLOADER_BOOTM_LEN, 128 * 1024 * 1024)
-            with patch.object(installer_payload, 'CHAINLOADER_BOOTM_LEN', size):
-                installer_payload.verify_embedded(image, expected)
-            with patch.object(installer_payload, 'CHAINLOADER_BOOTM_LEN', size - 1):
-                with self.assertRaisesRegex(ValueError, 'exceeds Chainloader boot limit'):
-                    installer_payload.verify_embedded(image, expected)
+        for role, budget, mib in (('installer', 'CHAINLOADER_BOOTM_LEN', 128), ('recovery', 'RECOVERY_WINDOW', 62)):
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as tmp:
+                recovery = role == 'recovery'
+                image, expected = self.fixture(Path(tmp), 'rescue' if recovery else '')
+                compressed = installer_payload._verify_fit(image, role, embedded=True)
+                size = len(lzma.decompress(compressed, format=lzma.FORMAT_ALONE))
+                self.assertEqual(getattr(installer_payload, budget), mib * 1024 * 1024)
+                with patch.object(installer_payload, budget, size):
+                    installer_payload.verify_embedded(image, expected, recovery=recovery)
+                with patch.object(installer_payload, budget, size - 1):
+                    with self.assertRaisesRegex(ValueError, 'exceeds Chainloader boot limit'):
+                        installer_payload.verify_embedded(image, expected, recovery=recovery)
 
     def test_outer_fit_validation_reuses_the_hashed_inline_kernel(self):
         reads = []
@@ -226,7 +247,7 @@ class EmbeddedInstaller(unittest.TestCase):
                             self.assertEqual(set(targets), set(content))
                             return [alias_name] + names if before else names + [alias_name]
                         image, expected = self.fixture(Path(tmp), paths=paths)
-                        installer_payload.verify_fit(image, kind='recovery')
+                        installer_payload.verify_fit(image, kind='installer')
                         with self.assertRaises(ValueError) as caught:
                             installer_payload.verify_embedded(image, expected)
                         self.assertEqual(str(caught.exception),
@@ -245,7 +266,7 @@ class EmbeddedInstaller(unittest.TestCase):
                         Path(tmp), paths=lambda names, content, files:
                         ([] if root is None else [root]) + [prefix + name for name in names], archive=edit)
                     expected['root-input'] = 'sha256:' + hashlib.sha256(b'root-level frozen input').hexdigest()
-                    installer_payload.verify_fit(image, kind='recovery')
+                    installer_payload.verify_fit(image, kind='installer')
                     installer_payload.verify_embedded(image, expected)
 
     def test_frozen_inputs_require_single_link(self):
@@ -260,7 +281,7 @@ class EmbeddedInstaller(unittest.TestCase):
                             if name == target: fields[4] = nlink
                         return records
                     image, expected = self.fixture(Path(tmp), archive=edit)
-                    installer_payload.verify_fit(image, kind='recovery')
+                    installer_payload.verify_fit(image, kind='installer')
                     with self.assertRaisesRegex(ValueError, 'Hardlinked embedded input: ' + target):
                         installer_payload.verify_embedded(image, expected)
 
@@ -281,7 +302,7 @@ class EmbeddedInstaller(unittest.TestCase):
                                 alias = (linked, 'installer/link-alias', body)
                                 return [alias] + records if before else records + [alias]
                             image, expected = self.fixture(Path(tmp), archive=edit)
-                            installer_payload.verify_fit(image, kind='recovery')
+                            installer_payload.verify_fit(image, kind='installer')
                             with self.assertRaisesRegex(ValueError, 'Hardlink.*embedded input'):
                                 installer_payload.verify_embedded(image, expected)
 
@@ -301,7 +322,7 @@ class EmbeddedInstaller(unittest.TestCase):
                     return records + [(fields, 'installer/link-a', b''),
                                       (fields.copy(), 'installer/link-b', alias_body)]
                 image, expected = self.fixture(Path(tmp), archive=edit)
-                installer_payload.verify_fit(image, kind='recovery')
+                installer_payload.verify_fit(image, kind='installer')
                 installer_payload.verify_embedded(image, expected)
 
     def test_rejects_canonical_duplicate_paths(self):
@@ -317,7 +338,7 @@ class EmbeddedInstaller(unittest.TestCase):
                             fields[1], fields[4] = mode, 1
                             return records + [(fields, prefix + target, b'')]
                         image, expected = self.fixture(Path(tmp), archive=edit)
-                        installer_payload.verify_fit(image, kind='recovery')
+                        installer_payload.verify_fit(image, kind='installer')
                         with self.assertRaisesRegex(ValueError, 'Duplicate embedded newc path: ' + target):
                             installer_payload.verify_embedded(image, expected)
 
@@ -334,7 +355,7 @@ class EmbeddedInstaller(unittest.TestCase):
                             replacement = (fields, parent, body)
                             return [replacement] + records if before else records + [replacement]
                         image, expected = self.fixture(Path(tmp), archive=edit)
-                        installer_payload.verify_fit(image, kind='recovery')
+                        installer_payload.verify_fit(image, kind='installer')
                         diagnostic = ('Non-directory embedded input parent: ' + parent if before else
                                       'Missing/late embedded input parent: ')
                         with self.assertRaisesRegex(ValueError, diagnostic):
@@ -349,7 +370,7 @@ class EmbeddedInstaller(unittest.TestCase):
                         remaining = [record for record in records if record[1] != parent]
                         return remaining if fault == 'missing' else remaining + [directory]
                     image, expected = self.fixture(Path(tmp), archive=edit)
-                    installer_payload.verify_fit(image, kind='recovery')
+                    installer_payload.verify_fit(image, kind='installer')
                     with self.assertRaisesRegex(ValueError, 'Missing/late embedded input parent: '):
                         installer_payload.verify_embedded(image, expected)
 
@@ -360,7 +381,7 @@ class EmbeddedInstaller(unittest.TestCase):
                 lib = next(record for record in records if record[1] == 'lib')
                 return [preinit, lib] + [record for record in records if record[1] not in ('lib', 'lib/preinit')]
             image, expected = self.fixture(Path(tmp), archive=edit)
-            installer_payload.verify_fit(image, kind='recovery')
+            installer_payload.verify_fit(image, kind='installer')
             with self.assertRaisesRegex(ValueError, 'Missing/late embedded input parent: lib/preinit'):
                 installer_payload.verify_embedded(image, expected)
 

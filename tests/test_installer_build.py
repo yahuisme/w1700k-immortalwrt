@@ -261,6 +261,10 @@ class InstallerBuild(unittest.TestCase):
                     if stage == 1:
                         self.assertEqual((roots / flash).read_text(),
                                          'cntbtn.disabled=!is_valid||is_too_big||res[2].code!=0;next();')
+                        if fail == 'flash-replaced':
+                            (roots / flash).write_text(native_flash)
+                        if fail == 'cgi-replaced':
+                            (roots / 'www/cgi-bin/luci').write_bytes(b'replacement CGI')
                     self.assertFalse((source / 'files/installer').exists())
                     self.assertFalse((source / 'files/lib/preinit/00_installer').exists())
                 else:
@@ -388,6 +392,8 @@ Path('writer-done').touch()
                     'inner-app-leaked': (ValueError, None),
                     'inner-entrypoint': (ValueError, None),
                     'flash-drift': (ValueError, 'flash.js'),
+                    'flash-replaced': (ValueError, 'frozen input.*flash.js'),
+                    'cgi-replaced': (ValueError, 'frozen input.*www/cgi-bin/luci'),
                     'missing-flash': (ValueError, 'Missing native'),
                     'outer-web': (ValueError, 'Unexpected application'),
                 }
@@ -462,7 +468,8 @@ Path('writer-done').touch()
                     self.assertEqual(embedded_check.call_count, 2)
                     rescue_check = embedded_check.call_args_list[0]
                     self.assertEqual(rescue_check.kwargs, {'recovery': True})
-                    self.assertIn('www/luci-static/resources/view/system/flash.js', rescue_check.args[1])
+                    self.assertEqual(rescue_check.args[1][flash],
+                                     digest(b'cntbtn.disabled=!is_valid||is_too_big||res[2].code!=0;next();'))
                     self.assertIn('lib/upgrade/zz-recovery.sh', rescue_check.args[1])
                     self.assertEqual(rescue_check.args[1]['www/cgi-bin/luci'], digest(b'native LuCI'))
                     self.assertEqual(embedded_check.call_args.args[0], directory / recovery)
@@ -474,6 +481,7 @@ Path('writer-done').touch()
                            'term-inner': 2, 'term-outer': 5, 'term-rename': 0, 'term-recipes': 0,
                            'inner-wifi': 3, 'inner-app-leaked': 3, 'inner-entrypoint': 3, 'stale-inner-image': 3,
                            'missing-flash': 3, 'flash-drift': 1,
+                           'flash-replaced': 3, 'cgi-replaced': 3,
                            'fit-corrupt': 0, 'metadata-corrupt': 0, 'mounted-target': 0,
                            'rename-before': 0, 'rename-error': 0, 'rename-interrupt': 0}
                 self.assertEqual(len(calls), reached.get(fail or '', 6),
@@ -570,6 +578,11 @@ Path('writer-done').touch()
         for fail in ('inner-wifi', 'outer-wifi', 'stale-inner-image', 'stale-rootfs',
                      'app-leaked', 'driver-missing',
                      'inner-app-leaked', 'inner-entrypoint', 'missing-flash', 'flash-drift', 'outer-web'):
+            with self.subTest(fail=fail):
+                self.exercise(fail)
+
+    def test_recovery_luci_is_frozen_before_target_install(self):
+        for fail in ('flash-replaced', 'cgi-replaced'):
             with self.subTest(fail=fail):
                 self.exercise(fail)
 

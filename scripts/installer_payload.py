@@ -13,7 +13,9 @@ import libfdt
 
 CHAINLOADER_LOAD = 0x80200000
 CHAINLOADER_FDT = 0x82000000
-# 0x80200000 leaves only 62 MiB before the NPU at 0x84000000.
+# The native Recovery has only 62 MiB before the NPU's no-map reservation.
+RECOVERY_LOAD = 0x80200000
+RECOVERY_WINDOW = 0x84000000 - RECOVERY_LOAD
 # Place the outer Installer above the TFTP source and both trees' reservations.
 INSTALLER_LOAD = 0xA0000000
 FITBLK_PAGE_SIZE = 4096  # W1700K's arm64 kernel page size, not the NAND page size.
@@ -98,12 +100,6 @@ def _verify_fit(path, kind, *, embedded=False):
                         boot_kernel = tree.subnode_offset(images, reference)
                         if boot_kernel != image_nodes[reference]:
                             raise ValueError('Ambiguous FIT boot kernel reference')
-                        for address in ('load', 'entry'):
-                            cells = tree.getprop(boot_kernel, address, quiet=(libfdt.NOTFOUND,))
-                            if kind == 'chainloader' and cells != struct.pack('>I', CHAINLOADER_LOAD):
-                                raise ValueError(f'Invalid Chainloader kernel {address} address')
-                            if cells == -libfdt.NOTFOUND or len(cells) not in (4, 8):
-                                raise ValueError(f'Invalid FIT kernel {address} address')
                         if embedded or kind == 'chainloader':
                             selected_kernel = boot_kernel
                 elif config == boot_config and kind == 'chainloader':
@@ -120,10 +116,19 @@ def _verify_fit(path, kind, *, embedded=False):
                 if (kind != 'recovery' or embedded or ramdisk not in image_nodes or
                         _strings(tree, image_nodes[ramdisk], 'type', single=True)[0] != 'ramdisk'):
                     raise ValueError('Invalid FIT ramdisk reference')
-            if config == boot_config and kind == 'installer':
+            if config == boot_config:
+                if kind in ('installer', 'recovery') and tree.getprop(
+                        boot_kernel, 'arch', quiet=(libfdt.NOTFOUND,)) != b'arm64\0':
+                    raise ValueError('Invalid FIT kernel architecture: expected arm64')
+                expected_load = {'installer': INSTALLER_LOAD, 'recovery': RECOVERY_LOAD}.get(kind)
                 for address in ('load', 'entry'):
-                    if tree.getprop(boot_kernel, address) != struct.pack('>I', INSTALLER_LOAD):
-                        raise ValueError(f'Invalid FIT kernel {address} address for Installer')
+                    cells = tree.getprop(boot_kernel, address, quiet=(libfdt.NOTFOUND,))
+                    if kind == 'chainloader' and cells != struct.pack('>I', CHAINLOADER_LOAD):
+                        raise ValueError(f'Invalid Chainloader kernel {address} address')
+                    if expected_load is not None and cells != struct.pack('>I', expected_load):
+                        raise ValueError(f'Invalid FIT kernel {address} address for {kind.title()}')
+                    if cells == -libfdt.NOTFOUND or len(cells) not in (4, 8):
+                        raise ValueError(f'Invalid FIT kernel {address} address')
             if kind == 'sysupgrade':
                 loadables = _strings(tree, config, 'loadables')
                 if any(reference not in image_nodes for reference in loadables):
@@ -196,27 +201,28 @@ def _verify_fit(path, kind, *, embedded=False):
 def verify_embedded(path, expected, *, recovery=False):
     """Verify frozen inputs in the boot-selected, built-in initramfs."""
     # Keep only the already-hashed inline kernel, not either whole FIT buffer.
-    compressed = _verify_fit(path, 'recovery' if recovery else 'installer', embedded=True)
+    role = 'Recovery' if recovery else 'Installer'
+    limit = min(RECOVERY_WINDOW, CHAINLOADER_BOOTM_LEN) if recovery else CHAINLOADER_BOOTM_LEN
+    compressed = _verify_fit(path, role.lower(), embedded=True)
     try:
         # Read one byte past the boot budget so an exact fit can reach EOF.
         decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
-        data = decoder.decompress(compressed, max_length=CHAINLOADER_BOOTM_LEN + 1)
+        data = decoder.decompress(compressed, max_length=limit + 1)
         del compressed
     except lzma.LZMAError as error:
         raise ValueError('Invalid installer kernel compression') from error
-    if len(data) > CHAINLOADER_BOOTM_LEN:
-        raise ValueError('Installer expanded kernel exceeds Chainloader boot limit')
+    if len(data) > limit:
+        raise ValueError(f'{role} expanded kernel exceeds Chainloader boot limit')
     if not decoder.eof:
         raise ValueError('Truncated installer kernel compression')
 
-    if not recovery:
-        # booti_setup can relocate an ARM64 Image despite correct FIT addresses.
-        # Require zero text_offset and the physical placement flag (bit 3).
-        if len(data) < 64 or data[56:60] != b'ARMd':
-            raise ValueError('Invalid ARM64 Installer header')
-        offset, span, flags = struct.unpack_from('<QQQ', data, 8)
-        if offset or not flags & 8 or not len(data) <= span <= 128 * 1024 * 1024:
-            raise ValueError('Invalid ARM64 Installer placement or memory span')
+    # booti_setup can relocate an ARM64 Image despite correct FIT addresses.
+    # Require zero text_offset and the physical placement flag (bit 3).
+    if len(data) < 64 or data[56:60] != b'ARMd':
+        raise ValueError(f'Invalid ARM64 {role} header')
+    offset, span, flags = struct.unpack_from('<QQQ', data, 8)
+    if offset or not flags & 8 or not len(data) <= span <= limit:
+        raise ValueError(f'Invalid ARM64 {role} placement or memory span')
 
     def header_at(position, *, scanning=False):
         header = data[position + 6:position + 110]
