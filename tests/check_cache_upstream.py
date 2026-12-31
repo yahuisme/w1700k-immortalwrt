@@ -84,7 +84,12 @@ def main(build):
         report['real_flock_runtime_change'] = 'warm; built stamp unchanged; no compiler'
         with tempfile.TemporaryDirectory() as tmp:
             for name in ('build_dir/toolchain-cache-test', 'staging_dir/toolchain-cache-test'):
-                (build / name).mkdir(exist_ok=True)
+                (build / name).mkdir()
+            (build / 'build_dir/toolchain-cache-test/fixture').touch()
+            gcc = build / 'staging_dir/toolchain-cache-test/bin/aarch64-openwrt-linux-musl-gcc'
+            gcc.parent.mkdir()
+            gcc.write_bytes(b'layout fixture only')
+            gcc.chmod(0o755)
             cache.pack(build, Path(tmp), 'toolchain', key)
             cache.restore(build, Path(tmp), key)
             out = run(['make', 'tools/flock/compile', 'V=s'], build)

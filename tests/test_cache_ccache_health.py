@@ -28,6 +28,10 @@ class CcacheHealthTests(unittest.TestCase):
             stamp = root / f'staging_dir/host/stamp/.{tool}_installed'
             stamp.parent.mkdir(parents=True, exist_ok=True)
             stamp.touch()
+        gcc = root / 'staging_dir/toolchain-test/bin/aarch64-openwrt-linux-musl-gcc'
+        gcc.parent.mkdir()
+        gcc.write_bytes(b'fixture')
+        gcc.chmod(0o755)
         binary = root / 'staging_dir/host/bin/ccache'
         binary.write_text('#!/bin/sh\nprintf "ccache %s\\n" "$*" >> "$LOG"\n')
         binary.chmod(0o755)
@@ -102,6 +106,9 @@ class CcacheHealthTests(unittest.TestCase):
                     stub = base / 'healthy-ccache'
                     stub.write_text('#!/bin/sh\nprintf "ccache %s\\n" "$*" >> "$LOG"\n')
                     stub.chmod(0o755)
+                    if healthy:
+                        # Exercise the workflow with a local stub, never the restored bytes.
+                        shutil.copy(stub, root / 'staging_dir/host/bin/ccache')
                     boundary = '''docker_exec() { shift; "$@"; }
 make() {
  printf 'make %s\\n' "$*" >> "$LOG"

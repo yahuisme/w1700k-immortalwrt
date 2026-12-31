@@ -233,6 +233,7 @@ class KeyTests(unittest.TestCase):
             os.utime(p, ns=(1700000000123456789, 1700000000123456789))
         ccache = self.put('staging_dir/host/bin/ccache', '#!/bin/sh\nexit 0\n')
         ccache.chmod(0o755)
+        self.put('staging_dir/toolchain-test/bin/aarch64-openwrt-linux-musl-gcc', 'fixture').chmod(0o755)
         archive = Path(self.tmp.name) / 'archive'
         expected = self.key()
         self.cache.pack(self.root, archive, 'toolchain', expected)

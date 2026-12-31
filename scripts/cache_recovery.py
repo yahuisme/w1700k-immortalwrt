@@ -112,8 +112,6 @@ def restore(kind, root, archive, expected, restored, outcome):
                     raise ValueError(f'exact cache input disappeared: {exc.filename}') from exc
                 if not restored_ok:
                     raise ValueError(f'{kind} archive disappeared before restore')
-                if kind == 'toolchain':
-                    toolchain.validate_artifacts(root)
             else:
                 extract_rolling(candidate, root)
                 if kind == 'ccache':

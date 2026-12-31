@@ -168,10 +168,18 @@ def validate_artifacts(root):
     for path in paths:
         roots[path.parent.name][path.name] = not path.is_symlink() and path.is_dir()
     toolchain_archive.validate_roots(roots)
-    binary = root / 'staging_dir/host/bin/ccache'
-    if (binary.is_symlink() or not binary.is_file() or not binary.stat().st_size
-            or not os.access(binary, os.X_OK)):
-        raise ValueError('missing, empty or nonexecutable host ccache')
+    for path in paths:
+        with os.scandir(path) as entries:
+            if next(entries, None) is None:
+                raise ValueError(f'empty toolchain artifact: {path}')
+    # Inspect the native drivers without running restored code.
+    for name in roots['staging_dir']:
+        tool, label = (('ccache', 'host ccache') if name == 'host' else
+                       ('aarch64-openwrt-linux-musl-gcc', 'target gcc'))
+        binary = root / 'staging_dir' / name / 'bin' / tool
+        if (binary.is_symlink() or not binary.is_file() or not binary.stat().st_size
+                or not os.access(binary, os.X_OK)):
+            raise ValueError(f'missing, empty or nonexecutable {label}')
     return paths
 
 
@@ -190,6 +198,7 @@ def restore(root, cache, expected):
     if (cache / 'key').read_bytes() != expected.encode() + b'\n':
         raise ValueError('toolchain key mismatch')
     toolchain_archive.extract(archive, root)
+    validate_artifacts(root)
     print('exact toolchain restored')
     return True
 

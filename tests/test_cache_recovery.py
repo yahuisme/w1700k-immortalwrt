@@ -144,6 +144,10 @@ class RecoveryTests(unittest.TestCase):
         for name in ('build_dir/toolchain-test', 'staging_dir/toolchain-test'):
             (self.root / name).mkdir(parents=True, exist_ok=True)
             (self.root / name / 'keep').write_text('toolchain')
+        gcc = self.root / 'staging_dir/toolchain-test/bin/aarch64-openwrt-linux-musl-gcc'
+        gcc.parent.mkdir(exist_ok=True)
+        gcc.write_bytes(b'fixture')
+        gcc.chmod(0o755)
         script = 'cache.py' if kind == 'toolchain' else 'bootstrap_cache.py'
         mode = 'toolchain' if kind == 'toolchain' else 'pack'
         packed = subprocess.run([sys.executable, str(REPO / 'scripts' / script), mode,

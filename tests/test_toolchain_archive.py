@@ -3,6 +3,7 @@ import gzip
 import io
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -44,6 +45,9 @@ class ToolchainArchiveTests(unittest.TestCase):
                 item = tarfile.TarInfo(name)
                 item.type = tarfile.DIRTYPE
                 tf.addfile(item)
+                tf.addfile(self.member(name + '/fixture'), io.BytesIO(b'x'))
+            gcc = self.member(f'staging_dir/{pair[1]}/bin/aarch64-openwrt-linux-musl-gcc', mode=0o755)
+            tf.addfile(gcc, io.BytesIO(b'x'))
             item = tarfile.TarInfo('staging_dir/host/bin/ccache')
             item.mode = 0o755
             item.size = 2
@@ -56,6 +60,47 @@ class ToolchainArchiveTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT.with_name('cache.py')),
                                'toolchain', str(self.root), str(self.archive), 'matched'],
                               text=True, capture_output=True)
+
+    def test_toolchain_health_at_pack_and_restore(self):
+        roots = ('build_dir/host', 'build_dir/toolchain-test', 'staging_dir/host', 'staging_dir/toolchain-test')
+        for bad in (*roots, 'missing', 'empty', 'nonexecutable', 'symlink'):
+            with self.subTest(bad=bad):
+                self.archive_entries()
+                control = self.cli()
+                self.assertIn('hit=true', control.stdout, control.stderr)
+                gcc = self.root / 'staging_dir/toolchain-test/bin/aarch64-openwrt-linux-musl-gcc'
+                if bad in roots:
+                    shutil.rmtree(self.root / bad)
+                    (self.root / bad).mkdir()
+                elif bad == 'missing':
+                    gcc.unlink()
+                elif bad == 'empty':
+                    gcc.write_bytes(b'')
+                elif bad == 'nonexecutable':
+                    gcc.chmod(0o644)
+                else:
+                    gcc.rename(gcc.with_name('real-gcc'))
+                    gcc.symlink_to('real-gcc')
+                reason = 'empty toolchain artifact' if bad in roots else 'target gcc'
+                with self.subTest(action='pack'):
+                    packed = self.pack()
+                    self.assertEqual(packed.returncode, 42, packed.stderr)
+                    self.assertIn(reason, packed.stderr)
+                    self.assertFalse(list(self.archive.iterdir()))
+
+                # A previously saved entry bypasses today's pack guard.
+                (self.archive / 'toolchain.tar.zst').unlink(missing_ok=True)
+                with tarfile.open(self.archive / 'toolchain.tar.gz', 'w:gz') as tf:
+                    for name in roots:
+                        tf.add(self.root / name, arcname=name)
+                (self.archive / 'key').write_text('matched\n')
+                result = self.cli()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, 'hit=false\nmatched-key=\npoisoned=true\n', result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn('exact toolchain restored', result.stderr)
+                self.assertFalse(list(self.root.iterdir()))
+                self.assertFalse(list(self.archive.iterdir()))
 
     def test_native_toolchain_pairs_round_trip(self):
         for name in NATIVE:
@@ -247,6 +292,12 @@ exit "$TAR_STATUS"
         for parent in ('build_dir', 'staging_dir'):
             (root / parent / 'host').mkdir(parents=True)
             (root / parent / 'toolchain-test').mkdir()
+        (root / 'build_dir/host/fixture').touch()
+        (root / 'build_dir/toolchain-test/fixture').touch()
+        gcc = root / 'staging_dir/toolchain-test/bin/aarch64-openwrt-linux-musl-gcc'
+        gcc.parent.mkdir()
+        gcc.write_bytes(b'fixture')
+        gcc.chmod(0o755)
         tools = root / 'staging_dir/host/bin'
         tools.mkdir()
         (tools / 'ccache').write_bytes(b'fixture')
