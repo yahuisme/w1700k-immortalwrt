@@ -99,6 +99,7 @@ for file in \
     tree/target/linux/airoha/patches-6.18/927-net-airoha-release-consumer-links.patch \
     tree/target/linux/airoha/patches-6.18/940-pmdomain-airoha-cpu-pll-fallback.patch \
     tree/target/linux/airoha/patches-6.18/941-mtd-ubi-report-bad-peb-reserve-deficit.patch \
+    tree/package/kernel/mac80211/patches/subsys/999-dfs-cac-10s.patch \
     tree/package/kernel/mt76/patches/910-mt76-mt7996-disable-unneeded-puncturing.patch \
     tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch \
     tree/package/kernel/mt76/patches/913-mt76-mt7996-clean-up-truncated-txfree.patch \

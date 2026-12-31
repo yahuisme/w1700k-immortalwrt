@@ -1,0 +1,99 @@
+Subject: [PATCH] wifi: cfg80211: cap DFS CAC at 10 seconds
+
+Match SBE1V1K patch 973. Use 10 seconds for the default host CAC and cap longer rule values,
+including weather radar rules, when populating effective channel data.
+The timer and nl80211 channel information use those same values. Leave
+regulatory rules, radar events and non-occupancy timers unchanged.
+This override is below the minimum in regulatory domains such as FCC.
+
+--- a/include/net/cfg80211.h
++++ b/include/net/cfg80211.h
+@@ -162,7 +162,7 @@
+ #define IEEE80211_CHAN_NO_HT40 \
+ 	(IEEE80211_CHAN_NO_HT40PLUS | IEEE80211_CHAN_NO_HT40MINUS)
+ 
+-#define IEEE80211_DFS_MIN_CAC_TIME_MS		60000
++#define IEEE80211_DFS_MIN_CAC_TIME_MS		10000
+ #define IEEE80211_DFS_MIN_NOP_TIME_MS		(30 * 60 * 1000)
+ 
+ /**
+--- a/net/wireless/reg.c
++++ b/net/wireless/reg.c
+@@ -1732,6 +1732,13 @@
+ 	return bw_flags;
+ }
+ 
++/* Keep the original regulatory rule; cap the effective host CAC time. */
++static unsigned int reg_dfs_cac_time(unsigned int cac_ms)
++{
++	return min_t(unsigned int, cac_ms ?: IEEE80211_DFS_MIN_CAC_TIME_MS,
++		     IEEE80211_DFS_MIN_CAC_TIME_MS);
++}
++
+ static void handle_channel_single_rule(struct wiphy *wiphy,
+ 				       enum nl80211_reg_initiator initiator,
+ 				       struct ieee80211_channel *chan,
+@@ -1765,9 +1772,7 @@
+ 			(int) MBM_TO_DBM(power_rule->max_eirp);
+ 
+ 		if (chan->flags & IEEE80211_CHAN_RADAR) {
+-			chan->dfs_cac_ms = IEEE80211_DFS_MIN_CAC_TIME_MS;
+-			if (reg_rule->dfs_cac_ms)
+-				chan->dfs_cac_ms = reg_rule->dfs_cac_ms;
++			chan->dfs_cac_ms = reg_dfs_cac_time(reg_rule->dfs_cac_ms);
+ 		}
+ 
+ 		if (chan->flags & IEEE80211_CHAN_PSD)
+@@ -1787,10 +1792,7 @@
+ 	chan->max_reg_power = (int) MBM_TO_DBM(power_rule->max_eirp);
+ 
+ 	if (chan->flags & IEEE80211_CHAN_RADAR) {
+-		if (reg_rule->dfs_cac_ms)
+-			chan->dfs_cac_ms = reg_rule->dfs_cac_ms;
+-		else
+-			chan->dfs_cac_ms = IEEE80211_DFS_MIN_CAC_TIME_MS;
++		chan->dfs_cac_ms = reg_dfs_cac_time(reg_rule->dfs_cac_ms);
+ 	}
+ 
+ 	if (chan->flags & IEEE80211_CHAN_PSD)
+@@ -1858,11 +1860,8 @@
+ 		chan->orig_mpwr = chan->max_reg_power;
+ 
+ 		if (chan->flags & IEEE80211_CHAN_RADAR) {
+-			chan->dfs_cac_ms = IEEE80211_DFS_MIN_CAC_TIME_MS;
+-			if (rrule1->dfs_cac_ms || rrule2->dfs_cac_ms)
+-				chan->dfs_cac_ms = max_t(unsigned int,
+-							 rrule1->dfs_cac_ms,
+-							 rrule2->dfs_cac_ms);
++			chan->dfs_cac_ms = reg_dfs_cac_time(max(rrule1->dfs_cac_ms,
++								     rrule2->dfs_cac_ms));
+ 		}
+ 
+ 		if ((rrule1->flags & NL80211_RRF_PSD) &&
+@@ -1904,12 +1903,8 @@
+ 				    MBM_TO_DBM(power_rule2->max_eirp));
+ 
+ 	if (chan->flags & IEEE80211_CHAN_RADAR) {
+-		if (rrule1->dfs_cac_ms || rrule2->dfs_cac_ms)
+-			chan->dfs_cac_ms = max_t(unsigned int,
+-						 rrule1->dfs_cac_ms,
+-						 rrule2->dfs_cac_ms);
+-		else
+-			chan->dfs_cac_ms = IEEE80211_DFS_MIN_CAC_TIME_MS;
++		chan->dfs_cac_ms = reg_dfs_cac_time(max(rrule1->dfs_cac_ms,
++							     rrule2->dfs_cac_ms));
+ 	}
+ 
+ 	if (chan->orig_mpwr) {
+@@ -2582,10 +2577,7 @@
+ 		(int) MBM_TO_DBM(power_rule->max_eirp);
+ 
+ 	if (chan->flags & IEEE80211_CHAN_RADAR) {
+-		if (reg_rule->dfs_cac_ms)
+-			chan->dfs_cac_ms = reg_rule->dfs_cac_ms;
+-		else
+-			chan->dfs_cac_ms = IEEE80211_DFS_MIN_CAC_TIME_MS;
++		chan->dfs_cac_ms = reg_dfs_cac_time(reg_rule->dfs_cac_ms);
+ 	}
+ 
+ 	if (chan->flags & IEEE80211_CHAN_PSD)

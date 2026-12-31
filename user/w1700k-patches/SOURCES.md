@@ -19,6 +19,7 @@
 | mt76 | `911` | 刷新发射功率限制；适配 Yanghan Ye 的 OpenW1700k `0011` |
 | mt76 | `910` | 未配置打孔时关闭强制打孔，保留非零位图；[mt76 #1229](https://github.com/openwrt/mt76/pull/1229) |
 | mt76 | `913`、`914` | 保留原生 TX-free 截断清理，补齐报文长度及分片检查；归还 RRO 丢弃路径的缓冲区；[OpenW1700k 原修复][C] / [后续修正][D]（`913`）、本项目（`914`） |
+| cfg80211 | `999` | 与 [SBE1V1K `973`](https://github.com/yahuisme/sbe1v1k-immortalwrt/commit/5f597f8ac70d185e9c7589138ad95d600b1a1ef5) 一致：DFS 信道可用性检查（CAC）默认 10 秒，长于 10 秒的规则值按 10 秒运行。保留更短的值、雷达处理和命中后的禁用计时；10 秒可能低于当地法规要求 |
 | 无线功率 | `610` | 保留 US 高频 5 GHz 与 6 GHz 的本地规则；[OpenW1700k][A] |
 | 无线功率 | `920`、`921` | 非 MLO AP 按 BSS 设置功率、小数 dBm 向零取整；本项目、[OpenWrt `cf4cc7b`](https://github.com/openwrt/openwrt/commit/cf4cc7b5492a1b4e8b3df9a3377cebfb1e80d1f3) |
 | 无线扫描 | wifi-scripts `922` | 按显式射频索引和频段过滤扫描缓存，保留共享接口的所有结果；[OpenWrt #28029](https://github.com/openwrt/openwrt/pull/28029) |

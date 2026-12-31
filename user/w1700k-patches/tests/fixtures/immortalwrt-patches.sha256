@@ -20,6 +20,7 @@ d5be1acd56980d3e2c13b77a45fc05ece07fd721390a29e60143ec8850ac0db8  w1700k-patches
 4206ee3f50ff1167f7b5f6c01d40fddc29a4c7bdfb485351914234db2438971e  w1700k-patches/patches/922-wifi-iwinfo-band.patch
 0e88e4724e68c1201ecbaddaff9e68a7aba590dfe13e2710aec406bbea542bc7  w1700k-patches/patches/998-single-wiphy.patch
 5252a8f5410ea12047f4fdc56b24710f005036b54e938ff8200ea96ea58c7766  w1700k-patches/patches/999-luci-txpower.patch
+f95b0355176abfd0e534a3d1538b3c066830614417a7c8a8dca023b8da980402  w1700k-patches/tree/package/kernel/mac80211/patches/subsys/999-dfs-cac-10s.patch
 d69d4e4f403ef969cad3380bb8fe2ca4585df6c6890b2c987e34d698befb9238  w1700k-patches/tree/package/kernel/mt76/patches/910-mt76-mt7996-disable-unneeded-puncturing.patch
 3cce12978a4ddb4dc5f2bbe0fef8352ef647449eb40bafe026475e45b24df617  w1700k-patches/tree/package/kernel/mt76/patches/911-mt76-mt7996-refresh-power-limits-on-txpower-changes.patch
 bca64b195f83f50b6ce1177aa21053e769fb35f0ee6812a650f548cebe0c39e4  w1700k-patches/tree/package/kernel/mt76/patches/913-mt76-mt7996-clean-up-truncated-txfree.patch
