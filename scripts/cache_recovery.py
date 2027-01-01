@@ -61,10 +61,18 @@ def prepare_compiler_cache(root):
         raise ValueError('invalid compiler cache layout: mixed or incomplete generations')
     for name in layout:
         check(root / name, stat.S_ISDIR)
-    for name in (*'0123456789abcdef', 'tmp'):
-        check(ccache / name, stat.S_ISDIR)
-    # Both readers would block on a FIFO before deciding hit or miss.
-    for name in ('go-build/toolchain', 'go-host/key'):
+    # ccache reads stats at both bucket depths, even when zeroing counters.
+    digits = '0123456789abcdef'
+    check(ccache / 'tmp', stat.S_ISDIR)
+    for first in digits:
+        bucket = ccache / first
+        check(bucket, stat.S_ISDIR)
+        check(bucket / 'stats', stat.S_ISREG)
+        for second in digits:
+            check(bucket / second, stat.S_ISDIR)
+            check(bucket / second / 'stats', stat.S_ISREG)
+    # Reject blocking metadata before ccache, Go or the marker readers run.
+    for name in ('ccache/ccache.conf', 'go-build/toolchain', 'go-build/trim.txt', 'go-host/key'):
         check(root / name, stat.S_ISREG)
 
 

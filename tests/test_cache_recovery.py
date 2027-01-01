@@ -498,6 +498,9 @@ class RecoveryTests(unittest.TestCase):
     def test_mixed_compiler_layout_and_unsafe_metadata_are_cold(self):
         for member, kind in [('a', tarfile.DIRTYPE), ('go-build', tarfile.SYMTYPE),
                              ('go-host', tarfile.SYMTYPE), ('ccache/tmp', tarfile.REGTYPE),
+                             ('ccache/ccache.conf', tarfile.FIFOTYPE), ('ccache/0/stats', tarfile.FIFOTYPE),
+                             ('ccache/a/f/stats', tarfile.FIFOTYPE), ('ccache/a/f', tarfile.SYMTYPE),
+                             ('go-build/trim.txt', tarfile.FIFOTYPE),
                              ('go-build/toolchain', tarfile.FIFOTYPE), ('go-host/key', tarfile.FIFOTYPE),
                              ('go-host/key', tarfile.SYMTYPE), ('go-build/toolchain', tarfile.SYMTYPE)]:
             with self.subTest(member=member, kind=kind):
@@ -510,9 +513,10 @@ class RecoveryTests(unittest.TestCase):
                     stream.addfile(entry)
                 result = self.cli('ccache')
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn('hit=false', result.stdout)
+                self.assertEqual(result.stdout.splitlines(), ['hit=false', 'matched-key=', 'poisoned=false'])
                 self.assertIn('invalid compiler cache', result.stderr)
                 self.assertFalse(list(self.root.iterdir()))
+                self.assertFalse(list(self.archive.iterdir()))
 
     def test_invalid_compiler_cache_layout_starts_clean(self):
         for name in ('0', 'tmp', 'ccache', 'go-build', 'go-host', 'go-build/object'):
