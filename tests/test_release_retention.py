@@ -158,7 +158,17 @@ class RetentionTests(unittest.TestCase):
             (base / 'pages.json').write_text(pages if isinstance(pages, str) else json.dumps(pages))
             if after is not None:
                 (base / 'after.json').write_text(after if isinstance(after, str) else json.dumps(after))
-            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'],
+            # Skip wall-clock backoff only in the verifier. Keep the real download timeout.
+            (base / 'sitecustomize.py').write_text(
+                'import sys, time\n'
+                'if sys.argv[0].endswith("/verify_release.py"):\n'
+                '    sleep = time.sleep\n'
+                '    def record(delay):\n'
+                '        if sys._getframe(1).f_globals.get("__name__") != "__main__": return sleep(delay)\n'
+                '        print("fixture backoff:", delay, file=sys.stderr)\n'
+                '    time.sleep = record\n')
+            pythonpath = str(base) + os.pathsep + os.environ.get('PYTHONPATH', '')
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'], PYTHONPATH=pythonpath,
                        GITHUB_SHA='a' * 40, GITHUB_REPOSITORY='fixture/repo', FAULT=fault,
                        SYSTEM=MATRIX['system'], FIXTURE_OLD_TAG=OLD)
             self.assertIn('${{ steps.stage.outputs.acceptance }}', BLOCK)
@@ -324,6 +334,7 @@ class RetentionTests(unittest.TestCase):
                 if create_tag in calls and fault != 'tag-create-race':
                     after = calls[calls.index(create_tag) + 1:]
                     reads = {'tag-lag': 3, 'missing-tag-recheck': 5}.get(fault, 1)
+                    self.assertEqual(result.stderr.count('fixture backoff:'), reads - 1)
                     expected = [read_tag + ['--include']] * reads
                     if diagnostic:
                         self.assertEqual(after, expected)

@@ -11,7 +11,7 @@ d38884274a9e7babc53b9710b22219bcf5ce70c26fdeebbdc732f717d72cb19c  w1700k-patches
 88297af9abcb9dff1356ca3016992c8d786544e99c094f9e33ee9f6a84c99f71  w1700k-patches/patches/005-eip93-cbc-dependency.patch
 5c4f980a46eecda06907fead0667bd369536a5c76a33c4dd47aec53f35ad153e  w1700k-patches/patches/006-w1700k-native-fit-check.patch
 e2cdc26b430828eb70bbcc0bbd15567e320441480fc1d7729555058db70a466b  w1700k-patches/patches/007-w1700k-fit-release-retry.patch
-9ac4c6a1faac7e4aa1de5586c4e120253caf18357bc4606777d64c75dc32bc80  w1700k-patches/patches/008-w1700k-recovery-volume-guard.patch
+d816b945593948f8cf25a40dee7661501819bd7a55bdc6e71fef2444a3f17f50  w1700k-patches/patches/008-w1700k-recovery-volume-guard.patch
 ff58b2ff6f830cda5e2bc4a50fd7c58a11bc1bbf962adb2a22f9221677820059  w1700k-patches/patches/009-curl-variant-deps.patch
 6fb98b54e772ceeb5d8b0ef48dcca043f22b7c8f0501681f886a2f7d2ee5c5d1  w1700k-patches/patches/010-airoha-npu-tx-bufid.patch
 d5be1acd56980d3e2c13b77a45fc05ece07fd721390a29e60143ec8850ac0db8  w1700k-patches/patches/610-w1700k-power-30.patch

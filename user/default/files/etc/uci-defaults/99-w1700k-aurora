@@ -12,6 +12,11 @@ retire_aurora() {
     sync && rm -f /etc/uci-defaults/99-w1700k-aurora && sync && rm -rf "$RETRY" "$ORIGIN"
 }
 if [ -d "$RETRY" ]; then
+    # A damaged baseline must not be mistaken for an operator edit.
+    [ -f "$RETRY/sha256" ] && [ -f "$RETRY/check" ] &&
+        CHECK="$(cat "$RETRY/check")" && HASH="$(sha256sum < "$RETRY/sha256")" &&
+        [ "$CHECK" = "$HASH" ] &&
+        { read -r BEFORE && read -r DELTA; } < "$RETRY/sha256" || exit 1
     if [ ! -e /etc/config/aurora ]; then
         # Keep the retry if the entry still exists or the directory is unreadable.
         names="$(ls -1 /etc/config/)" || exit 1
@@ -21,11 +26,14 @@ if [ -d "$RETRY" ]; then
         retire_aurora
         exit $?
     fi
-    BEFORE="$(cat "$RETRY/sha256")" && CURRENT="$(sha256sum < /etc/config/aurora)" || exit 1
+    CURRENT="$(sha256sum < /etc/config/aurora)" || exit 1
     if [ "$BEFORE" != "$CURRENT" ] || [ -s "$LIVE" ]; then
         echo 'W1700K Aurora defaults: configuration was committed or edited; skipping pending defaults' >&2
-    elif [ ! -s "$RETRY/aurora" ] || ! uci -p "$RETRY" commit aurora; then
-        echo 'W1700K Aurora defaults: commit failed; retaining it for retry' >&2
+    elif ! { [ -s "$RETRY/aurora" ] && HASH="$(sha256sum < "$RETRY/aurora")" &&
+        [ "$DELTA" = "$HASH" ] && EXPECTED="$(uci -q -N -p "$RETRY" export aurora)" &&
+        uci -p "$RETRY" commit aurora && ACTUAL="$(uci -q -N export aurora)" &&
+        [ "$EXPECTED" = "$ACTUAL" ]; }; then
+        echo 'W1700K Aurora defaults: verification or commit failed; retaining it for retry' >&2
         exit 1
     fi
     retire_aurora
@@ -109,6 +117,8 @@ commit_aurora() {
 prepare_retry() {
     PENDING="$(mktemp -d /etc/.w1700k-aurora.XXXXXX)" || return 1
     printf '%s\n' "$ORIGINAL" > "$PENDING/sha256" || return 1
+    sha256sum < "$1" >> "$PENDING/sha256" || return 1
+    sha256sum < "$PENDING/sha256" > "$PENDING/check" || return 1
     cp "$1" "$PENDING/aurora" || return 1
     # Flush the journal data before making its directory name visible on UBIFS.
     sync && mv -T "$PENDING" "$RETRY" && sync

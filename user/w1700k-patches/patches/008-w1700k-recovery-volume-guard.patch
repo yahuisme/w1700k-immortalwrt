@@ -1,11 +1,31 @@
 --- a/package/base-files/files/lib/upgrade/nand.sh
 +++ b/package/base-files/files/lib/upgrade/nand.sh
-@@ -212,21 +212,34 @@
+@@ -133,6 +133,19 @@
+ 		return 1
+ 	fi
+ 
++	# Routine W1700K FIT upgrades require the existing UBI. Never
++	# fall back to rootfs, a new attachment or destructive formatting.
++	if [ "${w1700k_fit_upgrade:-0}" = 1 ]; then
++		local attached
++		if [ "$ubipart" != ubi ] || [ "$mtdnum" != 2 ] ||
++		   ! attached="$(nand_find_ubi "$ubipart")" || [ -z "$attached" ]; then
++			echo 'W1700K: cannot confirm attached UBI on mtd2' >&2
++			return 1
++		fi
++		echo "$attached"
++		return 0
++	fi
++
+ 	local ubidev="$( nand_find_ubi "$ubipart" )"
+ 	if [ ! "$ubidev" ]; then
+ 		>&2 ubiattach -m "$mtdnum"
+@@ -218,21 +231,34 @@
  	[ "$root_ubivol" ] && { nand_remove_ubiblock $root_ubivol || return 1; }
  	[ "$data_ubivol" ] && { nand_remove_ubiblock $data_ubivol || return 1; }
  
-+	# The W1700K RAM Recovery supplies this check; other images stay native.
-+	local strict_remove=0 prov_id=''
++	# Only Recovery preselects provisioning; formal upgrades use native lookup.
++	local strict_remove="${w1700k_fit_upgrade:-0}" recovery=0 prov_id=''
 +	if command -v recovery_check_space >/dev/null; then
 +		[ "$CI_KERNPART" = fit ] && [ -z "$rootfs_length" ] &&
 +			[ "$kern_ubidev" = "$root_ubidev" ] && [ "$kern_ubidev" = "$data_ubidev" ] || {
@@ -14,7 +34,7 @@
 +		}
 +		prov_id="$(recovery_check_space "$kern_ubidev" "$kernel_length" "$rootfs_data_max" \
 +			"$kern_ubivol" "$root_ubivol" "$data_ubivol")" || return 1
-+		strict_remove=1
++		strict_remove=1 recovery=1
 +	fi
  	# kill volumes
 -	[ "$kern_ubivol" ] && ubirmvol /dev/$kern_ubidev -N "$CI_KERNPART" || :
@@ -34,7 +54,7 @@
 -				return 1
 -			fi
 -		}
-+	if [ "$strict_remove" = 0 ] && [ "${UPGRADE_OPT_ADD_PROVISIONING:-0}" -gt 0 ]; then
++	if [ "$recovery" = 0 ] && [ "${UPGRADE_OPT_ADD_PROVISIONING:-0}" -gt 0 ]; then
 +		[ -n "$(nand_find_volume $root_ubidev provisioning)" ] ||
 +			prov_id=$(( $(cat /sys/class/ubi/$root_ubidev/max_vol_count) - 1 ))
 +	fi
@@ -46,7 +66,7 @@
  	fi
  
  	# create kernel vol
-@@ -299,9 +312,21 @@
+@@ -305,9 +331,21 @@
  nand_upgrade_fit() {
  	local fit_file="$1"
  	local cmd="$2"
@@ -69,3 +89,14 @@
  	nand_upgrade_prepare_ubi "" "" "$fit_length" "1" || return 1
  
  	local fit_ubidev="$(nand_find_ubi "${CI_KERN_UBIPART:-$CI_UBIPART}")"
+@@ -420,6 +458,10 @@
+ 	case "$file_type" in
+ 		"fit")
+ 			nand_verify_if_gzip_file "$file" "$cmd" || return 1
++			# ash locals are visible to callees. Installer calls nand_upgrade_fit
++			# directly and Recovery replaces this dispatcher entirely.
++			local w1700k_fit_upgrade=0
++			[ "$(board_name)" = gemtek,w1700k-ubi ] && w1700k_fit_upgrade=1
+ 			nand_upgrade_fit "$file" "$cmd"
+ 			;;
+ 		"ubi")

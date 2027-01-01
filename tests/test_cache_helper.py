@@ -70,6 +70,16 @@ class HelperTests(unittest.TestCase):
         self.archive = self.base / 'archive.tar.gz'
         self.env = dict(os.environ, PATH=str(self.base) + os.pathsep + os.environ['PATH'],
                         MOCK_STATE=str(self.state), GITHUB_OUTPUT=str(self.out), GITHUB_REF=REF)
+        # Virtualize only this helper's retry clock, not the gh stub or its timeouts.
+        (self.base / 'sitecustomize.py').write_text(
+            'import sys, time, pathlib\n'
+            'if sys.argv[0].endswith("/cache_helper.py"):\n'
+            '    sleep = time.sleep\n'
+            '    def record(delay):\n'
+            '        if sys._getframe(1).f_code.co_filename != sys.argv[0]: return sleep(delay)\n'
+            '        with pathlib.Path(__file__).with_name("delays").open("a") as log: print(delay, file=log)\n'
+            '    time.sleep = record\n')
+        self.env['PYTHONPATH'] = str(self.base) + os.pathsep + self.env.get('PYTHONPATH', '')
         self.reset([])
 
     def reset(self, entries, **faults):
@@ -422,6 +432,8 @@ class HelperTests(unittest.TestCase):
             self.assertNotIn('cleanup verified', log)
             if fault.get('lose_id') != 1:
                 self.assertIn(1, [e['id'] for e in self.snapshot()['entries']])
+            if fault == {'ignore_delete': True}:
+                self.assertEqual((self.base / 'delays').read_text().splitlines(), ['2', '4'])
             if fault == {'fail_reads': [2]}:
                 self.assertIn('already deleted IDs=[2, 5]', log)
             if fault == {'fail_delete': 2}:

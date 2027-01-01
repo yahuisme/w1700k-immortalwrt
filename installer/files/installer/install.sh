@@ -24,6 +24,10 @@ INSTALLER_DIR="/installer"
 RECOVERY_IMAGE="${INSTALLER_DIR}/immortalwrt-airoha-an7581-gemtek_w1700k-ubi-initramfs-recovery.itb"
 SYSUPGRADE_IMAGE="${INSTALLER_DIR}/immortalwrt-airoha-an7581-gemtek_w1700k-ubi-squashfs-sysupgrade.itb"
 PAYLOAD_MANIFEST="${INSTALLER_DIR}/payload.sha256"
+UBI_SIZE=$((0x1b700000))
+PEB_SIZE=131072
+LEB_SIZE=$((PEB_SIZE - 2 * 2048))
+FACTORY_SIZE=$((0x10000))
 
 # ---- Factory layout offsets ----
 FACTORY_BASE_OFF=$((0x00401000))
@@ -120,12 +124,12 @@ validate_layout() {
   printf '%s\n' "$compatible" | grep -qx 'gemtek,w1700k-ubi' || die "Unsupported board"
   check_mtd mtd0 vendor $((0x600000)) 0
   check_mtd mtd1 chainloader $((0x100000)) $((0x600000))
-  check_mtd mtd2 ubi $((0x1b700000)) $((0x700000))
+  check_mtd mtd2 ubi "$UBI_SIZE" $((0x700000))
   # Both native image recipes use 128 KiB blocks and 2 KiB pages. Partition
   # labels/offsets alone do not establish compatibility with this UBI layout.
   erase_size="$(cat /sys/class/mtd/mtd2/erasesize)" || die "Unsupported UBI NAND geometry: unreadable erase size"
   write_size="$(cat /sys/class/mtd/mtd2/writesize)" || die "Unsupported UBI NAND geometry: unreadable page size"
-  if [ "$erase_size" != 131072 ] || [ "$write_size" != 2048 ]; then
+  if [ "$erase_size" != "$PEB_SIZE" ] || [ "$write_size" != 2048 ]; then
     die "Unsupported UBI NAND geometry: expected 128 KiB erase blocks and 2 KiB pages"
   fi
   if [ -d /sys/class/ubi/ubi0 ]; then
@@ -204,8 +208,8 @@ get_dsd_value() {
   ' "$2" || die "Conflicting DSD field or read error: $1"
 }
 
-read_factory_ecc_failures() {
-  local path=/sys/class/mtd/mtd0/ecc_failures count newline='
+read_counter() {
+  local path="$1" count newline='
 '
   # ash drops NUL bytes and trailing newlines in substitutions; preserve
   # both as validation inputs rather than silently accepting bad bytes.
@@ -214,7 +218,46 @@ read_factory_ecc_failures() {
   case "$count" in
     ''|0[0-9]*|*[!0-9]*) die "Invalid counter in $path";;
   esac
+  if [ -n "$2" ]; then
+    [ "${#count}" -le 9 ] || die "Out of range: $path"
+    [ "$count" -le "$2" ] || die "Out of range: $path"
+  fi
   printf '%s\n' "$count"
+}
+
+image_lebs() {
+  local bytes
+  bytes="$(wc -c < "$1")" || die "Cannot measure $1"
+  case "$bytes" in ''|0*|*[!0-9]*|??????????*) die "Invalid image size: $1";; esac
+  printf '%s\n' "$(((bytes + LEB_SIZE - 1) / LEB_SIZE))"
+}
+
+check_nand_capacity() {
+  local recovery fit bad
+  recovery="$(image_lebs "$RECOVERY_IMAGE")"
+  fit="$(image_lebs "$SYSUPGRADE_IMAGE")"
+  # Two environment volumes, static factory, both images and minimum UBIFS.
+  REQUIRED_LEBS=$((2 + (FACTORY_SIZE + LEB_SIZE - 1) / LEB_SIZE + recovery + fit + 17))
+  bad="$(read_counter /sys/class/mtd/mtd2/bad_blocks "$((UBI_SIZE / PEB_SIZE))")"
+  # At least two layout PEBs, one for wear levelling and one for atomic
+  # changes. This is an upper bound, not a prediction of the new reserve.
+  MAX_LEBS=$((UBI_SIZE / PEB_SIZE - bad - 4))
+  [ "$REQUIRED_LEBS" -le "$MAX_LEBS" ] || die "Need $REQUIRED_LEBS LEBs; NAND allows at most $MAX_LEBS"
+}
+
+check_attached_capacity() {
+  local dev=/sys/class/ubi/ubi0 free deficit slots
+  [ "$(read_counter "$dev/mtd_num")" = 2 ] || die "ubi0 is not attached to mtd2"
+  [ "$(read_counter "$dev/eraseblock_size")" = "$LEB_SIZE" ] || die "Unexpected UBI LEB size"
+  [ "$(read_counter "$dev/volumes_count")" = 0 ] || die "New UBI is not empty"
+  slots="$(read_counter "$dev/max_vol_count" 128)"
+  [ "$slots" -ge 6 ] || die "Insufficient UBI volume slots"
+  # Already reserved blocks are excluded from avail_eraseblocks. Charge
+  # only the outstanding reserve, as reported by the running kernel.
+  free="$(read_counter "$dev/avail_eraseblocks" "$MAX_LEBS")"
+  deficit="$(read_counter "$dev/bad_peb_reserve_deficit" "$MAX_LEBS")"
+  [ "$((free - deficit))" -ge "$REQUIRED_LEBS" ] ||
+    die "Need $REQUIRED_LEBS LEBs; UBI has $free free with reserve deficit $deficit"
 }
 
 factory_read_failed() {
@@ -283,7 +326,6 @@ build_factory_volume() {
   log "Rebuild factory volume as UBI"
 
   # ---- New factory blob layout ----
-  FACTORY_SIZE=$((0x10000))
   WAN_MAC_OFF=$((0x5000))
   LAN_MAC_OFF=$((0x6000))
   FAN_ID_OFF=$((0x7000))
@@ -378,11 +420,14 @@ install_prepare_ubi() {
   sync
   sleep 1
 
+  stage "check attached UBI capacity"
+  check_attached_capacity
+  stage "create UBI environment"
   [ -e /dev/ubi0 ] || installer_ubi_mknod ubi0
 
-  ubimkvol /dev/ubi0 -n 0 -s 126976 -N ubootenv
+  ubimkvol /dev/ubi0 -n 0 -s "$LEB_SIZE" -N ubootenv
   installer_ubi_mknod ubi0_0
-  ubimkvol /dev/ubi0 -n 1 -s 126976 -N ubootenv2
+  ubimkvol /dev/ubi0 -n 1 -s "$LEB_SIZE" -N ubootenv2
   installer_ubi_mknod ubi0_1
 }
 
@@ -465,6 +510,8 @@ stage "load upgrade helpers"
 load_upgrade_helpers
 stage "verify write tools"
 require_write_tools
+stage "check NAND capacity"
+check_nand_capacity
 stage "verify readback tool"
 check_readback_tool || die "cmp -n capability check failed"
 
@@ -477,10 +524,10 @@ stage "read factory data"
 log "Generating factory.bin on device..."
 mkdir -p "$FACTORY_TMP" || die "Cannot prepare factory workspace"
 # A successful NAND read can still return bytes with uncorrectable ECC.
-ecc_before="$(read_factory_ecc_failures)"
+ecc_before="$(read_counter /sys/class/mtd/mtd0/ecc_failures)"
 get_factory_eeprom "$EEPROM_ABS_OFF" "$EEPROM_LEN" "9079" "$EEPROM_DUMP"
 get_factory_macs "$DSD_OFF" "$DSD_LEN"
-ecc_after="$(read_factory_ecc_failures)"
+ecc_after="$(read_counter /sys/class/mtd/mtd0/ecc_failures)"
 [ "$ecc_before" = "$ecc_after" ] || die "mtd0/ecc_failures changed during factory reads ($ecc_before -> $ecc_after)"
 build_factory_volume "$EEPROM_DUMP"
 factory_size="$(wc -c < "$FACTORY_BLOB")"

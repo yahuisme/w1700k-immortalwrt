@@ -19,6 +19,20 @@ FACTORY_BLOB = 'tmp/factory-build/factory.bin'
 
 
 class InstallerSourceTest(unittest.TestCase):
+    def test_native_upgrade_sources_and_patch_order(self):
+        fixtures = ROOT / 'tests/installer/fixtures' / SYSTEM
+        rows = (fixtures / 'README.md').read_text().splitlines()
+        for name in ('functions.sh', 'common.sh', 'fit.sh', 'nand.sh', 'uci.sh'):
+            with self.subTest(helper=name):
+                digest = hashlib.sha256((fixtures / name).read_bytes()).hexdigest()
+                self.assertEqual([row.split('|')[3].strip() for row in rows
+                                  if row.startswith(f'| {name} |')], [digest])
+        custom = (ROOT / 'user/default/custom.sh').read_text()
+        native = custom.split('native_patches=(', 1)[1].split(')', 1)[0].split()
+        self.assertEqual(native[:3], ['006-w1700k-native-fit-check.patch',
+                                      '007-w1700k-fit-release-retry.patch',
+                                      '008-w1700k-recovery-volume-guard.patch'])
+
     def test_installer_overlay_is_self_contained(self):
         for name in ["installer/install.sh", "lib/preinit/00_installer"]:
             path = ROOT / "installer/files" / name
@@ -63,6 +77,7 @@ class InstallerTest(unittest.TestCase):
             for k,v in {"name":name,"size":size,"offset":off,"erasesize":131072}.items():
                 self.put(f"sys/class/mtd/mtd{n}/{k}", str(v)+"\n")
         self.put('sys/class/mtd/mtd2/writesize', '2048\n')
+        self.put('sys/class/mtd/mtd2/bad_blocks', '0\n')
         self.put(VENDOR_ECC, '0\n')
         self.put("proc/device-tree/compatible", b"gemtek,w1700k-ubi\0airoha,an7581\0")
         self.put("sys/class/ubi/ubi0/mtd_num", "2\n")
@@ -71,15 +86,18 @@ class InstallerTest(unittest.TestCase):
         self.put("dev/ubi0", b"")
         for suffix in ["initramfs-recovery", "squashfs-sysupgrade"]:
             self.put(f"installer/{SYSTEM}-airoha-an7581-gemtek_w1700k-ubi-{suffix}.itb", (suffix.encode()+b"\0")*100)
-        images = sorted((self.root / "installer").glob("*.itb"))
-        self.manifest = ''.join(hashlib.sha256(image.read_bytes()).hexdigest() +
-                                '  ' + image.name + '\n' for image in images)
-        self.put("installer/payload.sha256", self.manifest)
+        self.refresh_manifest()
         for cmd in "sync reboot sleep ubiformat mknod".split():
             self.stub(cmd, 'echo "'+cmd+' $*" >> /calls\nexit 0\n')
         self.stub("ubinfo", "exit 1\n")
         self.real_upgrade_helpers()
         (self.root / "tmp").mkdir()
+
+    def refresh_manifest(self):
+        images = sorted((self.root / "installer").glob("*.itb"))
+        self.manifest = ''.join(hashlib.sha256(image.read_bytes()).hexdigest() +
+                                '  ' + image.name + '\n' for image in images)
+        self.put("installer/payload.sha256", self.manifest)
 
     def put(self, p, data, mode=0o644):
         p = self.root / str(p).lstrip("/")
@@ -100,11 +118,13 @@ class InstallerTest(unittest.TestCase):
         self.put("proc/mtd", 'mtd0: 00600000 00020000 "vendor"\nmtd1: 00100000 00020000 "chainloader"\nmtd2: 1b700000 00020000 "ubi"\n')
         self.stub("fw_printenv", "exit 1\n")  # Fresh env has no rootfs_data_max.
         self.stub("ubidetach", 'echo "ubidetach $*" >> /calls\nrm -rf /sys/class/ubi/ubi0*\n')
-        self.stub("ubiattach", 'echo "ubiattach $*" >> /calls\nmkdir -p /sys/class/ubi/ubi0\necho 2 > /sys/class/ubi/ubi0/mtd_num\n')
+        self.fresh_attach()
         self.stub("ubirmvol", '''echo "ubirmvol $*" >> /calls
+[ ! -f /tmp/fail-remove ] || [ "$3" != "$(cat /tmp/fail-remove)" ] || exit 8
 for vol in /sys/class/ubi/ubi0_*; do
-  if [ "$(cat "$vol/name")" = "$3" ]; then rm -rf "$vol"; fi
+  if [ "$(cat "$vol/name")" = "$3" ]; then rm -rf "$vol"; exit 0; fi
 done
+exit 1
 ''')
         self.stub("ubimkvol", '''echo "ubimkvol $*" >> /calls
 shift
@@ -124,6 +144,16 @@ echo "$name" > "/sys/class/ubi/ubi0_$id/name"
         self.stub("ubiupdatevol", '''echo "ubiupdatevol $*" >> /calls
 if [ "$2" = -s ]; then cat > "$1"; else cp "$2" "$1"; fi
 ''')
+
+    def fresh_attach(self, **overrides):
+        metrics = dict(mtd_num=2, eraseblock_size=126976, avail_eraseblocks=3400,
+                       bad_peb_reserve_deficit=0, volumes_count=0, max_vol_count=128)
+        metrics.update(overrides)
+        self.stub('ubiattach', '''echo "ubiattach $*" >> /calls
+mkdir -p /sys/class/ubi/ubi0
+[ ! -e /sys/class/ubi/ubi0_3 ] || exit 1
+''' + ''.join(f"echo '{value}' > /sys/class/ubi/ubi0/{name}\n"
+              for name, value in metrics.items() if value is not None))
 
     def mapped_fit(self):
         self.put('proc/self/mountinfo', '1 0 0:1 / / rw - tmpfs tmpfs rw\n')
@@ -298,11 +328,8 @@ rm -rf /sys/class/ubi/ubi0*
 cp "$2" "$1" || exit 1
 if [ "$1" = /dev/ubi0_3 ]; then rm /sys/class/ubi/ubi0/mtd_num; fi
 ''')
-        self.stub('ubiattach', '''echo "ubiattach $*" >> /calls
-mkdir -p /sys/class/ubi/ubi0
-[ ! -e /sys/class/ubi/ubi0_3 ] || exit 1
-echo 2 > /sys/class/ubi/ubi0/mtd_num
-''')
+        self.patch_native_nand()
+        self.put('tmp/sysinfo/board_name', 'gemtek,w1700k-ubi\n')
         result = self.run_installer()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('stage=write fit', result.stdout)
@@ -310,6 +337,76 @@ echo 2 > /sys/class/ubi/ubi0/mtd_num
         self.assertEqual(self.calls.count('ubiformat '), 1, self.calls)
         self.assertEqual(self.calls.count('ubiattach '), 1, self.calls)
         self.assertNotIn('reboot', self.calls)
+
+    def capacity_payloads(self):
+        # Two separately rounded images: 2 + 3 LEBs, not 4 combined.
+        for image, size in zip(sorted((self.root / 'installer').glob('*.itb')),
+                               (126976 + 1, 2 * 126976 + 1), strict=True):
+            image.write_bytes(b'X' * size)
+        self.refresh_manifest()
+        self.patch_native_nand()
+        self.put('tmp/sysinfo/board_name', 'gemtek,w1700k-ubi\n')
+
+    def test_installer_capacity_before_confirmation(self):
+        self.capacity_payloads()
+        self.mapped_fit()
+        # 3512 PEBs minus four internal blocks; 2 env + factory + images + 17.
+        exact = 3512 - 4 - (3 + 2 + 3 + 17)
+        path = 'sys/class/mtd/mtd2/bad_blocks'
+        self.put(path, f'{exact}\n')
+        self.assertIn('User aborted', self.run_installer('no\n').stdout)
+        for bad in (f'{exact + 1}\n', None, '0\n\n', '00\n', '0\x00\n', '18446744073709551616\n'):
+            with self.subTest(bad=bad):
+                if bad is None:
+                    (self.root / path).unlink()
+                else:
+                    self.put(path, bad)
+                result = self.run_installer()
+                self.assertEqual(self.calls, '')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('stage=check NAND capacity', result.stdout)
+                self.assertNotIn('Initialize/reinstall', result.stdout)
+                self.assertFalse((self.root / 'tmp/factory-build').exists())
+
+    def test_installer_capacity_before_first_volume(self):
+        self.capacity_payloads()
+        for changes in ({'avail_eraseblocks': 24}, {'avail_eraseblocks': 25, 'bad_peb_reserve_deficit': 1},
+                        {'mtd_num': 3}, {'eraseblock_size': 131072}, {'max_vol_count': 5},
+                        {'mtd_num': None}, {'eraseblock_size': None}, {'max_vol_count': None},
+                        {'volumes_count': None}, {'avail_eraseblocks': 3513},
+                        {'volumes_count': 1}, {'avail_eraseblocks': '026'}, {'avail_eraseblocks': None},
+                        {'avail_eraseblocks': '18446744073709551616'}, {'bad_peb_reserve_deficit': None},
+                        {'bad_peb_reserve_deficit': '-1'}, {'bad_peb_reserve_deficit': '0\n0'}):
+            with self.subTest(changes=changes):
+                self.put('sys/class/ubi/ubi0/mtd_num', '2\n')
+                self.fresh_attach(**changes)
+                self.put('calls', '')
+                result = self.run_installer()
+                self.assertEqual(self.calls.count('ubiformat '), 1, self.calls)
+                self.assertEqual(self.calls.count('ubiattach '), 1, self.calls)
+                self.assertNotRegex(self.calls, 'ubimkvol|ubiupdatevol|ubirmvol|reboot')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('stage=check attached UBI capacity', result.stdout)
+        # Only the fresh attachment counts. The old UBI may have no free LEBs.
+        self.put('sys/class/ubi/ubi0/avail_eraseblocks', '0\n')
+        self.fresh_attach(avail_eraseblocks=26, bad_peb_reserve_deficit=1, max_vol_count=6)
+        self.put('calls', '')
+        result = self.run_installer()
+        self.assertIn('Sync complete', result.stdout)
+        self.assertEqual(self.calls.count('ubimkvol '), 6)
+        self.assertIn('ubimkvol /dev/ubi0 -N rootfs_data -m', self.calls)
+        self.assertEqual(self.calls.count('reboot'), 1)
+
+    def test_installer_capacity_requires_verified_image_sizes(self):
+        self.capacity_payloads()
+        for output, status in [('1', 8), ('0', 0), ('18446744073709551616', 0), ('01', 0)]:
+            with self.subTest(output=output, status=status):
+                self.stub('wc', f'echo {output}; exit {status}\n')
+                result = self.run_installer()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('stage=check NAND capacity', result.stdout)
+                self.assertNotIn('Initialize/reinstall', result.stdout)
+                self.assertEqual(self.calls, '')
 
     def test_real_helpers_fit_write_failure_stops_before_reboot(self):
         self.stub("ubiupdatevol", '''echo "ubiupdatevol $*" >> /calls
@@ -388,9 +485,13 @@ read -r answer
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.put('lib/upgrade/nand.sh', source.read_bytes())
 
-    def recovery_stage2(self):
+    def upgrade_stage2(self, recovery=False):
         self.patch_native_nand()
-        self.load_recovery()
+        if recovery:
+            self.load_recovery()
+        else:
+            (self.root / 'bin/ls').symlink_to('busybox')
+            self.put('sys/class/ubi/ubi0/max_vol_count', '128\n')
         # The platform patch (006) changes stage 1 only. Use the real stage 2
         # dispatch, not a direct call to nand_upgrade_fit.
         self.put('lib/upgrade/platform.sh',
@@ -417,6 +518,59 @@ read -r answer
 reboot() { echo "reboot $*" >> /calls; exit 0; }
 UPGRADE_OPT_ADD_PROVISIONING=1
 platform_do_upgrade /tmp/firmware.bin'''
+
+    def recovery_stage2(self):
+        return self.upgrade_stage2(recovery=True)
+
+    def test_formal_fit_stops_at_first_failed_removal(self):
+        script = self.upgrade_stage2()
+        names = ('fit', 'rootfs', 'rootfs_data')
+        for failure in (*names, ''):
+            with self.subTest(failure=failure):
+                self.put('calls', '')
+                self.put('tmp/fail-remove', failure)
+                shutil.rmtree(self.root / 'sys/class/ubi/ubi0_127', ignore_errors=True)
+                for n, name in enumerate(names, 4):
+                    self.put(f'sys/class/ubi/ubi0_{n}/name', name + '\n')
+                result = self.run_ash(script)
+                mutations = [s for s in self.calls.splitlines() if s.startswith('ubi')]
+                if failure:
+                    stop = names.index(failure)
+                    self.assertEqual(mutations, [f'ubirmvol /dev/ubi0 -N {name}' for name in names[:stop + 1]])
+                    self.assertIn('sysupgrade failed', result.stdout)
+                    for n in range(stop, len(names)):
+                        self.assertEqual((self.root / f'sys/class/ubi/ubi0_{4 + n}/name').read_text(), names[n] + '\n')
+                else:
+                    self.assertIn('sysupgrade successful', result.stdout)
+                    self.assertIn('ubimkvol /dev/ubi0 -N provisioning -n 127 -s 131072', mutations)
+                    self.assertEqual((self.root / 'dev/ubi0_4').read_bytes(), (self.root / 'tmp/accepted').read_bytes())
+
+    def test_formal_fit_lost_ubi_never_formats(self):
+        script = self.upgrade_stage2()
+        path = self.root / 'sys/class/ubi/ubi0/mtd_num'
+        for identity in (None, '3\n', ''):
+            with self.subTest(identity=identity):
+                self.put('calls', '')
+                if identity is None:
+                    path.unlink()
+                else:
+                    path.write_text(identity)
+                result = self.run_ash(script)
+                self.assertIn('sysupgrade failed', result.stdout)
+                self.assertIn('cannot confirm attached UBI', result.stdout)
+                self.assertNotRegex(self.calls, 'ubiattach|ubiformat|ubidetach|ubirmvol|ubimkvol|ubiupdatevol')
+                self.assertEqual((self.root / 'dev/ubi0_5').read_bytes(), b'rootfs_data')
+
+    def test_other_fit_board_keeps_native_fallbacks(self):
+        script = self.upgrade_stage2()
+        self.put('tmp/sysinfo/board_name', 'quantum,q1000k-ubi\n')
+        self.stub('ubirmvol', 'echo "ubirmvol $*" >> /calls; exit 8\n')
+        self.run_ash(script)
+        self.assertIn('ubirmvol /dev/ubi0 -N fit\nubirmvol /dev/ubi0 -N rootfs_data', self.calls)
+        self.put('calls', '')
+        (self.root / 'sys/class/ubi/ubi0/mtd_num').unlink()
+        self.run_ash(script)
+        self.assertIn('ubiattach -m 2\nubiformat /dev/mtd2 -y\nubiattach -m 2', self.calls)
 
     def test_recovery_stage2_rechecks_fit_before_any_volume_change(self):
         script = self.recovery_stage2()
@@ -607,13 +761,6 @@ nand_upgrade_fit /tmp/firmware.bin cat"""
         self.put('tmp/sysinfo/board_name', 'gemtek,w1700k-ubi\n')
         image = b'\xd0\x0d\xfe\xed' + bytes(126973)  # Just over one LEB.
         self.put('tmp/firmware.bin', image)
-        self.stub('ubirmvol', '''echo "ubirmvol $*" >> /calls
-[ "$3" != "$(cat /tmp/fail-remove)" ] || exit 8
-for vol in /sys/class/ubi/ubi0_*; do
-  if [ "$(cat "$vol/name")" = "$3" ]; then rm -rf "$vol"; exit 0; fi
-done
-exit 1
-''')
         script = '. /lib/functions.sh; include /lib/upgrade; CI_KERNPART=fit; nand_upgrade_fit /tmp/firmware.bin cat'
         for mode, free, data, failed_volume in (
             ('exact', '0', 18, ''), ('short', '0', 17, ''),

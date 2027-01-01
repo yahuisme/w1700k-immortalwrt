@@ -10,7 +10,8 @@
 | Chainloader | [U-Boot `999`](../default/999-w1700k-recovery.patch) | 改编自 Stepan Mazurov 的 [w1700k-boot `0002`](https://github.com/smazurov/w1700k-boot/blob/069ef6f9fa07cb0b5dfffc5ee2f7a9eac80fccda/patches/0002-uboot-airoha-align-the-Gemtek-W1700K-chainloader-wit.patch)：按键启动救援系统，不自动修复或写入 UBI；TFTP 安装菜单默认请求 `initramfs-installer.itb` |
 | 原生升级 | `006` | W1700K 与同平台机型共用 `fit_check_image`；本项目 |
 | 原生升级 | `007` | 限时重试移除 W1700K FIT 块设备，等待异步释放；本项目 |
-| 原生升级 | `008`、`941` | 救援系统删卷前确认 FIT 长度，检查容量和坏块储备缺口，复用清点结果保留 `provisioning` 或按需在已核验的末号建卷，删卷失败立即停止；本项目 |
+| 原生升级 | `008` | 在 `007` 后应用。W1700K 正式 FIT 升级只使用已挂接的 UBI，不自动格式化；正式升级和救援均在首次删卷失败时停止。仅救援在删卷前核验 FIT 长度、容量和卷清单，按清点结果保留 `provisioning` 或在已核验的末号建卷；本项目 |
+| UBI | `941` | 内核导出 `bad_peb_reserve_deficit`。Installer 在重新挂接后、救援在删卷前扣除尚未补足的坏块预留，不重复扣除已有预留；本项目 |
 
 ## 无线与信道分析
 

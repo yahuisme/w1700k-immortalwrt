@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from test_defaults_cleanup import CALLER, JOURNAL_ORDER, MKDIR_STUB, RECORD_JOURNAL_RENAME, SYNC_STUB
+from test_defaults_cleanup import check_damaged_retry
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = ROOT / 'user/default/files/etc/uci-defaults'
@@ -19,7 +20,7 @@ RADIUS = 'aurora.theme.struct_radius_base'
 class AuroraDefaultsTests(unittest.TestCase):
     def run_boot(self, *, retained=None, section='aurora', fault='', main=False, already=False,
                  edit_after_failure=False, interrupt_retirement=False, early_reboot=None,
-                 initialize_later=False):
+                 initialize_later=False, damage=None):
         self.assertEqual(os.geteuid(), 0, 'isolated chroot requires root')
         uci = os.environ.get('DEFAULTS_UCI') or shutil.which('uci')
         if not uci:
@@ -67,6 +68,9 @@ exec /bin/busybox mv "$@"
 printf '%s\\n' "$*" >> /calls
 # Fail just the targeted operation; all real changes (and native boot's commit)
 # otherwise go through the installed UCI binary and its delta directories.
+if [ "$FAULT" = noop ]; then
+    case "$*" in *'commit aurora') exit 0;; esac
+fi
 if [ "$FAULT" = commit-aurora ]; then
     case "$*" in
         'commit aurora') echo "$FAULT" >> /faults; exit 1;;
@@ -105,7 +109,8 @@ exec /sbin/uci-real "$@"
                 (root / 'tmp/.uci/aurora').write_text("aurora.theme.toolbar_enabled='0'\n")
             (root / 'tmp/.uci/system').write_text("system.main.description='earlier-default'\n")
             scripts = root / 'etc/uci-defaults'
-            shutil.copy2(DEFAULTS / AURORA, scripts)
+            shutil.copy2(DEFAULTS / AURORA, root / 'production-aurora')
+            (scripts / AURORA).write_text('( . /production-aurora )\nstatus=$?\necho "$status" > /defaults-status\nexit "$status"\n')
             if main:
                 shutil.copy2(DEFAULTS / MAIN, scripts)
             if retained:
@@ -183,6 +188,11 @@ exec /sbin/uci-real "$@"
                 (root / 'tmp/.uci').mkdir()
                 env['FAULT'] = ''
                 config = root / 'etc/config/aurora'
+                if damage:
+                    journal = root / 'etc/.w1700k-aurora-retry'
+                    check_damaged_retry(self, root, scripts / AURORA, journal / 'sha256',
+                                        journal / 'aurora', damage,
+                                        lambda: sh(f'export FAULT={damage}; . /boot-caller'))
                 if edit_after_failure == 'deleted':
                     config.unlink()
                 elif edit_after_failure:
@@ -211,6 +221,10 @@ exec /sbin/uci-real "$@"
                     self.assertEqual(config.read_bytes(), saved)
                 else:
                     self.assertIn("option nav_type 'sidebar'", (root / 'etc/config/aurora').read_text())
+                    self.assertEqual(sh(f'/sbin/uci-real get {NAV}').strip(), 'sidebar')
+                    self.assertEqual(sh(f'/sbin/uci-real get {RADIUS}').strip(), '0.125rem')
+                    self.assertEqual(sh('/sbin/uci-real get aurora.theme.toolbar_enabled').strip(), '0')
+                self.assertEqual(int((root / 'defaults-status').read_text()), 0)
                 self.assertFalse((scripts / AURORA).exists())
                 self.assertFalse((root / 'etc/.w1700k-aurora-retry').exists())
             self.assertEqual(sh('/sbin/uci-real changes'), '')
@@ -270,6 +284,11 @@ exec /sbin/uci-real "$@"
         self.run_boot(section='', initialize_later=True)
         self.run_boot(section='', initialize_later=True, edit_after_failure=True)
         self.run_boot(section='unknown', initialize_later=True, edit_after_failure=True)
+
+    def test_retry_requires_intact_journal_and_committed_aurora(self):
+        for damage in ('partial', 'loop', 'missing', 'corrupt', 'noop'):
+            with self.subTest(damage=damage):
+                self.run_boot(fault='commit-aurora', damage=damage)
 
     def test_failed_aurora_commit_retains_defaults_for_retry(self):
         for edited in (False, True, 'deleted'):

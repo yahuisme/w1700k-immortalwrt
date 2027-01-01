@@ -30,8 +30,10 @@ retire_defaults() {
 clear_receipts() {
     # UCI syncs the temporary file, not the directory after its rename.
     # Keep recovery data until successful commits have reached storage.
-    [ "$#" -eq 0 ] || { sync && rm -f "$@"; } ||
-        echo 'W1700K defaults: could not clear completed commit markers; keeping remaining markers for retry' >&2
+    [ "$#" -gt 0 ] && sync || return 1
+    for receipt do
+        mv -T "$receipt" "${receipt%.sha256}.done" || return 1
+    done
 }
 config_hash() {
     if [ ! -e "/etc/config/$1" ]; then
@@ -45,17 +47,33 @@ config_hash() {
         sha256sum < "/etc/config/$1"
     fi
 }
+retry_package() {
+    local receipt="$RETRY/$1.sha256" before delta current expected actual
+    # Verify both fields before treating a mismatched baseline as a user edit.
+    [ -f "$receipt" ] && [ -f "$RETRY/$1.check" ] &&
+        expected="$(cat "$RETRY/$1.check")" && actual="$(sha256sum < "$receipt")" &&
+        [ "$expected" = "$actual" ] &&
+        { read -r before && read -r delta; } < "$receipt" &&
+        current="$(config_hash "$1")" || return 1
+    if [ "$current" = absent ] || [ "$before" != "$current" ] || [ -s "/tmp/.uci/$1" ]; then
+        echo "W1700K defaults: $1 was committed or edited; skipping pending defaults" >&2
+        return 0
+    fi
+    # UCI accepts syntactically valid prefixes. Check the entire saved delta,
+    # then compare the replayed view with a fresh read without the private path.
+    [ -s "$RETRY/delta/$1" ] && actual="$(sha256sum < "$RETRY/delta/$1")" &&
+        [ "$delta" = "$actual" ] &&
+        expected="$(uci -q -N -p "$RETRY/delta" export "$1")" &&
+        uci -p "$RETRY/delta" commit "$1" &&
+        actual="$(uci -q -N export "$1")" && [ "$expected" = "$actual" ]
+}
 if [ -d "$RETRY" ]; then
     STATUS=0
     set --
     for PACKAGE in $SCOPE; do
-        [ -f "$RETRY/$PACKAGE.sha256" ] || continue
-        BEFORE="$(cat "$RETRY/$PACKAGE.sha256")" &&
-            CURRENT="$(config_hash "$PACKAGE")" || { STATUS=1; continue; }
-        if [ "$CURRENT" = absent ] || [ "$BEFORE" != "$CURRENT" ] || [ -s "/tmp/.uci/$PACKAGE" ]; then
-            echo "W1700K defaults: $PACKAGE was committed or edited; skipping pending defaults" >&2
-        elif [ ! -s "$RETRY/delta/$PACKAGE" ] || ! uci -p "$RETRY/delta" commit "$PACKAGE"; then
-            echo "W1700K defaults: commit failed for $PACKAGE; retaining it for retry" >&2
+        [ ! -f "$RETRY/$PACKAGE.done" ] || continue
+        if ! retry_package "$PACKAGE"; then
+            echo "W1700K defaults: verification or commit failed for $PACKAGE; retaining it for retry" >&2
             STATUS=1
             continue
         fi
@@ -146,8 +164,8 @@ cleanup() {
         STATUS=0
         set --
         for PACKAGE in $PACKAGES; do
-            [ -f "$RETRY/$PACKAGE.sha256" ] || continue
-            if uci commit "$PACKAGE"; then
+            [ ! -f "$RETRY/$PACKAGE.done" ] || continue
+            if [ -f "$RETRY/$PACKAGE.sha256" ] && uci commit "$PACKAGE"; then
                 set -- "$@" "$RETRY/$PACKAGE.sha256"
             else
                 echo "W1700K defaults: commit failed for $PACKAGE; retaining it for retry" >&2
@@ -249,9 +267,15 @@ for FILE in "$STAGE"/*; do
 done
 PENDING="$(mktemp -d /etc/.w1700k-defaults.XXXXXX)" || exit 1
 mkdir "$PENDING/delta" || exit 1
-for PACKAGE in $PACKAGES; do
-    [ -s "$NEXT/$PACKAGE" ] || continue
+for PACKAGE in $SCOPE; do
+    # A missing receipt is never evidence of a completed or excluded package.
+    if [ ! -s "$NEXT/$PACKAGE" ] || { [ "$PACKAGE" = wireless ] && [ "$PACKAGES" != "$SCOPE" ]; }; then
+        : > "$PENDING/$PACKAGE.done" || exit 1
+        continue
+    fi
     cat "$WORK/$PACKAGE.sha256" > "$PENDING/$PACKAGE.sha256" || exit 1
+    sha256sum < "$NEXT/$PACKAGE" >> "$PENDING/$PACKAGE.sha256" || exit 1
+    sha256sum < "$PENDING/$PACKAGE.sha256" > "$PENDING/$PACKAGE.check" || exit 1
     cp "$NEXT/$PACKAGE" "$PENDING/delta/$PACKAGE" || exit 1
 done
 # Flush the journal data before making its directory name visible on UBIFS.

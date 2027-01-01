@@ -62,10 +62,48 @@ CALLER = '''uci_apply_defaults() {
 '''
 
 
+def check_damaged_retry(test, root, script, receipt, delta, damage, boot):
+    config = root / 'etc/config' / delta.name
+    before = config.read_bytes()
+    original = delta.read_bytes()
+    saved = receipt.read_bytes()
+    if damage == 'partial':
+        lines = original.splitlines(keepends=True)
+        test.assertGreater(len(lines), 1)
+        test.assertIn(b'ipaddr' if delta.name == 'network' else b'struct_radius_base', lines[-1])
+        delta.write_bytes(b''.join(lines[:-1]))
+    elif damage in ('missing', 'loop'):
+        receipt.unlink()
+        if damage == 'loop':
+            receipt.symlink_to(receipt.name)
+    elif damage == 'corrupt':
+        receipt.write_bytes(b'X' + saved[1:])
+    (root / 'calls').write_text('')
+    (root / 'defaults-status').unlink()
+    boot()
+    test.assertNotEqual(int((root / 'defaults-status').read_text()), 0)
+    test.assertTrue(script.exists() and receipt.parent.is_dir())
+    test.assertEqual(config.read_bytes(), before)
+    calls = (root / 'calls').read_text().splitlines()
+    commits = [c for c in calls if c.endswith('commit ' + delta.name)]
+    test.assertEqual(len(commits), int(damage == 'noop'), calls)
+    if damage == 'loop':
+        test.assertTrue(receipt.is_symlink())
+        receipt.unlink()
+    if damage in ('missing', 'loop', 'corrupt'):
+        receipt.write_bytes(saved)
+    else:
+        test.assertEqual(receipt.read_bytes(), saved)
+    if damage == 'partial':
+        delta.write_bytes(original)
+    else:
+        test.assertEqual(delta.read_bytes(), original)
+
+
 class DefaultsCleanup(unittest.TestCase):
     def run_boot(self, bands=('2g', '5g', '6g'), fault='', marker=None, anonymous=False,
                  reapply=False, operator_reboot=False, restore_radios=False, extra_band=None,
-                 edit_failed_package=False, interrupt_retirement=False, early_reboot=None):
+                 edit_failed_package=False, interrupt_retirement=False, early_reboot=None, damage=None):
         self.assertEqual(os.geteuid(), 0, 'isolated chroot requires root')
         uci = os.environ.get('DEFAULTS_UCI') or shutil.which('uci')
         self.assertTrue(uci, 'source /opt/test-tools/env.sh (native UCI required)')
@@ -109,6 +147,7 @@ case "$op" in
   [ "$FAULT" != "write-$count" ] || return 1;;
 esac
 case "$FAULT:$op:$key" in
+ noop:commit:network) exit 0;;
  short-write:commit:network)
   trap '' XFSZ
   ulimit -f 1 || exit 90
@@ -305,6 +344,11 @@ esac
                                     "uci set system.main.hostname='operator-hostname' && uci commit system").returncode, 0)
                 env['FAULT'] = ''
                 preserved = ['system', 'wireless']
+                if damage:
+                    journal = root / 'etc/.w1700k-defaults-retry'
+                    check_damaged_retry(self, root, script, journal / 'network.sha256',
+                                        journal / 'delta/network', damage,
+                                        lambda: sh(f'export FAULT={damage}; . /boot-caller'))
                 if edit_failed_package == 'deleted':
                     (root / 'etc/config/network').unlink()
                 elif edit_failed_package:
@@ -335,11 +379,15 @@ esac
                     self.assertFalse((root / 'etc/config/network').exists())
                 elif not edit_failed_package:
                     self.assertIn("list ipaddr '192.168.8.1/24'", (root / 'etc/config/network').read_text())
+                    self.assertEqual(sh('/sbin/uci-real get network.lan.ipaddr').stdout.strip(), '192.168.8.1/24')
+                self.assertEqual(int((root / 'defaults-status').read_text()), 0)
                 if fault == 'short-write':
                     self.assertEqual(sh('/sbin/uci-real get network.wan6.proto').stdout.strip(), 'dhcpv6')
                 for name, data in saved.items():
                     self.assertEqual((root / 'etc/config' / name).read_bytes(), data)
-                retry = [] if edit_failed_package else ['-p /etc/.w1700k-defaults-retry/delta commit network']
+                path = '/etc/.w1700k-defaults-retry/delta'
+                retry = [] if edit_failed_package else [f'-q -N -p {path} export network',
+                                                       f'-p {path} commit network', '-q -N export network']
                 self.assertEqual((root / 'calls').read_text().splitlines(),
                                  retry + ['commit'] * (2 if interrupt_retirement else 1))
                 self.assertFalse((root / 'etc/.w1700k-defaults-retry').exists())
@@ -421,6 +469,11 @@ esac
                              ('origin-sync', 'incomplete'), ('origin-mkdir', 'committed')):
             with self.subTest(fault=fault, state=state):
                 self.run_boot(fault=fault, early_reboot=state)
+
+    def test_retry_requires_intact_journal_and_committed_network(self):
+        for damage in ('partial', 'loop', 'missing', 'corrupt', 'noop'):
+            with self.subTest(damage=damage):
+                self.run_boot(fault='commit-network', damage=damage)
 
     def test_failed_package_commit_retains_defaults_for_retry(self):
         for edited in (False, True, 'deleted'):

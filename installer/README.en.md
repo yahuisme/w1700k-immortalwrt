@@ -31,8 +31,10 @@ If you cannot identify the target NAND or verify both values, treat the specific
 
 ### Write safeguards
 
-- **Before confirmation:** The Installer checks the native upgrade helpers without writing. Only a complete `yes` line authorizes installation.
+- **Routine upgrades:** When running this version of the installed system, W1700K FIT upgrades require an existing UBI attachment. They never attach or format automatically. A failed volume removal stops further removals, creation and writes. Earlier removals are not rolled back.
+- **Before confirmation:** The Installer checks the native upgrade helpers and estimates an upper bound from the 3512 physical blocks on `mtd2`, less known bad blocks and at least four internal UBI blocks. It does not require a working old UBI. Only a complete `yes` line authorizes installation.
 - **Before formatting:** After verifying factory data, the Installer checks the RAM root, mounts and backing device before releasing any old `fit0` mapping with `fitblk`. A release failure, timeout or failed `ubidetach` stops installation. It never forces an unmount or retries automatically.
+- **After attachment, before creating any volume:** The Installer checks that `ubi0` is on `mtd2`, empty and has at least six slots. It subtracts the outstanding bad-block reserve from actual free blocks and checks the same budget: one logical eraseblock (LEB) for each environment volume and one for `factory`, Recovery and the full FIT rounded up separately to 126976-byte LEBs, and at least 17 LEBs for `rootfs_data`. Invalid readings or insufficient space stop installation. **Formatting has already erased the old data at this point.**
 - **After writing:** BusyBox `cmp -n` compares exactly the bytes written. It ignores volume padding and needs no full-volume copy in RAM.
 
 ### Builds and outputs
