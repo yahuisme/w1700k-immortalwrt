@@ -128,11 +128,11 @@ Write the Chainloader from stock U-Boot, then boot the Installer to install the 
 
 **Copy one command box at a time without a trailing newline.** Right-click in PuTTY to paste. Check the entire echoed line before pressing Enter. Wait for success and the prompt before continuing.
 
-Pasting multiple lines can drop characters. Commands separated by semicolons can continue after an error. **If characters are missing, do not press Enter.** Clear the line. For long commands, expand the alternative below the block. Skip commands already completed. Stop on any error.
+Pasting multiple lines can drop characters. Commands separated by semicolons can continue after an error. **If characters are missing, do not press Enter.** Clear the line, re-enter it and check the echo again. Stop on any error.
 
 #### Download the Chainloader into RAM
 
-Stock U-Boot allows little time to start TFTP. Before powering on, copy the first line below to set both IP addresses and start the download. If your serial connection has dropped characters before, expand the alternative and copy only its first command.
+Stock U-Boot allows little time to start TFTP. Before powering on, copy the first line below to set both IP addresses and start the download.
 
 1. Power on the router. Press Enter when `Hit any key to stop autoboot` appears.
 2. Confirm you are in stock U-Boot (usually `ECNT>`). Paste immediately, check the echo and press Enter.
@@ -140,23 +140,6 @@ Stock U-Boot allows little time to start TFTP. Before powering on, copy the firs
 ```text
 setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; tftpboot 0x89000000 chainload-uboot.itb
 ```
-
-<details>
-<summary>Alternative: enter one command at a time</summary>
-
-```text
-setenv serverip 192.168.1.10
-```
-
-```text
-setenv ipaddr 192.168.1.1
-```
-
-```text
-tftpboot 0x89000000 chainload-uboot.itb
-```
-
-</details>
 
 Check all three items after the download. A `#` indicates progress, not completion.
 
@@ -178,27 +161,6 @@ setenv one flash read 0x600000 0x100000 \$loadaddr ; setenv two "; bootm"
 setenv bootcmd "$one$two" ; printenv bootcmd
 ```
 
-<details>
-<summary>Alternative: enter one command at a time</summary>
-
-```text
-setenv one flash read 0x600000 0x100000 \$loadaddr
-```
-
-```text
-setenv two "; bootm"
-```
-
-```text
-setenv bootcmd "$one$two"
-```
-
-```text
-printenv bootcmd
-```
-
-</details>
-
 **Continue only if there were no errors and the output matches exactly**, including the literal `$loadaddr`:
 
 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
@@ -216,9 +178,7 @@ Expect `Total of 1 byte(s) were the same`. **If any check above fails, do not er
 Before erasing, recheck the [NAND requirements](installer/README.en.md#hardware-requirements). Make sure Tftpd64 is still running and `initramfs-installer.itb` is in its directory.
 
 > [!WARNING]
-> From here on, run one command at a time. Check each address and length before pressing Enter. Keep power connected during erase and write operations. If a command reports an error, characters go missing or the result is unclear, stop and save the serial log. Do not restart or retry.
-
-Recheck the [NAND requirements](installer/README.en.md#hardware-requirements) before erasing.
+> Run erase and write separately so a failed erase cannot trigger a write. Check each address and length before pressing Enter. Keep power connected during erase and write operations. If a command reports an error, characters go missing or the result is unclear, stop and save the serial log. Do not restart or retry.
 
 **1. Erase the Chainloader region**
 
@@ -232,19 +192,13 @@ flash erase 0x600000 0x100000
 flash write 0x600000 0x100000 0x89000000
 ```
 
-**3. After a successful write, read it back to a different RAM address**
+**3. After a successful write, read back and compare the entire 1 MiB region**
 
 ```text
-flash read 0x600000 0x100000 0x81800000
+flash read 0x600000 0x100000 0x81800000 ; cmp.b 0x89000000 0x81800000 0x100000
 ```
 
-**4. After a successful read, compare the entire 1 MiB region**
-
-```text
-cmp.b 0x89000000 0x81800000 0x100000
-```
-
-You must see **`Total of 1048576 byte(s) were the same`**. Otherwise, do not save or restart.
+Check both results. The comparison may run even if the read fails and may then compare stale data. **Do not save or restart** unless the read succeeded without errors and the comparison reports `Total of 1048576 byte(s) were the same`.
 
 #### Save the boot settings and restart
 
@@ -373,7 +327,7 @@ Optional: Run `sysupgrade -T -n <image-path>` over SSH on the current system to 
 <summary>No serial output, no input or missing characters</summary>
 
 - No output or input: Check [PuTTY settings](#putty). Before the first write, disconnect power to check [TX, RX and GND](#wiring).
-- If the echo reads `tftpboot89000000` or `tftpbootx89000000`, characters are missing. Do not press Enter. If the command already failed and returned to `ECNT>` with both IP addresses set during this boot, re-enter only the download command. Check the spaces and `0x` prefix.
+- If the echo reads `tftpboot89000000` or `tftpbootx89000000`, characters are missing. Do not press Enter. If the command already failed and returned to `ECNT>` with both IP addresses set during this boot, re-enter only the part starting with `tftpboot`. Check the spaces and `0x` prefix.
 
 </details>
 

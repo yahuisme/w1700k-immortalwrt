@@ -83,11 +83,11 @@ class InstallerDocsTest(unittest.TestCase):
             'saveenv',
             'reset',
         ]
-        # Only temporary setup may share a line. Every write and check stays gated.
+        # Never queue writes. Readback and comparison share one read-only line.
         blocks = [
-            ' ; '.join(commands[:3]), *commands[:3],
-            ' ; '.join(commands[3:5]), ' ; '.join(commands[5:7]), *commands[3:7],
-            *commands[7:],
+            ' ; '.join(commands[:3]),
+            ' ; '.join(commands[3:5]), ' ; '.join(commands[5:7]),
+            *commands[7:10], ' ; '.join(commands[10:12]), *commands[12:],
         ]
         pattern = r'```text\n(.*?)\n```'
         parts = re.split(pattern, flash, flags=re.S)
@@ -95,7 +95,7 @@ class InstallerDocsTest(unittest.TestCase):
         english = (ROOT / 'w1700k-first-flash.en.md').read_text()
         en_flash = english.split('### Write the Chainloader', 1)[1].split('### Boot the Installer', 1)[0]
         self.assertEqual(re.findall(pattern, en_flash, re.S), blocks)
-        intro, _, _, _, transfer, *rest = parts[::2]
+        intro, transfer, *rest = parts[::2]
         for value in ('不能在替换版 U-Boot 中执行', '`ECNT>`', '不要一次粘贴多行', '分号',
                       '回显', '回车', '提示符', '通电', '第一条', '丢字', '不要按回车'):
             self.assertIn(value, intro)
@@ -103,11 +103,12 @@ class InstallerDocsTest(unittest.TestCase):
         self.assertNotRegex(flash, r'备份|bootcmd_orig|保存到电脑|&&|if flash|setenv installfile')
         for value in ('`chainload-uboot.itb`', '`0x89000000`', '`0x100000`', '字节数', '下载失败时不要擦写'):
             self.assertIn(value, transfer)
-        before_write = ''.join(rest[:-6])
+        before_write = ''.join(rest[:-5])
         for value in ('`bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`',
                       '`Total of 1 byte(s) were the same`', '不要擦写',
                       '`initramfs-installer.itb`', '不要断电', '不要重启'):
             self.assertIn(value, before_write)
+        self.assertIn('回读成功', rest[-3])
         self.assertIn('`Total of 1048576 byte(s) were the same`', rest[-3])
         self.assertIn('不要保存、不要重启', rest[-3])
         self.assertIn('确认保存成功', rest[-2])

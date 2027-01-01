@@ -130,11 +130,11 @@ DNS：      留空
 
 **一次复制一个命令框，不带换行。** 在 PuTTY 中右键粘贴，核对整行回显后按回车。确认成功并返回提示符后再继续。
 
-不要一次粘贴多行，串口可能丢字。分号后的命令在前一条报错时仍可能执行，任一项报错就停止操作。**丢字时不要按回车**，先清空当前行。长命令可展开逐条版，只输入未执行的命令。
+不要一次粘贴多行，串口可能丢字。分号后的命令在前一条报错时仍可能执行，任一项报错就停止操作。**丢字时不要按回车**，清空当前行后重新输入，核对无误再执行。
 
 #### 下载引导到内存
 
-原厂 TFTP 下载窗口很短。通电前先复制下面第一条长命令（设置两个临时 IP 并下载引导）。若串口曾丢字，先展开逐条版，只复制其中第一条。
+原厂 TFTP 下载窗口很短。通电前先复制下面的第一条命令，用来设置两个临时 IP 并下载引导。
 
 1. 给路由器通电，看到 `Hit any key to stop autoboot` 时按回车。
 2. 确认进入原厂 U-Boot（通常为 `ECNT>`），立即粘贴，核对后按回车。
@@ -142,23 +142,6 @@ DNS：      留空
 ```text
 setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; tftpboot 0x89000000 chainload-uboot.itb
 ```
-
-<details>
-<summary>逐条版（与上方二选一）</summary>
-
-```text
-setenv serverip 192.168.1.10
-```
-
-```text
-setenv ipaddr 192.168.1.1
-```
-
-```text
-tftpboot 0x89000000 chainload-uboot.itb
-```
-
-</details>
 
 下载完成后核对三项。`#` 只表示传输进度。
 
@@ -180,27 +163,6 @@ setenv one flash read 0x600000 0x100000 \$loadaddr ; setenv two "; bootm"
 setenv bootcmd "$one$two" ; printenv bootcmd
 ```
 
-<details>
-<summary>逐条版（与上方二选一）</summary>
-
-```text
-setenv one flash read 0x600000 0x100000 \$loadaddr
-```
-
-```text
-setenv two "; bootm"
-```
-
-```text
-setenv bootcmd "$one$two"
-```
-
-```text
-printenv bootcmd
-```
-
-</details>
-
 **所有命令均无报错，且输出与下行完全一致，才继续。** `$loadaddr` 须原样显示：
 
 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
@@ -218,7 +180,7 @@ cmp.b 0x89000000 0x89000000 1
 擦除前再次确认[本机 NAND 规格](installer/README.md#硬件要求)符合要求，Tftpd64 正在运行且目录中有 `initramfs-installer.itb`。
 
 > [!WARNING]
-> 从这里开始逐条执行，核对地址和长度后再回车。擦写期间不要断电。报错、丢字或结果不明时，停止操作并保留串口日志，不要重启或重试。
+> 擦除和写入分开执行，避免擦除失败后继续写入。每次核对地址和长度后再回车。擦写期间不要断电。报错、丢字或结果不明时，停止操作并保留串口日志，不要重启或重试。
 
 **① 擦除引导区域**
 
@@ -232,19 +194,13 @@ flash erase 0x600000 0x100000
 flash write 0x600000 0x100000 0x89000000
 ```
 
-**③ 写入成功后，读回到另一处内存**
+**③ 写入成功后，回读并比对整个 1 MiB 引导区域**
 
 ```text
-flash read 0x600000 0x100000 0x81800000
+flash read 0x600000 0x100000 0x81800000 ; cmp.b 0x89000000 0x81800000 0x100000
 ```
 
-**④ 读回成功后，比对整个 1 MiB 引导区域**
-
-```text
-cmp.b 0x89000000 0x81800000 0x100000
-```
-
-必须显示 **`Total of 1048576 byte(s) were the same`**。否则不要保存、不要重启。
+先确认 `flash read` 回读成功，再核对 `cmp.b` 是否显示 `Total of 1048576 byte(s) were the same`。回读失败时，比对仍可能使用内存中的旧数据。**任一项报错或无法确认，都不要保存、不要重启。**
 
 #### 保存启动设置并重启
 
@@ -373,7 +329,7 @@ uci -q get 'system.@system[0].compat_version'
 <summary>串口无输出、无法输入或丢字</summary>
 
 - 无输出或无法输入：核对 [PuTTY 设置](#putty)。首次刷写前，断电检查 [TX、RX 和 GND](#接线)。
-- 回显 `tftpboot89000000` 或 `tftpbootx89000000`：命令丢字，不要按回车。若已报错返回 `ECNT>` 且本次已设好两个 IP，只重输下载命令，核对空格和 `0x`。
+- 回显 `tftpboot89000000` 或 `tftpbootx89000000`：命令丢字，不要按回车。若已报错返回 `ECNT>` 且本次已设好两个 IP，只重输从 `tftpboot` 开始的部分，核对空格和 `0x`。
 
 </details>
 
