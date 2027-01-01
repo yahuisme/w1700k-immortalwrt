@@ -126,15 +126,23 @@ Write the Chainloader from stock U-Boot, then boot the Installer to install the 
 > [!WARNING]
 > This procedure requires access to the original stock U-Boot. Do not run these commands in a replacement U-Boot. Stop if you are already in the Chainloader menu or cannot identify the environment.
 
-**Enter one command at a time. Never paste several lines together.** Copy without a trailing newline. Check the echo before pressing Enter. Never run a truncated command. Wait for success and the prompt before continuing.
+**Copy one command box at a time without a trailing newline.** Right-click in PuTTY to paste. Check the entire echoed line before pressing Enter. Wait for success and the prompt before continuing.
+
+Pasting multiple lines can drop characters. Commands separated by semicolons can continue after an error. **If characters are missing, do not press Enter.** Clear the line. For long commands, expand the alternative below the block. Skip commands already completed. Stop on any error.
 
 #### Download the Chainloader into RAM
 
-Stock U-Boot allows very little time to start TFTP. Keep all three commands visible on screen before powering on.
+Stock U-Boot allows little time to start TFTP. Before powering on, copy the first line below to set both IP addresses and start the download. If your serial connection has dropped characters before, expand the alternative and copy only its first command.
 
-1. Copy only the first command, then power on the router.
-2. Press Enter when `Hit any key to stop autoboot` appears.
-3. Confirm you are in stock U-Boot, usually at `ECNT>`. Immediately enter the commands one at a time:
+1. Power on the router. Press Enter when `Hit any key to stop autoboot` appears.
+2. Confirm you are in stock U-Boot (usually `ECNT>`). Paste immediately, check the echo and press Enter.
+
+```text
+setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; tftpboot 0x89000000 chainload-uboot.itb
+```
+
+<details>
+<summary>Alternative: enter one command at a time</summary>
 
 ```text
 setenv serverip 192.168.1.10
@@ -148,6 +156,8 @@ setenv ipaddr 192.168.1.1
 tftpboot 0x89000000 chainload-uboot.itb
 ```
 
+</details>
+
 Check all three items after the download. A `#` indicates progress, not completion.
 
 - Requested filename in Tftpd64: `chainload-uboot.itb`
@@ -158,7 +168,18 @@ Check all three items after the download. A `#` indicates progress, not completi
 
 #### Set and check the boot command
 
-Preserve the backslash and straight double quotes. Do not save the environment yet.
+Paste the two lines separately. Preserve the backslash, straight double quotes and the quoted `; bootm`. Do not save the environment yet.
+
+```text
+setenv one flash read 0x600000 0x100000 \$loadaddr ; setenv two "; bootm"
+```
+
+```text
+setenv bootcmd "$one$two" ; printenv bootcmd
+```
+
+<details>
+<summary>Alternative: enter one command at a time</summary>
 
 ```text
 setenv one flash read 0x600000 0x100000 \$loadaddr
@@ -176,7 +197,9 @@ setenv bootcmd "$one$two"
 printenv bootcmd
 ```
 
-Check for this exact output, including the literal `$loadaddr`:
+</details>
+
+**Continue only if there were no errors and the output matches exactly**, including the literal `$loadaddr`:
 
 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
 
@@ -190,10 +213,10 @@ Expect `Total of 1 byte(s) were the same`. **If any check above fails, do not er
 
 #### Write and read back the Chainloader
 
-Make sure Tftpd64 is still running and `initramfs-installer.itb` is in its directory.
+Before erasing, recheck the [NAND requirements](installer/README.en.md#hardware-requirements). Make sure Tftpd64 is still running and `initramfs-installer.itb` is in its directory.
 
 > [!WARNING]
-> Check each address and length before pressing Enter. Keep power connected during erase and write operations. If a command reports an error, characters go missing or the result is unclear, stop and save the serial log. Do not restart or retry.
+> From here on, run one command at a time. Check each address and length before pressing Enter. Keep power connected during erase and write operations. If a command reports an error, characters go missing or the result is unclear, stop and save the serial log. Do not restart or retry.
 
 Recheck the [NAND requirements](installer/README.en.md#hardware-requirements) before erasing.
 

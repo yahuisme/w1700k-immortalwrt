@@ -128,15 +128,23 @@ DNS：      留空
 > [!WARNING]
 > 无法进入原厂 U-Boot 时，本教程不适用。以下命令不能在替换版 U-Boot 中执行。已进入 Chainloader 菜单或无法确认环境时，立即停止。
 
-**逐条执行，不要整段粘贴。** 复制时不带换行，核对回显后按回车。丢字时不要执行。确认成功并返回提示符后再输下一条。
+**一次复制一个命令框，不带换行。** 在 PuTTY 中右键粘贴，核对整行回显后按回车。确认成功并返回提示符后再继续。
+
+不要一次粘贴多行，串口可能丢字。分号后的命令在前一条报错时仍可能执行，任一项报错就停止操作。**丢字时不要按回车**，先清空当前行。长命令可展开逐条版，只输入未执行的命令。
 
 #### 下载引导到内存
 
-原厂 TFTP 下载窗口很短，通电前请让以下三条命令同时显示在屏幕上。
+原厂 TFTP 下载窗口很短。通电前先复制下面第一条长命令（设置两个临时 IP 并下载引导）。若串口曾丢字，先展开逐条版，只复制其中第一条。
 
-1. 只复制第一条命令，再给路由器通电。
-2. 看到 `Hit any key to stop autoboot` 时按回车。
-3. 确认进入原厂 U-Boot（通常为 `ECNT>`），立即逐条输入：
+1. 给路由器通电，看到 `Hit any key to stop autoboot` 时按回车。
+2. 确认进入原厂 U-Boot（通常为 `ECNT>`），立即粘贴，核对后按回车。
+
+```text
+setenv serverip 192.168.1.10 ; setenv ipaddr 192.168.1.1 ; tftpboot 0x89000000 chainload-uboot.itb
+```
+
+<details>
+<summary>逐条版（与上方二选一）</summary>
 
 ```text
 setenv serverip 192.168.1.10
@@ -150,6 +158,8 @@ setenv ipaddr 192.168.1.1
 tftpboot 0x89000000 chainload-uboot.itb
 ```
 
+</details>
+
 下载完成后核对三项。`#` 只表示传输进度。
 
 - Tftpd64 请求名：`chainload-uboot.itb`
@@ -160,7 +170,18 @@ tftpboot 0x89000000 chainload-uboot.itb
 
 #### 设置并核对启动命令
 
-保留反斜杠和英文双引号。此时不要保存环境。
+分两次粘贴。保留反斜杠、英文双引号和引号内的 `; bootm`。此时不要保存环境。
+
+```text
+setenv one flash read 0x600000 0x100000 \$loadaddr ; setenv two "; bootm"
+```
+
+```text
+setenv bootcmd "$one$two" ; printenv bootcmd
+```
+
+<details>
+<summary>逐条版（与上方二选一）</summary>
 
 ```text
 setenv one flash read 0x600000 0x100000 \$loadaddr
@@ -178,7 +199,9 @@ setenv bootcmd "$one$two"
 printenv bootcmd
 ```
 
-核对输出，`$loadaddr` 须原样显示：
+</details>
+
+**所有命令均无报错，且输出与下行完全一致，才继续。** `$loadaddr` 须原样显示：
 
 `bootcmd=flash read 0x600000 0x100000 $loadaddr; bootm`
 
@@ -195,7 +218,7 @@ cmp.b 0x89000000 0x89000000 1
 擦除前再次确认[本机 NAND 规格](installer/README.md#硬件要求)符合要求，Tftpd64 正在运行且目录中有 `initramfs-installer.itb`。
 
 > [!WARNING]
-> 核对地址和长度后再回车。擦写期间不要断电。报错、丢字或结果不明时，停止操作并保留串口日志，不要重启或重试。
+> 从这里开始逐条执行，核对地址和长度后再回车。擦写期间不要断电。报错、丢字或结果不明时，停止操作并保留串口日志，不要重启或重试。
 
 **① 擦除引导区域**
 
