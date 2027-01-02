@@ -53,11 +53,11 @@ def _native_profile(lines, targets, distro, *, installer=False):
         require(name, 'final target')
     require('TARGET_BOARD', 'final target', '"airoha"')
     require('TARGET_SUBTARGET', 'final target', '"an7581"')
-    apps = ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'homeproxy', 'wol', 'ttyd')
+    apps = ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'easymesh', 'homeproxy', 'wol', 'ttyd')
     applications = ('luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
                     'luci-app-package-manager', 'luci-theme-bootstrap') + tuple(
         pkg for app in apps for pkg in (f'luci-app-{app}', f'luci-i18n-{app}-zh-cn'))
-    dependencies = ('curl', 'etherwake', 'ttyd', 'sing-box-tiny', 'ip-full', 'fitblk', 'ubi-utils',
+    dependencies = ('curl', 'etherwake', 'ttyd', 'prplmesh-easymesh', 'sing-box-tiny', 'ip-full', 'fitblk', 'ubi-utils',
                     'kmod-nft-tproxy', 'kmod-tun',
                     'kmod-inet-diag', 'kmod-netlink-diag', 'apk-openssl', 'wpad-openssl',
                     'kmod-crypto-hw-eip93', 'kmod-crypto-cbc', 'kmod-br-netfilter', 'kmod-tcp-bbr')

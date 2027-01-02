@@ -36,7 +36,7 @@ sed -i "s/'192\.168\.1\.1'/'192.168.8.1'/g" "$FLASH_JS"
 [ "$(count_literal "'192.168.8.1'" "$FLASH_JS")" -eq 3 ] || exit 1
 
 # -------------------------------------------------
-# Import the device apps and HomeProxy stack from one packages revision.
+# Import the custom apps and their backends from one packages revision.
 PKG_REPO=$(mktemp -d)
 trap 'rm -rf "$PKG_REPO"' EXIT
 
@@ -49,7 +49,7 @@ PKG_URL=$(git -C "$PKG_REPO" remote get-url origin)
 printf 'yahuisme/packages\t%s\t%s\n' "$PKG_URL" "$PKG_SHA" > .custom-revisions.tsv
 echo "yahuisme/packages: $PKG_SHA"
 recipes=(luci-app-wifi7 luci-app-airoha-npu luci-app-airoha-flowsense luci-app-airoha-fancontrol
-         luci-app-homeproxy sing-box-tiny)
+         luci-app-easymesh prplmesh-easymesh luci-app-homeproxy sing-box-tiny)
 for name in "${recipes[@]}"; do
     test -s "$PKG_REPO/$name/Makefile" || { echo "ERROR: missing $name/Makefile" >&2; exit 1; }
 done

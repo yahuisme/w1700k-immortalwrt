@@ -70,21 +70,23 @@ class CustomProfile(unittest.TestCase):
     local dest="${@: -1}"
     printf '%s' "$dest" > clone-path
     [ "$MODE" != clone-failure ] || return 1
-    for pkg in luci-app-wifi7 luci-app-airoha-npu luci-app-airoha-flowsense luci-app-airoha-fancontrol luci-app-homeproxy sing-box-tiny; do
+    for pkg in luci-app-wifi7 luci-app-airoha-npu luci-app-airoha-flowsense luci-app-airoha-fancontrol luci-app-homeproxy sing-box-tiny luci-app-easymesh prplmesh-easymesh; do
         mkdir -p "$dest/$pkg"
         printf "%s" "$pkg" > "$dest/$pkg/Makefile"
     done
     [ "$MODE" != missing-package ] || rm -r "$dest/luci-app-wifi7"
     [ "$MODE" != missing-app ] || rm "$dest/luci-app-homeproxy/Makefile"
+    [ "$MODE" != missing-backend ] || rm "$dest/prplmesh-easymesh/Makefile"
     [ "$MODE" != empty-core ] || : > "$dest/sing-box-tiny/Makefile"
 }
 '''
-        for mode in ('success', 'clone-failure', 'missing-package', 'missing-app', 'empty-core', 'conflict'):
+        for mode in ('success', 'clone-failure', 'missing-package', 'missing-app', 'empty-core', 'missing-backend', 'conflict'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 work = Path(tmp)
                 feed = work / 'package/feeds/test'
                 feed.mkdir(parents=True)
-                for name in ('sing-box', 'sing-box-tiny', 'luci-app-homeproxy', 'ttyd'):
+                for name in ('sing-box', 'sing-box-tiny', 'luci-app-homeproxy',
+                             'luci-app-easymesh', 'prplmesh-easymesh', 'ttyd'):
                     (feed / name).symlink_to(work / 'upstream' / name)
                 if mode == 'conflict':
                     (work / 'package/sing-box').mkdir()
@@ -97,8 +99,8 @@ class CustomProfile(unittest.TestCase):
                     self.assertIn('yahuisme/packages: ' + '456'.zfill(40), result.stdout)
                     self.assertEqual({p.name for p in feed.iterdir()}, {'ttyd'})
                     recipes = {p.parent.name: p.read_text() for p in (work / 'package').glob('*/Makefile')}
-                    self.assertEqual(len(recipes), 6)
-                    for name in ('luci-app-homeproxy', 'sing-box-tiny'):
+                    self.assertEqual(len(recipes), 8)
+                    for name in ('luci-app-homeproxy', 'sing-box-tiny', 'luci-app-easymesh', 'prplmesh-easymesh'):
                         self.assertEqual(recipes[name], name)
 
 

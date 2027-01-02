@@ -15,6 +15,7 @@ class ProfileConfigurationTests(unittest.TestCase):
     def test_curl_and_network_support_modules_are_explicitly_preinstalled(self):
         lines = PROFILE.read_text().splitlines()
         for package in ('curl', 'kmod-inet-diag', 'kmod-netlink-diag', 'kmod-nft-tproxy', 'kmod-tun',
+                        'luci-app-easymesh', 'luci-i18n-easymesh-zh-cn', 'prplmesh-easymesh',
                         'luci-app-homeproxy', 'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full'):
             with self.subTest(package=package):
                 entries = [line for line in lines

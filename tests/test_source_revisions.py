@@ -153,7 +153,7 @@ class SourceRevisionTests(unittest.TestCase):
                 return subprocess.check_output(['git', *args], cwd=donor, text=True, stderr=subprocess.DEVNULL).strip()
             git('init')
             for pkg in ('luci-app-wifi7', 'luci-app-airoha-npu', 'luci-app-airoha-flowsense', 'luci-app-airoha-fancontrol',
-                        'luci-app-homeproxy', 'sing-box-tiny'):
+                        'luci-app-homeproxy', 'sing-box-tiny', 'luci-app-easymesh', 'prplmesh-easymesh'):
                 (donor / pkg).mkdir()
                 (donor / pkg / 'Makefile').write_text('# fixture\n')
             (donor / 'Makefile').write_text('# theme fixture\n')

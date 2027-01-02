@@ -27,12 +27,12 @@ CONFIG_PACKAGE_u-boot-an7581_gemtek_w1700k=y
 CONFIG_PACKAGE_ubi-utils=y
 CONFIG_PACKAGE_fitblk=y
 '''
-for app in ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'homeproxy', 'wol', 'ttyd'):
+for app in ('airoha-fancontrol', 'airoha-flowsense', 'airoha-npu', 'wifi7', 'easymesh', 'homeproxy', 'wol', 'ttyd'):
     CONFIG += f'CONFIG_PACKAGE_luci-app-{app}=y\nCONFIG_PACKAGE_luci-i18n-{app}-zh-cn=y\n'
 
 
 CONFIG += ''.join(f'CONFIG_PACKAGE_{pkg}=y\n' for pkg in (
-    'curl', 'etherwake', 'ttyd', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag',
+    'curl', 'etherwake', 'ttyd', 'prplmesh-easymesh', 'sing-box-tiny', 'ip-full', 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag',
     'kmod-netlink-diag', 'kmod-tcp-bbr', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
     'luci-app-package-manager', 'luci-theme-bootstrap'))
 APK, WPAD, CURL_TLS = 'apk-openssl', 'wpad-openssl', 'OPENSSL'
@@ -150,6 +150,7 @@ class ReleaseTests(unittest.TestCase):
         packages = ('curl', APK, WPAD, 'kmod-nft-tproxy', 'kmod-tun', 'kmod-inet-diag', 'kmod-netlink-diag',
                     'kmod-tcp-bbr', 'fitblk', 'ubi-utils', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
                     'luci-app-package-manager', 'luci-theme-bootstrap',
+                    'luci-app-easymesh', 'luci-i18n-easymesh-zh-cn', 'prplmesh-easymesh',
                     'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'luci-app-homeproxy',
                     'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full')
         for package in packages:
@@ -200,6 +201,7 @@ class ReleaseTests(unittest.TestCase):
                             self.assertRaisesRegex(ValueError, 'Forbidden package: ' + package):
                         gate(base / '.config', base / 'openwrt_bin/targets', MATRIX['system'])
             for package in ('curl', 'kmod-tun', 'luci-app-wifi7', 'luci-i18n-wifi7-zh-cn', 'kmod-br-netfilter',
+                            'luci-app-easymesh', 'luci-i18n-easymesh-zh-cn', 'prplmesh-easymesh',
                             'luci-app-homeproxy', 'luci-i18n-homeproxy-zh-cn', 'sing-box-tiny', 'ip-full',
                             'kmod-tcp-bbr', 'fitblk', 'ubi-utils', 'luci-base', 'luci-mod-system', 'luci-i18n-base-zh-cn',
                             'luci-app-package-manager', 'luci-theme-bootstrap'):

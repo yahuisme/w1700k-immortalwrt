@@ -11,7 +11,7 @@ from test_native_fixes import PLATFORM
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = ('luci-app-wifi7', 'luci-app-airoha-npu', 'luci-app-airoha-flowsense', 'luci-app-airoha-fancontrol',
-        'luci-app-homeproxy', 'sing-box-tiny')
+        'luci-app-homeproxy', 'sing-box-tiny', 'luci-app-easymesh', 'prplmesh-easymesh')
 FAN = 'target/linux/airoha/an7581/base-files/etc/init.d/airoha_fan'
 TEMPLATES = tuple('package/base-files/files/' + name for name in (
     'etc/banner', 'etc/device_info', 'etc/openwrt_release', 'etc/openwrt_version',
